@@ -66,6 +66,14 @@ public:
     static Driver* create(PlatformMetal* platform, const Platform::DriverConfig& driverConfig);
 
     MetalContext* getContext() { return mContext; }
+    API_AVAILABLE(macos(26.0), ios(26.0))
+    bool isMetal4TemporalSupported() const noexcept override;
+    API_AVAILABLE(macos(26.0), ios(26.0))
+    void metal4Temporal(Metal4TemporalConfig config) noexcept override;
+    API_AVAILABLE(macos(26.0), ios(26.0))
+    bool isMetal4TemporalDenoisedSupported() const noexcept override;
+    API_AVAILABLE(macos(26.0), ios(26.0))
+    void metal4TemporalDenoised(Metal4TemporalDenoisedConfig config) noexcept override;
 
     JobQueue* getJobQueue() const noexcept { return mJobQueue.get(); }
     JobWorker* getJobWorker() const noexcept { return mJobWorker.get(); }

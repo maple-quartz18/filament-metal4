@@ -54,6 +54,7 @@
 #include <backend/Handle.h>
 #include <backend/PixelBufferDescriptor.h>
 
+#include <private/backend/CommandStream.h>
 #include <private/utils/Tracing.h>
 
 #include <utils/Allocator.h>
@@ -71,6 +72,8 @@
 
 #include <algorithm>
 #include <chrono>
+#include <cstdlib>
+#include <cstring>
 #include <limits>
 #include <memory>
 #include <thread>
@@ -123,6 +126,16 @@ FRenderer::FRenderer(FEngine& engine) :
             &engine.debug.renderer.disable_buffer_padding);
     debugRegistry.registerProperty("d.renderer.disable_subpasses",
             &engine.debug.renderer.disable_subpasses);
+    const char* const metal4Temporal = std::getenv("FILAMENT_METAL4_TEMPORAL");
+    engine.debug.renderer.metal4_temporal =
+            metal4Temporal && std::strcmp(metal4Temporal, "1") == 0;
+    debugRegistry.registerProperty("d.renderer.metal4_temporal",
+            &engine.debug.renderer.metal4_temporal);
+    const char* const metal4TemporalDenoised = std::getenv("FILAMENT_METAL4_TEMPORAL_DENOISED");
+    engine.debug.renderer.metal4_temporal_denoised =
+            metal4TemporalDenoised && std::strcmp(metal4TemporalDenoised, "1") == 0;
+    debugRegistry.registerProperty("d.renderer.metal4_temporal_denoised",
+            &engine.debug.renderer.metal4_temporal_denoised);
     // Motion vectors debug view: displays the full motion vectors (reconstructed from the depth
     // buffer and the object motion vectors), or only the object motion vectors
     // ("objectMotionVectors") with _object_only, of the Views that have motion vectors active, over
@@ -817,6 +830,25 @@ void FRenderer::renderJob(DriverApi& driver, LinearAllocatorArena& arena, FView&
     auto guardBandOptions = view.getGuardBandOptions();
     const bool isRenderingMultiview = view.hasStereo() &&
             engine.getConfig().stereoscopicType == StereoscopicType::MULTIVIEW;
+    bool useMetal4TemporalDenoised = false;
+    bool useMetal4Temporal = false;
+    if (hasPostProcess && !isRenderingMultiview &&
+            view.getBlendMode() != BlendMode::TRANSLUCENT &&
+            engine.getBackend() == Backend::METAL) {
+        useMetal4TemporalDenoised = engine.debug.renderer.metal4_temporal_denoised &&
+                driver.isMetal4TemporalDenoisedSupported();
+        useMetal4Temporal = !useMetal4TemporalDenoised &&
+                engine.debug.renderer.metal4_temporal &&
+                driver.isMetal4TemporalSupported();
+        if (useMetal4TemporalDenoised || useMetal4Temporal) {
+            // MetalFX supplies temporal anti-aliasing/upscaling for this opt-in path. Keep the
+            // existing TAA options as its jitter/history source, but force object vectors on and
+            // use single-sample scene attachments as the initial configuration.
+            taaOptions.enabled = true;
+            view.setMotionVectorsOptions({ .enabled = true });
+            msaaOptions.enabled = false;
+        }
+    }
     // FIXME: This is to override some settings that are not supported for multiview at the moment.
     // Remove this when all features are supported.
     if (isRenderingMultiview) {
@@ -916,11 +948,14 @@ void FRenderer::renderJob(DriverApi& driver, LinearAllocatorArena& arena, FView&
     // this case, we would need an extra blit to "resolve" the buffer padding (because there are no
     // other pass that can do it as a side effect). In this case, it is better to skip the padding,
     // which won't be helping much.
-    const bool noBufferPadding = (isSubpassPossible &&
+    const bool useMetal4TemporalReconstruction =
+            useMetal4TemporalDenoised || useMetal4Temporal;
+    const bool noBufferPadding = useMetal4TemporalReconstruction || (isSubpassPossible &&
             !hasFXAA && !scaled) || engine.debug.renderer.disable_buffer_padding;
 
     // guardBand must be a multiple of 16 to guarantee the same exact rendering up to 4 mip levels.
-    float const guardBand = guardBandOptions.enabled ? 16.0f : 0.0f;
+    float const guardBand = useMetal4TemporalReconstruction ? 0.0f :
+            (guardBandOptions.enabled ? 16.0f : 0.0f);
 
     if (hasPostProcess && !noBufferPadding) {
         // We always pad the rendering viewport to dimensions multiple of 16, this guarantees
@@ -1072,7 +1107,8 @@ void FRenderer::renderJob(DriverApi& driver, LinearAllocatorArena& arena, FView&
 
         // Without a previous render, or when nothing moved, the object motion vectors are all
         // zero, so the pass is skipped.
-        hasObjectMotionVectorsPass = previous.valid && view.hasMovingRenderables();
+        hasObjectMotionVectorsPass = (useMetal4TemporalDenoised || useMetal4Temporal) ||
+                (previous.valid && view.hasMovingRenderables());
         if (hasObjectMotionVectorsPass) {
             MotionVectorsDescriptorSet& ds = ppm.getMotionVectorsDescriptorSet();
             // The coverage must match the color pass's depth buffer, which TAA samples, so this
@@ -1083,8 +1119,9 @@ void FRenderer::renderJob(DriverApi& driver, LinearAllocatorArena& arena, FView&
             ds.prepareLodBias(bias, derivativeScale);
             ds.prepareMaterialGlobals(view.getMaterialGlobals());
             // the previous projection, re-expressed in this frame's shader world space
-            ds.prepareMotionVectors(
-                    mat4f{ previous.projection * inverse(cameraInfo.worldTransform) });
+            ds.prepareMotionVectors(previous.valid
+                    ? mat4f{ previous.projection * inverse(cameraInfo.worldTransform) }
+                    : mat4f{});
         }
     }
 
@@ -1590,34 +1627,51 @@ void FRenderer::renderJob(DriverApi& driver, LinearAllocatorArena& arena, FView&
     //       dedicated TAA pass for the DoF, as explained in
     //       "Life of a Bokeh" by Guillaume Abadie, SIGGRAPH 2018
 
-    // TAA for color pass
-    if (taaOptions.enabled) {
-        // null unless a visible renderable moved while motion vectors are active
-        auto const objectMotionVectors = hasObjectMotionVectorsPass ?
+    // Temporal reconstruction for color pass.
+    if (useMetal4TemporalDenoised || useMetal4Temporal) {
+        auto const objectMotionVectors = blackboard.get<FrameGraphTexture>("objectMotionVectors");
+        if (useMetal4TemporalDenoised) {
+            input = ppm.metal4TemporalDenoised(fg, colorPassOutput.linearColor, depth,
+                    objectMotionVectors, xvp, vp, cameraInfo, view.getFrameHistory(),
+                    !view.getFrameHistory().getPrevious().taa.color.handle);
+        } else {
+            input = ppm.metal4Temporal(fg, colorPassOutput.linearColor, depth,
+                    objectMotionVectors, xvp, vp, cameraInfo, view.getFrameHistory(),
+                    !view.getFrameHistory().getPrevious().taa.color.handle);
+        }
+        scale = 1.0f;
+        scaled = false;
+        auto const& metalFxInputDesc = fg.getDescriptor(input);
+        svp.width = metalFxInputDesc.width;
+        svp.height = metalFxInputDesc.height;
+        xvp = { 0, 0, metalFxInputDesc.width, metalFxInputDesc.height };
+    } else if (taaOptions.enabled) {
+            // null unless a visible renderable moved while motion vectors are active
+            auto const objectMotionVectors = hasObjectMotionVectorsPass ?
                 blackboard.get<FrameGraphTexture>("objectMotionVectors") :
                 FrameGraphId<FrameGraphTexture>{};
-        input = ppm.taa(fg, input, depth, objectMotionVectors, xvp, vp,
-                view.getFrameHistory(), &FrameHistoryEntry::taa,
-                taaOptions, colorGradingConfig);
-        if (taaOptions.upscaling > 1.0f) {
-            scale = 1.0f;
-            scaled = false;
+            input = ppm.taa(fg, input, depth, objectMotionVectors, xvp, vp,
+                 view.getFrameHistory(), &FrameHistoryEntry::taa,
+                  taaOptions, colorGradingConfig);
+            if (taaOptions.upscaling > 1.0f) {
+                scale = 1.0f;
+                scaled = false;
 
-            // xvp = vp;
-            // xvp.left = xvp.bottom = 0;
-            // svp = xvp;
+                // xvp = vp;
+                // xvp.left = xvp.bottom = 0;
+                // svp = xvp;
 
-            UTILS_UNUSED_IN_RELEASE auto const& inputDesc = fg.getDescriptor(input);
-            svp.width = inputDesc.width;
-            svp.height = inputDesc.height;
-            // FIXME: this rounds xvp incorrectly
+                UTILS_UNUSED_IN_RELEASE auto const& inputDesc = fg.getDescriptor(input);
+                svp.width = inputDesc.width;
+                svp.height = inputDesc.height;
+                // FIXME: this rounds xvp incorrectly
 
-            xvp.left   *= taaOptions.upscaling;
-            xvp.bottom *= taaOptions.upscaling;
-            xvp.width  *= taaOptions.upscaling;
-            xvp.height *= taaOptions.upscaling;
+                xvp.left   *= taaOptions.upscaling;
+                xvp.bottom *= taaOptions.upscaling;
+                xvp.width  *= taaOptions.upscaling;
+                xvp.height *= taaOptions.upscaling;
+            }
         }
-    }
 
     // --------------------------------------------------------------------------------------------
     // Post Processing...

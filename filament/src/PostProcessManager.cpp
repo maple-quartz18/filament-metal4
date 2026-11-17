@@ -71,6 +71,8 @@
 #include <filament/Viewport.h>
 
 #include <private/backend/BackendUtils.h>
+#include <private/backend/CommandStream.h>
+#include <private/backend/MetalFx.h>
 
 #include <backend/DriverApiForward.h>
 #include <backend/DriverEnums.h>
@@ -3463,6 +3465,195 @@ FrameGraphId<FrameGraphTexture> PostProcessManager::taa(FrameGraph& fg,
             });
 
     return input;
+}
+
+FrameGraphId<FrameGraphTexture> PostProcessManager::metal4Temporal(
+        FrameGraph& fg, FrameGraphId<FrameGraphTexture> input,
+        FrameGraphId<FrameGraphTexture> depth, FrameGraphId<FrameGraphTexture> motion,
+        filament::Viewport const& xvp, filament::Viewport const& vp,
+        CameraInfo const& cameraInfo, FrameHistory& frameHistory,
+        bool resetHistory) noexcept {
+    struct MetalFxData {
+        FrameGraphId<FrameGraphTexture> color;
+        FrameGraphId<FrameGraphTexture> depth;
+        FrameGraphId<FrameGraphTexture> motion;
+        FrameGraphId<FrameGraphTexture> output;
+    };
+    auto const& current = frameHistory.getCurrent().taa;
+    auto const& inputDesc = fg.getDescriptor(input);
+    auto const& pass = fg.addPass<MetalFxData>("MetalFX Temporal",
+            [&](FrameGraph::Builder& builder, MetalFxData& data) {
+                data.color = builder.sample(input);
+                data.depth = builder.sample(depth);
+                data.motion = builder.sample(motion);
+                data.output = builder.createTexture("MetalFX Temporal Output", {
+                        .width = vp.width,
+                        .height = vp.height,
+                        .samples = 1,
+                        .format = inputDesc.format
+                });
+                data.output = builder.write(data.output,
+                        TextureUsage::SAMPLEABLE | TextureUsage::BLIT_DST);
+            },
+            [=, &cameraInfo, &frameHistory](FrameGraphResources const& resources,
+                    MetalFxData const& data, DriverApi& driver) {
+                Metal4TemporalConfig config;
+                config.color = resources.getTexture(data.color);
+                config.depth = resources.getTexture(data.depth);
+                config.motion = resources.getTexture(data.motion);
+                config.output = resources.getTexture(data.output);
+                config.inputWidth = resources.getDescriptor(data.color).width;
+                config.inputHeight = resources.getDescriptor(data.color).height;
+                config.outputWidth = resources.getDescriptor(data.output).width;
+                config.outputHeight = resources.getDescriptor(data.output).height;
+                config.worldToView = mat4f{ cameraInfo.getUserViewMatrix() };
+                config.viewToClip = cameraInfo.projection;
+                config.jitterOffsetX = current.jitter.x;
+                config.jitterOffsetY = current.jitter.y;
+                config.motionVectorScaleX = -float(config.inputWidth);
+                config.motionVectorScaleY = -float(config.inputHeight);
+                config.depthReversed = true;
+                config.shouldResetHistory = resetHistory ||
+                        !frameHistory.getPrevious().taa.color.handle;
+                driver.metal4Temporal(std::move(config));
+            });
+    (void) xvp;
+    return pass->output;
+}
+
+FrameGraphId<FrameGraphTexture> PostProcessManager::metal4TemporalDenoised(
+        FrameGraph& fg, FrameGraphId<FrameGraphTexture> input,
+        FrameGraphId<FrameGraphTexture> depth, FrameGraphId<FrameGraphTexture> motion,
+        filament::Viewport const& xvp, filament::Viewport const& vp,
+        CameraInfo const& cameraInfo,
+        FrameHistory& frameHistory, bool resetHistory) noexcept {
+    struct MetalFxData {
+        FrameGraphId<FrameGraphTexture> color;
+        FrameGraphId<FrameGraphTexture> depth;
+        FrameGraphId<FrameGraphTexture> motion;
+        FrameGraphId<FrameGraphTexture> normal;
+        FrameGraphId<FrameGraphTexture> diffuseAlbedo;
+        FrameGraphId<FrameGraphTexture> specularAlbedo;
+        FrameGraphId<FrameGraphTexture> roughness;
+        FrameGraphId<FrameGraphTexture> output;
+    };
+
+    auto const& current = frameHistory.getCurrent().taa;
+    auto const& inputDesc = fg.getDescriptor(input);
+    struct NeutralNormalData {
+        FrameGraphId<FrameGraphTexture> normal;
+    };
+    auto const& neutralNormalPass = fg.addPass<NeutralNormalData>(
+            "MetalFX Neutral Normal",
+            [&](FrameGraph::Builder& builder, NeutralNormalData& data) {
+                data.normal = builder.createTexture("MetalFX Normal", {
+                        .width = inputDesc.width,
+                        .height = inputDesc.height,
+                        .format = TextureFormat::RGBA16F
+                });
+                data.normal = builder.write(data.normal, TextureUsage::COLOR_ATTACHMENT);
+                builder.declareRenderPass("MetalFX Normal Target", {
+                        .attachments = { .color = { data.normal } },
+                        .clearColor = ClearColorValue{ 0.5f, 0.5f, 1.0f, 1.0f },
+                        .clearFlags = TargetBufferFlags::COLOR0
+                });
+            },
+            [](FrameGraphResources const& resources, NeutralNormalData const&, DriverApi& driver) {
+                auto const renderPass = resources.getRenderPassInfo();
+                driver.beginRenderPass(renderPass.target, renderPass.params);
+                driver.endRenderPass();
+            });
+
+    struct NeutralSemanticData {
+        FrameGraphId<FrameGraphTexture> texture;
+    };
+    auto addNeutralSemanticPass = [&](utils::StaticString name, utils::StaticString textureName,
+            FrameGraphTexture::Descriptor descriptor, ClearColorValue clearColor) {
+        return &fg.addPass<NeutralSemanticData>(name.c_str(),
+                [=](FrameGraph::Builder& builder, NeutralSemanticData& data) {
+                    data.texture = builder.createTexture(textureName, descriptor);
+                    data.texture = builder.write(data.texture, TextureUsage::COLOR_ATTACHMENT);
+                    builder.declareRenderPass(name, {
+                            .attachments = { .color = { data.texture } },
+                            .clearColor = clearColor,
+                            .clearFlags = TargetBufferFlags::COLOR0
+                    });
+                },
+                [](FrameGraphResources const& resources, NeutralSemanticData const&,
+                        DriverApi& driver) {
+                    auto const renderPass = resources.getRenderPassInfo();
+                    driver.beginRenderPass(renderPass.target, renderPass.params);
+                    driver.endRenderPass();
+                });
+    };
+    auto const* diffuseAlbedoPass = addNeutralSemanticPass("MetalFX Diffuse Albedo",
+            "MetalFX Diffuse Albedo", {
+                    .width = inputDesc.width,
+                    .height = inputDesc.height,
+                    .format = TextureFormat::RGBA16F
+            }, ClearColorValue{ 1.0f, 1.0f, 1.0f, 1.0f });
+    auto const* specularAlbedoPass = addNeutralSemanticPass("MetalFX Specular Albedo",
+            "MetalFX Specular Albedo", {
+                    .width = inputDesc.width,
+                    .height = inputDesc.height,
+                    .format = TextureFormat::RGBA16F
+            }, ClearColorValue{ 0.04f, 0.04f, 0.04f, 1.0f });
+    auto const* roughnessPass = addNeutralSemanticPass("MetalFX Roughness",
+            "MetalFX Roughness", {
+                    .width = inputDesc.width,
+                    .height = inputDesc.height,
+                    .format = TextureFormat::R16F
+            }, ClearColorValue{ 1.0f, 1.0f, 1.0f, 1.0f });
+
+    auto const& pass = fg.addPass<MetalFxData>("MetalFX Temporal Denoised",
+            [&](FrameGraph::Builder& builder, MetalFxData& data) {
+                data.color = builder.sample(input);
+                data.depth = builder.sample(depth);
+                data.motion = builder.sample(motion);
+                data.normal = builder.sample(neutralNormalPass->normal);
+                data.diffuseAlbedo = builder.sample(diffuseAlbedoPass->getData().texture);
+                data.specularAlbedo = builder.sample(specularAlbedoPass->getData().texture);
+                data.roughness = builder.sample(roughnessPass->getData().texture);
+                data.output = builder.createTexture("MetalFX Temporal Denoised Output", {
+                        .width = vp.width,
+                        .height = vp.height,
+                        .samples = 1,
+                        .format = inputDesc.format
+                });
+                // BLIT_DST is mapped to RenderTarget by existing backends. Strict Metal 4 adds
+                // ShaderWrite for this usage while the opt-in MetalFX path is enabled.
+                data.output = builder.write(data.output,
+                        TextureUsage::SAMPLEABLE | TextureUsage::BLIT_DST);
+            },
+            [=, &cameraInfo, &frameHistory](FrameGraphResources const& resources,
+                    MetalFxData const& data, DriverApi& driver) {
+                Metal4TemporalDenoisedConfig config;
+                config.color = resources.getTexture(data.color);
+                config.depth = resources.getTexture(data.depth);
+                config.motion = resources.getTexture(data.motion);
+                config.normal = resources.getTexture(data.normal);
+                config.diffuseAlbedo = resources.getTexture(data.diffuseAlbedo);
+                config.specularAlbedo = resources.getTexture(data.specularAlbedo);
+                config.roughness = resources.getTexture(data.roughness);
+                config.output = resources.getTexture(data.output);
+                config.inputWidth = resources.getDescriptor(data.color).width;
+                config.inputHeight = resources.getDescriptor(data.color).height;
+                config.outputWidth = resources.getDescriptor(data.output).width;
+                config.outputHeight = resources.getDescriptor(data.output).height;
+                config.worldToView = mat4f{ cameraInfo.getUserViewMatrix() };
+                config.viewToClip = cameraInfo.projection;
+                config.jitterOffsetX = current.jitter.x;
+                config.jitterOffsetY = current.jitter.y;
+                // Filament's object vectors are uvCurr - uvPrev; MetalFX expects a vector pointing
+                // to the previous pixel. The Y sign is validated by the dedicated motion tests.
+                config.motionVectorScaleX = -float(config.inputWidth);
+                config.motionVectorScaleY = -float(config.inputHeight);
+                config.depthReversed = true;
+                config.shouldResetHistory = resetHistory || !frameHistory.getPrevious().taa.color.handle;
+                driver.metal4TemporalDenoised(std::move(config));
+            });
+    (void) xvp;
+    return pass->output;
 }
 
 FrameGraphId<FrameGraphTexture> PostProcessManager::rcas(

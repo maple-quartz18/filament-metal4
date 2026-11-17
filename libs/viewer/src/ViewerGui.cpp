@@ -33,6 +33,8 @@
 #include <imgui.h>
 
 #include <string>
+#include <cstdlib>
+#include <cstring>
 #include <vector>
 
 using namespace filagui;
@@ -381,9 +383,14 @@ ViewerGui::ViewerGui(filament::Engine* engine, filament::Scene* scene, filament:
     mSettings.view.vsmShadowOptions.anisotropy = 0;
     mSettings.view.dithering = Dithering::TEMPORAL;
     mSettings.view.antiAliasing = AntiAliasing::FXAA;
-    mSettings.view.msaa = { .enabled = true, .sampleCount = 4 };
+    mSettings.view.msaa = { .enabled = false, .sampleCount = 1 };
     mSettings.view.ssao.enabled = true;
     mSettings.view.bloom.enabled = true;
+    const char* const metal4Denoised = std::getenv("FILAMENT_METAL4_TEMPORAL_DENOISED");
+    mMetal4TemporalDenoised = metal4Denoised && std::strcmp(metal4Denoised, "1") == 0;
+    const char* const metal4Temporal = std::getenv("FILAMENT_METAL4_TEMPORAL");
+    mMetal4Temporal = metal4Temporal && std::strcmp(metal4Temporal, "1") == 0;
+    mSettings.view.taa.enabled = mMetal4Temporal || mMetal4TemporalDenoised;
 
     DebugRegistry& debug = mEngine->getDebugRegistry();
     // The first Renderer the engine creates registers this property, and a ViewerGui can be
@@ -737,7 +744,31 @@ void ViewerGui::updateUserInterface() {
             ImGui::Checkbox("Dithering", &dither);
             enableDithering(dither);
             ImGui::Checkbox("Bloom", &mSettings.view.bloom.enabled);
-            ImGui::Checkbox("TAA", &mSettings.view.taa.enabled);
+            if (ImGui::Checkbox("TEMPORAL", &mMetal4Temporal)) {
+                if (mMetal4Temporal) {
+                    mMetal4TemporalDenoised = false;
+                }
+                mSettings.view.taa.enabled = mMetal4Temporal || mMetal4TemporalDenoised;
+            }
+            if (ImGui::Checkbox("DENOISED", &mMetal4TemporalDenoised)) {
+                if (mMetal4TemporalDenoised) {
+                    mMetal4Temporal = false;
+                }
+                mSettings.view.taa.enabled = mMetal4Temporal || mMetal4TemporalDenoised;
+            }
+            if (bool* metal4Temporal =
+                        debug.getPropertyAddress<bool>("d.renderer.metal4_temporal")) {
+                *metal4Temporal = mMetal4Temporal;
+            }
+            if (bool* metal4Denoised =
+                        debug.getPropertyAddress<bool>("d.renderer.metal4_temporal_denoised")) {
+                if (!mMetal4TemporalDenoisedInitialized) {
+                    *metal4Denoised = mMetal4TemporalDenoised;
+                    mMetal4TemporalDenoisedInitialized = true;
+                } else {
+                    *metal4Denoised = mMetal4TemporalDenoised;
+                }
+            }
             // this clutters the UI and isn't that useful (except when working on TAA)
             //ImGui::Indent();
             //ImGui::SliderFloat("feedback", &mSettings.view.taa.feedback, 0.0f, 1.0f);
@@ -749,7 +780,15 @@ void ViewerGui::updateUserInterface() {
             enableFxaa(fxaa);
         ImGui::Unindent();
 
-        ImGui::Checkbox("MSAA 4x", &mSettings.view.msaa.enabled);
+        if (mMetal4Temporal || mMetal4TemporalDenoised) {
+            ImGui::BeginDisabled();
+        }
+        ImGui::Checkbox((mMetal4Temporal || mMetal4TemporalDenoised) ?
+                        "MSAA 4x (MetalFX uses 1x)" : "MSAA 4x",
+                &mSettings.view.msaa.enabled);
+        if (mMetal4Temporal || mMetal4TemporalDenoised) {
+            ImGui::EndDisabled();
+        }
         ImGui::Indent();
             ImGui::Checkbox("Custom resolve", &mSettings.view.msaa.customResolve);
         ImGui::Unindent();
@@ -778,8 +817,8 @@ void ViewerGui::updateUserInterface() {
         ImGui::Checkbox("Lens flare", &mSettings.view.bloom.lensFlare);
     }
 
-    if (ImGui::CollapsingHeader("TAA Options")) {
-        ImGui::Checkbox("Enabled##taa", &mSettings.view.taa.enabled);
+    if (ImGui::CollapsingHeader("TEMPORAL Options")) {
+        ImGui::Checkbox("Enabled##temporal", &mSettings.view.taa.enabled);
         ImGui::SliderFloat("Upscaling", &mSettings.view.taa.upscaling, 1.0f, 3.0f);
         ImGui::Checkbox("History reprojection", &mSettings.view.taa.historyReprojection);
         ImGui::SliderFloat("Feedback", &mSettings.view.taa.feedback, 0.0f, 1.0f);

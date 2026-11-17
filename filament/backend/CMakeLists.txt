@@ -482,7 +482,7 @@ if (FILAMENT_SUPPORTS_WEBGPU AND NOT WASM)
 endif()
 
 if (FILAMENT_SUPPORTS_METAL)
-    target_link_libraries(${TARGET} PUBLIC "-framework Metal -framework CoreVideo")
+    target_link_libraries(${TARGET} PUBLIC "-framework Metal -framework CoreVideo -framework MetalFX")
 endif()
 
 if (LINUX)
@@ -744,7 +744,8 @@ if (FILAMENT_BUILD_TESTING)
 
         if (APPLE AND NOT IOS)
             add_executable(backend_test_mac test/mac_runner.mm)
-            target_link_libraries(backend_test_mac PRIVATE "-framework Metal -framework AppKit -framework QuartzCore")
+            target_link_libraries(backend_test_mac PRIVATE
+                    "-framework Metal -framework MetalFX -framework AppKit -framework QuartzCore")
             # Because each test case is a separate file, the -force_load flag is necessary to prevent the
             # linker from removing "unused" symbols.
             target_link_libraries(backend_test_mac PRIVATE -force_load backend_test)

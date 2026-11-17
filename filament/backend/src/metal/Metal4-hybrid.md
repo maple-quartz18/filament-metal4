@@ -68,6 +68,40 @@ not an in-process recovery mechanism. Some platform APIs and pre-existing Metal 
 remain unimplemented. Do not treat the strict switch as proof that all Filament workloads or
 platforms are supported.
 
+## MetalFX Temporal Denoised
+
+The ordinary Temporal opt-in path is enabled with:
+
+```text
+FILAMENT_METAL4_PURE=1
+FILAMENT_METAL4_TEMPORAL=1
+```
+
+The Denoised variant uses:
+
+```text
+FILAMENT_METAL4_PURE=1
+FILAMENT_METAL4_TEMPORAL_DENOISED=1
+```
+
+It reuses Filament's existing TAA `FrameHistory`, camera jitter, unjittered matrices and object
+motion-vector pass. Each scaler is cached and encoded through `Metal4CommandBatch`; all input/output
+allocations are resident on the existing Metal 4 timeline, with an `MTLFence` retained by the
+batch. The first configuration forces `MSAA=1x`; removing both environment variables restores the
+existing TAA/MSAA fallback.
+
+The current semantic textures are neutral clear targets required by the denoised scaler. They make
+the pipeline executable but are not a material-correct normal/albedo/roughness G-buffer. Reactive
+mask and transparency overlay producers are not yet wired; true translucent views therefore use
+the fallback path. Do not call this first pass final denoising-quality validation.
+
+The macOS viewer UI no longer exposes the implementation name `TAA`: its View panel exposes
+`TEMPORAL` and `DENOISED`. The two controls are mutually exclusive and toggle the registered
+`d.renderer.metal4_temporal` / `d.renderer.metal4_temporal_denoised` properties at runtime; they
+are effective only on pure Metal 4 with a supported scaler. The UI disables the `MSAA 4x` control
+while either MetalFX mode is active, while turning both modes off restores the normal TAA/MSAA
+fallback settings.
+
 ## CoreVideo external images
 
 The Metal 4 path requests `MTLStorageModeShared` when creating a `CVMetalTexture` using

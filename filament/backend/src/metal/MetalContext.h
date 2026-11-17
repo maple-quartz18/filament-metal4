@@ -148,6 +148,34 @@ struct MetalContext {
     std::shared_ptr<void> metal4TerminalState;
     // Once set, GPU retirement was not proven; deferred destruction and pool reuse are disabled.
     bool metal4Quarantined = false;
+    id metal4TemporalScaler = nil;
+    uint32_t metal4TemporalInputWidth = 0;
+    uint32_t metal4TemporalInputHeight = 0;
+    uint32_t metal4TemporalOutputWidth = 0;
+    uint32_t metal4TemporalOutputHeight = 0;
+    MTLPixelFormat metal4TemporalColorFormat = MTLPixelFormatInvalid;
+    MTLPixelFormat metal4TemporalDepthFormat = MTLPixelFormatInvalid;
+    MTLPixelFormat metal4TemporalMotionFormat = MTLPixelFormatInvalid;
+    MTLPixelFormat metal4TemporalOutputFormat = MTLPixelFormatInvalid;
+    id metal4TemporalFence = nil;
+    bool metal4TemporalFailed = false;
+    // Optional MetalFX temporal denoised scaler, cached by input/output dimensions and formats.
+    id metal4TemporalDenoisedScaler = nil;
+    uint32_t metal4TemporalDenoisedInputWidth = 0;
+    uint32_t metal4TemporalDenoisedInputHeight = 0;
+    uint32_t metal4TemporalDenoisedOutputWidth = 0;
+    uint32_t metal4TemporalDenoisedOutputHeight = 0;
+    MTLPixelFormat metal4TemporalDenoisedColorFormat = MTLPixelFormatInvalid;
+    MTLPixelFormat metal4TemporalDenoisedDepthFormat = MTLPixelFormatInvalid;
+    MTLPixelFormat metal4TemporalDenoisedMotionFormat = MTLPixelFormatInvalid;
+    MTLPixelFormat metal4TemporalDenoisedNormalFormat = MTLPixelFormatInvalid;
+    MTLPixelFormat metal4TemporalDenoisedDiffuseAlbedoFormat = MTLPixelFormatInvalid;
+    MTLPixelFormat metal4TemporalDenoisedSpecularAlbedoFormat = MTLPixelFormatInvalid;
+    MTLPixelFormat metal4TemporalDenoisedRoughnessFormat = MTLPixelFormatInvalid;
+    MTLPixelFormat metal4TemporalDenoisedOutputFormat = MTLPixelFormatInvalid;
+    id metal4TemporalDenoisedFence = nil;
+    bool metal4TemporalDenoisedLogged = false;
+    bool metal4TemporalDenoisedFailed = false;
     // A separate queue/timeline is owned by the asynchronous worker in strict Metal 4 mode.
     id metal4AsyncQueue = nil;
     std::shared_ptr<void> metal4AsyncTimeline;

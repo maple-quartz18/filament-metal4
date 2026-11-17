@@ -279,6 +279,25 @@ public:
             TemporalAntiAliasingOptions const& taaOptions,
             ColorGradingConfig const& colorGradingConfig) noexcept;
 
+    // Optional strict Metal 4 temporal denoised scaler. The backend owns the native scaler,
+    // residency and Metal4CommandBatch; this pass only translates FrameGraph resources and
+    // Filament's existing temporal state.
+    FrameGraphId<FrameGraphTexture> metal4Temporal(FrameGraph& fg,
+            FrameGraphId<FrameGraphTexture> input,
+            FrameGraphId<FrameGraphTexture> depth,
+            FrameGraphId<FrameGraphTexture> motion,
+            Viewport const& xvp, Viewport const& vp,
+            CameraInfo const& cameraInfo, FrameHistory& frameHistory,
+            bool resetHistory) noexcept;
+
+    FrameGraphId<FrameGraphTexture> metal4TemporalDenoised(FrameGraph& fg,
+            FrameGraphId<FrameGraphTexture> input,
+            FrameGraphId<FrameGraphTexture> depth,
+            FrameGraphId<FrameGraphTexture> motion,
+            Viewport const& xvp, Viewport const& vp,
+            CameraInfo const& cameraInfo, FrameHistory& frameHistory,
+            bool resetHistory) noexcept;
+
     /*
      * Blit/rescaling/resolves
      */

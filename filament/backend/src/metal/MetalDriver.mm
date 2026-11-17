@@ -52,6 +52,10 @@
 #include <Metal/Metal.h>
 #include <QuartzCore/QuartzCore.h>
 #include <TargetConditionals.h>
+#if defined(__MAC_26_0) || defined(__IPHONE_26_0) || defined(__TVOS_26_0)
+#import <MetalFX/MetalFX.h>
+#include <simd/simd.h>
+#endif
 
 #include <algorithm>
 #include <chrono>
@@ -254,6 +258,319 @@ Driver* MetalDriver::create(PlatformMetal* const platform, const Platform::Drive
 
 Dispatcher MetalDriver::getDispatcher() const noexcept {
     return ConcreteDispatcher<MetalDriver>::make();
+}
+
+#if defined(__MAC_26_0) || defined(__IPHONE_26_0) || defined(__TVOS_26_0)
+API_AVAILABLE(macos(26.0), ios(26.0))
+static simd_float4x4 toSimdMatrix(math::mat4f const& value) noexcept {
+    return simd_matrix(
+            simd_make_float4(value[0][0], value[0][1], value[0][2], value[0][3]),
+            simd_make_float4(value[1][0], value[1][1], value[1][2], value[1][3]),
+            simd_make_float4(value[2][0], value[2][1], value[2][2], value[2][3]),
+            simd_make_float4(value[3][0], value[3][1], value[3][2], value[3][3]));
+}
+#endif
+
+API_AVAILABLE(macos(26.0), ios(26.0))
+bool MetalDriver::isMetal4TemporalSupported() const noexcept {
+#if defined(__MAC_26_0) || defined(__IPHONE_26_0) || defined(__TVOS_26_0)
+    if (!mContext->pureMetal4 || mContext->metal4TemporalFailed) {
+        return false;
+    }
+    if (@available(macOS 26.0, iOS 26.0, tvOS 27.1, *)) {
+        return mContext->supportsMetal4 &&
+                [MTLFXTemporalScalerDescriptor supportsMetal4FX:mContext->device];
+    }
+#endif
+    return false;
+}
+
+API_AVAILABLE(macos(26.0), ios(26.0))
+void MetalDriver::metal4Temporal(Metal4TemporalConfig config) noexcept {
+#if defined(__MAC_26_0) || defined(__IPHONE_26_0) || defined(__TVOS_26_0)
+    if (!isMetal4TemporalSupported()) {
+        return;
+    }
+    if (@available(macOS 26.0, iOS 26.0, tvOS 27.1, *)) {
+        auto getTexture = [&](TextureHandle handle, bool forWrite) -> id<MTLTexture> {
+            if (!handle) {
+                return nil;
+            }
+            auto* texture = mHandleAllocator.handle_cast<MetalTexture*>(handle);
+            return forWrite ? texture->getMtlTextureForWrite() : texture->getMtlTextureForRead();
+        };
+        id<MTLTexture> color = getTexture(config.color, false);
+        id<MTLTexture> depth = getTexture(config.depth, false);
+        id<MTLTexture> motion = getTexture(config.motion, false);
+        id<MTLTexture> output = getTexture(config.output, true);
+        if (!color || !depth || !motion || !output ||
+                !(output.usage & MTLTextureUsageShaderWrite)) {
+            LOG(ERROR) << "MetalFX temporal scaler received incompatible textures.";
+            mContext->metal4TemporalFailed = true;
+            return;
+        }
+
+        bool const cacheHit =
+                mContext->metal4TemporalScaler &&
+                mContext->metal4TemporalInputWidth == config.inputWidth &&
+                mContext->metal4TemporalInputHeight == config.inputHeight &&
+                mContext->metal4TemporalOutputWidth == config.outputWidth &&
+                mContext->metal4TemporalOutputHeight == config.outputHeight &&
+                mContext->metal4TemporalColorFormat == color.pixelFormat &&
+                mContext->metal4TemporalDepthFormat == depth.pixelFormat &&
+                mContext->metal4TemporalMotionFormat == motion.pixelFormat &&
+                mContext->metal4TemporalOutputFormat == output.pixelFormat;
+        id<MTL4FXTemporalScaler> scaler =
+                (id<MTL4FXTemporalScaler>) mContext->metal4TemporalScaler;
+        if (!cacheHit) {
+            MTLFXTemporalScalerDescriptor* descriptor = [MTLFXTemporalScalerDescriptor new];
+            descriptor.colorTextureFormat = color.pixelFormat;
+            descriptor.depthTextureFormat = depth.pixelFormat;
+            descriptor.motionTextureFormat = motion.pixelFormat;
+            descriptor.outputTextureFormat = output.pixelFormat;
+            descriptor.inputWidth = config.inputWidth;
+            descriptor.inputHeight = config.inputHeight;
+            descriptor.outputWidth = config.outputWidth;
+            descriptor.outputHeight = config.outputHeight;
+            descriptor.autoExposureEnabled = NO;
+            descriptor.requiresSynchronousInitialization = NO;
+            NSError* error = nil;
+            scaler = [descriptor newTemporalScalerWithDevice:mContext->device
+                                                     compiler:mContext->metal4Compiler];
+            if (!scaler) {
+                LOG(ERROR) << "Could not create MTL4FXTemporalScaler: "
+                           << (error ? error.localizedDescription.UTF8String : "unknown error");
+                mContext->metal4TemporalFailed = true;
+                return;
+            }
+            mContext->metal4TemporalScaler = scaler;
+            mContext->metal4TemporalInputWidth = config.inputWidth;
+            mContext->metal4TemporalInputHeight = config.inputHeight;
+            mContext->metal4TemporalOutputWidth = config.outputWidth;
+            mContext->metal4TemporalOutputHeight = config.outputHeight;
+            mContext->metal4TemporalColorFormat = color.pixelFormat;
+            mContext->metal4TemporalDepthFormat = depth.pixelFormat;
+            mContext->metal4TemporalMotionFormat = motion.pixelFormat;
+            mContext->metal4TemporalOutputFormat = output.pixelFormat;
+            mContext->metal4TemporalFence = [mContext->device newFence];
+            config.shouldResetHistory = true;
+        }
+
+        Metal4CommandBatch batch(mContext->device, mContext->hybridQueue);
+        if (!batch || !batch.addAllocation(color) || !batch.addAllocation(depth) ||
+                !batch.addAllocation(motion) || !batch.addAllocation(output) ||
+                !batch.retainObject(scaler)) {
+            LOG(ERROR) << "Could not make Metal 4 batch resident for MetalFX temporal scaling.";
+            mContext->metal4TemporalFailed = true;
+            return;
+        }
+        if (mContext->metal4TemporalFence) {
+            batch.retainObject(mContext->metal4TemporalFence);
+            scaler.fence = mContext->metal4TemporalFence;
+        }
+        scaler.colorTexture = color;
+        scaler.depthTexture = depth;
+        scaler.motionTexture = motion;
+        scaler.outputTexture = output;
+        scaler.inputContentWidth = config.inputWidth;
+        scaler.inputContentHeight = config.inputHeight;
+        scaler.jitterOffsetX = config.jitterOffsetX;
+        scaler.jitterOffsetY = config.jitterOffsetY;
+        scaler.motionVectorScaleX = config.motionVectorScaleX;
+        scaler.motionVectorScaleY = config.motionVectorScaleY;
+        scaler.preExposure = config.preExposure;
+        scaler.depthReversed = config.depthReversed;
+        scaler.reset = config.shouldResetHistory;
+        [scaler encodeToCommandBuffer:batch.getCommandBuffer()];
+        if (!submitMetal4HybridBatch(*mContext, batch, @"MetalFX temporal")) {
+            LOG(ERROR) << "Could not submit MetalFX temporal batch.";
+            mContext->metal4TemporalFailed = true;
+        } else if (!mContext->metal4TemporalDenoisedLogged) {
+            LOG(INFO) << "Metal: enabled MetalFX temporal scaler.";
+            mContext->metal4TemporalDenoisedLogged = true;
+        }
+    }
+#else
+    (void) config;
+#endif
+}
+
+API_AVAILABLE(macos(26.0), ios(26.0))
+bool MetalDriver::isMetal4TemporalDenoisedSupported() const noexcept {
+#if defined(__MAC_26_0) || defined(__IPHONE_26_0) || defined(__TVOS_26_0)
+    if (!mContext->pureMetal4 || mContext->metal4TemporalDenoisedFailed) {
+        return false;
+    }
+    if (@available(macOS 26.0, iOS 26.0, tvOS 27.1, *)) {
+        return mContext->supportsMetal4 &&
+                [MTLFXTemporalDenoisedScalerDescriptor supportsMetal4FX:mContext->device];
+    }
+#endif
+    return false;
+}
+
+API_AVAILABLE(macos(26.0), ios(26.0))
+void MetalDriver::metal4TemporalDenoised(Metal4TemporalDenoisedConfig config) noexcept {
+#if defined(__MAC_26_0) || defined(__IPHONE_26_0) || defined(__TVOS_26_0)
+    if (!isMetal4TemporalDenoisedSupported()) {
+        return;
+    }
+    if (@available(macOS 26.0, iOS 26.0, tvOS 27.1, *)) {
+        auto getTexture = [&](TextureHandle handle, bool forWrite) -> id<MTLTexture> {
+            if (!handle) {
+                return nil;
+            }
+            auto* texture = mHandleAllocator.handle_cast<MetalTexture*>(handle);
+            return forWrite ? texture->getMtlTextureForWrite() : texture->getMtlTextureForRead();
+        };
+        id<MTLTexture> color = getTexture(config.color, false);
+        id<MTLTexture> depth = getTexture(config.depth, false);
+        id<MTLTexture> motion = getTexture(config.motion, false);
+        id<MTLTexture> normal = getTexture(config.normal, false);
+        id<MTLTexture> output = getTexture(config.output, true);
+        if (!color || !depth || !motion || !normal || !output) {
+            LOG(ERROR) << "MetalFX temporal denoised scaler received an invalid texture handle.";
+            mContext->metal4TemporalDenoisedFailed = true;
+            return;
+        }
+
+        // The initial bridge supplies neutral raster semantic targets. Reactive/transparency
+        // attachments remain opt-in until their producer paths are wired.
+        if (config.reactiveMask || config.transparencyOverlay) {
+            LOG(ERROR) << "MetalFX temporal denoised semantic attachments are not wired yet.";
+            mContext->metal4TemporalDenoisedFailed = true;
+            return;
+        }
+
+        bool const cacheHit =
+                mContext->metal4TemporalDenoisedScaler &&
+                mContext->metal4TemporalDenoisedInputWidth == config.inputWidth &&
+                mContext->metal4TemporalDenoisedInputHeight == config.inputHeight &&
+                mContext->metal4TemporalDenoisedOutputWidth == config.outputWidth &&
+                mContext->metal4TemporalDenoisedOutputHeight == config.outputHeight &&
+                mContext->metal4TemporalDenoisedColorFormat == color.pixelFormat &&
+                mContext->metal4TemporalDenoisedDepthFormat == depth.pixelFormat &&
+                mContext->metal4TemporalDenoisedMotionFormat == motion.pixelFormat &&
+                mContext->metal4TemporalDenoisedNormalFormat == normal.pixelFormat &&
+                mContext->metal4TemporalDenoisedDiffuseAlbedoFormat ==
+                        (config.diffuseAlbedo ? getTexture(config.diffuseAlbedo, false).pixelFormat :
+                                MTLPixelFormatInvalid) &&
+                mContext->metal4TemporalDenoisedSpecularAlbedoFormat ==
+                        (config.specularAlbedo ? getTexture(config.specularAlbedo, false).pixelFormat :
+                                MTLPixelFormatInvalid) &&
+                mContext->metal4TemporalDenoisedRoughnessFormat ==
+                        (config.roughness ? getTexture(config.roughness, false).pixelFormat :
+                                MTLPixelFormatInvalid) &&
+                mContext->metal4TemporalDenoisedOutputFormat == output.pixelFormat;
+
+        id<MTL4FXTemporalDenoisedScaler> scaler =
+                (id<MTL4FXTemporalDenoisedScaler>) mContext->metal4TemporalDenoisedScaler;
+        if (!cacheHit) {
+            MTLFXTemporalDenoisedScalerDescriptor* descriptor =
+                    [MTLFXTemporalDenoisedScalerDescriptor new];
+            descriptor.colorTextureFormat = color.pixelFormat;
+            descriptor.depthTextureFormat = depth.pixelFormat;
+            descriptor.motionTextureFormat = motion.pixelFormat;
+            id<MTLTexture> diffuseAlbedo = getTexture(config.diffuseAlbedo, false);
+            id<MTLTexture> specularAlbedo = getTexture(config.specularAlbedo, false);
+            id<MTLTexture> roughness = getTexture(config.roughness, false);
+            if (!diffuseAlbedo || !specularAlbedo || !roughness) {
+                LOG(ERROR) << "MetalFX temporal denoised semantic targets are incomplete.";
+                mContext->metal4TemporalDenoisedFailed = true;
+                return;
+            }
+            descriptor.diffuseAlbedoTextureFormat = diffuseAlbedo.pixelFormat;
+            descriptor.specularAlbedoTextureFormat = specularAlbedo.pixelFormat;
+            descriptor.normalTextureFormat = normal.pixelFormat;
+            descriptor.roughnessTextureFormat = roughness.pixelFormat;
+            descriptor.specularHitDistanceTextureFormat = MTLPixelFormatInvalid;
+            descriptor.denoiseStrengthMaskTextureFormat = MTLPixelFormatInvalid;
+            descriptor.transparencyOverlayTextureFormat = MTLPixelFormatInvalid;
+            descriptor.outputTextureFormat = output.pixelFormat;
+            descriptor.inputWidth = config.inputWidth;
+            descriptor.inputHeight = config.inputHeight;
+            descriptor.outputWidth = config.outputWidth;
+            descriptor.outputHeight = config.outputHeight;
+            descriptor.requiresSynchronousInitialization = NO;
+            descriptor.autoExposureEnabled = NO;
+
+            NSError* error = nil;
+            scaler = [descriptor newTemporalDenoisedScalerWithDevice:mContext->device
+                                                               compiler:mContext->metal4Compiler];
+            if (!scaler) {
+                LOG(ERROR) << "Could not create MTL4FXTemporalDenoisedScaler: "
+                           << (error ? error.localizedDescription.UTF8String : "unknown error");
+                mContext->metal4TemporalDenoisedFailed = true;
+                return;
+            }
+            mContext->metal4TemporalDenoisedScaler = scaler;
+            mContext->metal4TemporalDenoisedInputWidth = config.inputWidth;
+            mContext->metal4TemporalDenoisedInputHeight = config.inputHeight;
+            mContext->metal4TemporalDenoisedOutputWidth = config.outputWidth;
+            mContext->metal4TemporalDenoisedOutputHeight = config.outputHeight;
+            mContext->metal4TemporalDenoisedColorFormat = color.pixelFormat;
+            mContext->metal4TemporalDenoisedDepthFormat = depth.pixelFormat;
+            mContext->metal4TemporalDenoisedMotionFormat = motion.pixelFormat;
+            mContext->metal4TemporalDenoisedNormalFormat = normal.pixelFormat;
+            mContext->metal4TemporalDenoisedDiffuseAlbedoFormat = diffuseAlbedo.pixelFormat;
+            mContext->metal4TemporalDenoisedSpecularAlbedoFormat = specularAlbedo.pixelFormat;
+            mContext->metal4TemporalDenoisedRoughnessFormat = roughness.pixelFormat;
+            mContext->metal4TemporalDenoisedOutputFormat = output.pixelFormat;
+            mContext->metal4TemporalDenoisedFence = [mContext->device newFence];
+            config.shouldResetHistory = true;
+        }
+
+        if (!(output.usage & MTLTextureUsageShaderWrite)) {
+            LOG(ERROR) << "MetalFX temporal denoised output is missing ShaderWrite usage.";
+            mContext->metal4TemporalDenoisedFailed = true;
+            return;
+        }
+
+        Metal4CommandBatch batch(mContext->device, mContext->hybridQueue);
+        if (!batch || !batch.addAllocation(color) || !batch.addAllocation(depth) ||
+                !batch.addAllocation(motion) || !batch.addAllocation(normal) ||
+                !batch.addAllocation(getTexture(config.diffuseAlbedo, false)) ||
+                !batch.addAllocation(getTexture(config.specularAlbedo, false)) ||
+                !batch.addAllocation(getTexture(config.roughness, false)) ||
+                !batch.addAllocation(output) ||
+                !batch.retainObject(scaler)) {
+            LOG(ERROR) << "Could not make Metal 4 batch resident for MetalFX denoised scaling.";
+            mContext->metal4TemporalDenoisedFailed = true;
+            return;
+        }
+        if (mContext->metal4TemporalDenoisedFence) {
+            batch.retainObject(mContext->metal4TemporalDenoisedFence);
+            scaler.fence = mContext->metal4TemporalDenoisedFence;
+        }
+        scaler.colorTexture = color;
+        scaler.depthTexture = depth;
+        scaler.motionTexture = motion;
+        scaler.normalTexture = normal;
+        scaler.diffuseAlbedoTexture = getTexture(config.diffuseAlbedo, false);
+        scaler.specularAlbedoTexture = getTexture(config.specularAlbedo, false);
+        scaler.roughnessTexture = getTexture(config.roughness, false);
+        scaler.outputTexture = output;
+        scaler.worldToViewMatrix = toSimdMatrix(config.worldToView);
+        scaler.viewToClipMatrix = toSimdMatrix(config.viewToClip);
+        scaler.jitterOffsetX = config.jitterOffsetX;
+        scaler.jitterOffsetY = config.jitterOffsetY;
+        scaler.motionVectorScaleX = config.motionVectorScaleX;
+        scaler.motionVectorScaleY = config.motionVectorScaleY;
+        scaler.preExposure = config.preExposure;
+        scaler.depthReversed = config.depthReversed;
+        scaler.shouldResetHistory = config.shouldResetHistory;
+        [scaler encodeToCommandBuffer:batch.getCommandBuffer()];
+        if (!submitMetal4HybridBatch(*mContext, batch, @"MetalFX temporal denoised")) {
+            LOG(ERROR) << "Could not submit MetalFX temporal denoised batch.";
+            mContext->metal4TemporalDenoisedFailed = true;
+        } else if (!mContext->metal4TemporalDenoisedLogged) {
+            LOG(INFO) << "Metal: enabled MetalFX temporal denoised scaler.";
+            mContext->metal4TemporalDenoisedLogged = true;
+        }
+    }
+#else
+    (void) config;
+#endif
 }
 
 MetalDriver::MetalDriver(PlatformMetal* platform,

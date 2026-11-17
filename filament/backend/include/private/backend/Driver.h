@@ -22,6 +22,7 @@
 #include <backend/DriverApiForward.h>
 #include <backend/DriverEnums.h>
 #include <backend/Handle.h>
+#include <private/backend/MetalFx.h>
 #include <backend/PipelineState.h>
 #include <backend/Platform.h>
 #include <backend/TargetBufferInfo.h>
@@ -86,6 +87,12 @@ public:
      * This will interrupt all pending fence waits and prevent further waits.
      */
     virtual void setUnrecoverableError() noexcept {}
+
+    // Optional Metal 4 post-process hook. Non-Metal backends keep the no-op implementation.
+    virtual bool isMetal4TemporalSupported() const noexcept { return false; }
+    virtual void metal4Temporal(Metal4TemporalConfig) noexcept {}
+    virtual bool isMetal4TemporalDenoisedSupported() const noexcept { return false; }
+    virtual void metal4TemporalDenoised(Metal4TemporalDenoisedConfig) noexcept {}
 
     virtual ShaderModel getShaderModel() const noexcept = 0;
 

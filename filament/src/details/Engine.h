@@ -839,6 +839,10 @@ public:
             bool disable_subpasses = false;
             // See Renderer::setPresentationTime()
             bool disable_set_presentation_time = false;
+            // Opt-in strict Metal 4 MetalFX Temporal Denoised path, used by the macOS viewer and
+            // debug tooling. It is ignored by non-Metal and non-pure-Metal-4 backends.
+            bool metal4_temporal = false;
+            bool metal4_temporal_denoised = false;
             // The motion vectors debug view, see FRenderer::FRenderer()
             bool display_motion_vectors = false;
             bool display_motion_vectors_object_only = false;

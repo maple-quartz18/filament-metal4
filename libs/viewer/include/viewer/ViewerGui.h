@@ -260,6 +260,9 @@ private:
     int mCurrentAnimation = 0; // -1 means not playing animation and count means plays all of them (0-based index)
     int mCurrentVariant = 0;
     bool mEnableWireframe = false;
+    bool mMetal4Temporal = false;
+    bool mMetal4TemporalDenoised = false;
+    bool mMetal4TemporalDenoisedInitialized = false;
     int mVsmMsaaSamplesLog2 = 2;
     Settings mSettings;
     int mSidebarWidth;

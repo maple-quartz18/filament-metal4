@@ -257,6 +257,26 @@ public:
      */
     void queueCommand(std::function<void()> command);
 
+    bool isMetal4TemporalDenoisedSupported() const noexcept {
+        return mDriver.isMetal4TemporalDenoisedSupported();
+    }
+
+    bool isMetal4TemporalSupported() const noexcept {
+        return mDriver.isMetal4TemporalSupported();
+    }
+
+    void metal4Temporal(Metal4TemporalConfig config) {
+        queueCommand([this, config = std::move(config)]() mutable {
+            mDriver.metal4Temporal(std::move(config));
+        });
+    }
+
+    void metal4TemporalDenoised(Metal4TemporalDenoisedConfig config) {
+        queueCommand([this, config = std::move(config)]() mutable {
+            mDriver.metal4TemporalDenoised(std::move(config));
+        });
+    }
+
     /*
      * Allocates memory associated to the current CommandStreamBuffer.
      * This memory will be automatically freed after this command buffer is processed.

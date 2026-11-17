@@ -441,3 +441,53 @@ device loss, OS-level reset behavior, and a production process that continues af
 driver error remain unverified. The public readback callback still has no error field, and no new
 public readback failure API was added. A host timeout must never be used as permission to reuse
 resources.
+
+## MetalFX Temporal / Temporal Denoised first-pass mapping
+
+The current Filament integration follows
+`/Volumes/LexarSSD/Bottles/wined3dmetal/d3d11-demo/bridge/metalfx-reference.md` through the
+existing FrameGraph and `Metal4CommandBatch` abstraction:
+
+- The two opt-ins are `FILAMENT_METAL4_PURE=1 FILAMENT_METAL4_TEMPORAL=1` for
+  `MTL4FXTemporalScaler`, and `FILAMENT_METAL4_PURE=1 FILAMENT_METAL4_TEMPORAL_DENOISED=1` for
+  `MTL4FXTemporalDenoisedScaler`. Denoised takes precedence if both are enabled. The default Metal
+  3 path and the independent `FILAMENT_METAL4_HYBRID=1` path do not create a scaler. If both opt-ins
+  are absent, existing TAA/MSAA behavior remains the fallback.
+- Filament's existing `FrameHistory`, `TaaJitterCamera`, `FrameHistoryEntry::taa`, and object motion
+  vector pass are reused. Both passes receive color/depth/motion/jitter; the denoised pass additionally
+  receives the current unjittered world-to-view and view-to-clip matrices plus normal, diffuse-albedo,
+  specular-albedo and roughness targets. Motion scale is inverted because Filament stores
+  `uvCurr - uvPrev` while the SDK expects a vector toward the previous pixel.
+- The backend caches each scaler by input/output dimensions and native formats, uses the matching
+  `newTemporalScalerWithDevice:compiler:` or `newTemporalDenoisedScalerWithDevice:compiler:`,
+  queries `supportsMetal4FX:`, assigns the scaler fence, registers color/depth/motion/semantic/output allocations in
+  `Metal4CommandBatch`, encodes an `id<MTL4CommandBuffer>`, and submits through
+  `submitMetal4HybridBatch`. It does not bypass the existing Metal 4 residency/timeline path.
+- The initial semantic bridge creates neutral `RGBA16F` normal, diffuse-albedo and specular-albedo
+  targets plus `R16F` roughness targets, so the public denoised scaler's required semantic inputs
+  are non-null. These are **placeholder semantic targets**, not material-correct G-buffer outputs;
+  a later pass must produce real normal/albedo/roughness and reactive/transparency data before
+  claiming full denoising quality. True translucent views are excluded from the opt-in path and
+  retain the existing fallback.
+- When the opt-in is active, the initial scene configuration forces `MSAA=1x` and disables
+  buffer padding so MetalFX input and output sizes do not trigger unsupported downscaling.
+  Output textures receive `ShaderWrite` usage through the existing `BLIT_DST` mapping only while
+  this opt-in is enabled.
+
+### Runtime verification
+
+On Apple M6/macOS 27.2 with Metal API and shader validation, the actual
+`kdr_scene.glb` was run headless through `samples/gltf_viewer`:
+
+- static orbit: 60 frames, exit 0, non-black `584x640` screenshot;
+- orbit motion: 120 frames at fixed `0.016` s timestep, exit 0;
+- fast flight: 240 frames at fixed `0.004` s timestep, exit 0;
+- the scene contains 5 `MASK` materials; these ran through the opaque/alpha-mask path, not a
+  true `BLEND` transparency overlay path;
+- opt-in off in pure Metal 4 and opt-in on with Metal 3 both produced no MetalFX encode and exited
+  without validation errors, preserving fallback behavior.
+
+This proves scaler creation, encoder/residency wiring, FrameHistory/motion-vector plumbing and
+fallback stability. It does not yet prove image-quality parity with Cinema 4D, true transparent
+overlay quality, or correct material semantic denoising. The next required step is a real semantic
+G-buffer producer plus static/camera/object/alpha-blend reference-image comparison.

@@ -83,7 +83,8 @@
 namespace filament {
 namespace backend {
 
-static inline MTLTextureUsage getMetalTextureUsage(TextureUsage usage) {
+static inline MTLTextureUsage getMetalTextureUsage(TextureUsage usage,
+        MetalContext const* context = nullptr) {
     NSUInteger u = MTLTextureUsageUnknown;
 
     if (any(usage & TextureUsage::SAMPLEABLE)) {
@@ -105,6 +106,11 @@ static inline MTLTextureUsage getMetalTextureUsage(TextureUsage usage) {
     if (any(usage & TextureUsage::BLIT_DST)) {
         // This is only needed because of the slowpath is MetalBlitter
         u |= MTLTextureUsageRenderTarget;
+#if defined(__MAC_26_0) || defined(__IPHONE_26_0) || defined(__TVOS_26_0)
+        if (context && context->pureMetal4) {
+            u |= MTLTextureUsageShaderWrite;
+        }
+#endif
     }
     if (any(usage & TextureUsage::BLIT_SRC)) {
         u |= MTLTextureUsageShaderRead;
@@ -864,7 +870,7 @@ MetalTexture::MetalTexture(MetalContext& context, SamplerType target, uint8_t le
             descriptor.arrayLength = depth;
             descriptor.mipmapLevelCount = levels;
             descriptor.sampleCount = multisampled ? samples : 1;
-            descriptor.usage = getMetalTextureUsage(usage);
+            descriptor.usage = getMetalTextureUsage(usage, &context);
             descriptor.storageMode = MTLStorageModePrivate;
             texture = [context.device newTextureWithDescriptor:descriptor];
             break;
@@ -878,7 +884,7 @@ MetalTexture::MetalTexture(MetalContext& context, SamplerType target, uint8_t le
                                                                           mipmapped:mipmapped];
             descriptor.arrayLength = depth;
             descriptor.mipmapLevelCount = levels;
-            descriptor.usage = getMetalTextureUsage(usage);
+            descriptor.usage = getMetalTextureUsage(usage, &context);
             descriptor.storageMode = MTLStorageModePrivate;
             texture = [context.device newTextureWithDescriptor:descriptor];
             break;
@@ -890,7 +896,7 @@ MetalTexture::MetalTexture(MetalContext& context, SamplerType target, uint8_t le
             descriptor.height = height;
             descriptor.depth = depth;
             descriptor.mipmapLevelCount = levels;
-            descriptor.usage = getMetalTextureUsage(usage);
+            descriptor.usage = getMetalTextureUsage(usage, &context);
             descriptor.storageMode = MTLStorageModePrivate;
             texture = [context.device newTextureWithDescriptor:descriptor];
             break;
