@@ -229,7 +229,8 @@ public:
          * @param handler Handler to dispatch the callback or nullptr for the default handler
          * @param callback A function to be called upon the completion of an asynchronous creation.
          *                 Its `AsyncCallStatus` argument reports whether the operation ran
-         *                 (`COMPLETED`) or never ran (`CANCELED`).
+         *                 (`COMPLETED`), never ran (`CANCELED`), or failed after running or
+         *                 submission (`FAILED`).
          * @param user The custom data that will be passed as the second argument to the `callback`.
          * @return This Builder, for chaining calls.
          */
@@ -300,7 +301,8 @@ public:
      * @param handler Handler to dispatch the callback or nullptr for the default handler
      * @param callback A function to be called upon the completion of an asynchronous creation.
      *                 Its `AsyncCallStatus` argument reports whether the operation ran
-     *                 (`COMPLETED`) or never ran (`CANCELED`).
+     *                 (`COMPLETED`), never ran (`CANCELED`), or failed after running or
+     *                 submission (`FAILED`).
      * @param user The custom data that will be passed as the second argument to the `callback`.
      *
      * @return An ID that the caller can use to cancel the operation.
@@ -341,7 +343,8 @@ public:
      * @param handler   Handler to dispatch the callback or nullptr for the default handler
      * @param callback  A function to be called upon the completion of an asynchronous creation.
      *                  Its `AsyncCallStatus` argument reports whether the operation ran
-     *                  (`COMPLETED`) or never ran (`CANCELED`).
+     *                  (`COMPLETED`), never ran (`CANCELED`), or failed after running or
+     *                  submission (`FAILED`).
      * @param user      The custom data that will be passed as the second argument to the `callback`.
      *
      * @return An ID that the caller can use to cancel the operation.
@@ -354,7 +357,7 @@ public:
     /**
      * This non-blocking method checks if the resource has finished creation *successfully*. If the
      * resource creation was initiated asynchronously, it will return true only after all related
-     * asynchronous tasks are complete, and only if none of them was canceled. If the resource was
+     * asynchronous tasks are complete, and only if none of them was canceled or failed. If the resource was
      * created normally without using async method, it will always return true.
      *
      * A canceled asynchronous creation never populates the resource, so this method keeps returning

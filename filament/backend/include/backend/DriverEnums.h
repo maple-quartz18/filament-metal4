@@ -1827,6 +1827,7 @@ enum class AsyncCallStatus : uint8_t {
     COMPLETED,  //!< The operation ran to completion.
     CANCELED,   //!< The operation never ran: it was canceled, or dropped because the driver is
                 //!< shutting down.
+    FAILED,     //!< The operation ran or was submitted but did not complete successfully.
 };
 
 /**

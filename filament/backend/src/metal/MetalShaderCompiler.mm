@@ -71,8 +71,10 @@ struct MetalShaderCompiler::MetalProgramToken : ProgramToken {
 
 MetalShaderCompiler::MetalProgramToken::~MetalProgramToken() = default;
 
-MetalShaderCompiler::MetalShaderCompiler(id<MTLDevice> device, MetalDriver& driver, Mode mode)
+MetalShaderCompiler::MetalShaderCompiler(
+        id<MTLDevice> device, MetalDriver& driver, Mode mode, id metal4Compiler)
         : mDevice(device),
+          mMetal4Compiler(metal4Compiler),
           mCallbackManager(driver),
           mMode(mode) {
 
@@ -97,8 +99,9 @@ bool MetalShaderCompiler::isParallelShaderCompileSupported() const noexcept {
 }
 
 /* static */ MetalShaderCompiler::MetalFunctionBundle MetalShaderCompiler::compileProgram(
-        const Program& program, id<MTLDevice> device) {
+        const Program& program, id<MTLDevice> device, id metal4Compiler) {
     std::array<id<MTLFunction>, Program::SHADER_TYPE_COUNT> functions = { nil };
+    std::array<id, Program::SHADER_TYPE_COUNT> metal4Descriptors = {};
     const auto& sources = program.getShadersSource();
     for (size_t i = 0; i < Program::SHADER_TYPE_COUNT; i++) {
         const auto& source = sources[i];
@@ -120,7 +123,20 @@ bool MetalShaderCompiler::isParallelShaderCompileSupported() const noexcept {
                 NSString* objcSource = [[NSString alloc] initWithBytes:source.data()
                                                                 length:source.size() - 1
                                                               encoding:NSUTF8StringEncoding];
-                library = [device newLibraryWithSource:objcSource options:options error:&error];
+#if defined(__MAC_26_0) || defined(__IPHONE_26_0) || defined(__TVOS_26_0)
+                if (metal4Compiler) {
+                    if (@available(macOS 26.0, iOS 26.0, tvOS 26.0, *)) {
+                        id<MTL4Compiler> compiler = metal4Compiler;
+                        MTL4LibraryDescriptor* descriptor = [MTL4LibraryDescriptor new];
+                        descriptor.source = objcSource;
+                        descriptor.options = options;
+                        library = [compiler newLibraryWithDescriptor:descriptor error:&error];
+                    }
+                } else
+#endif
+                {
+                    library = [device newLibraryWithSource:objcSource options:options error:&error];
+                }
                 break;
             }
             case ShaderLanguage::METAL_LIBRARY: {
@@ -164,6 +180,24 @@ bool MetalShaderCompiler::isParallelShaderCompileSupported() const noexcept {
             }, sc);
         }
 
+#if defined(__MAC_26_0) || defined(__IPHONE_26_0) || defined(__TVOS_26_0)
+        if (metal4Compiler) {
+            if (@available(macOS 26.0, iOS 26.0, tvOS 26.0, *)) {
+                MTL4LibraryFunctionDescriptor* base = [MTL4LibraryFunctionDescriptor new];
+                base.library = library;
+                base.name = @"main0";
+                if (specializationConstants.empty()) {
+                    metal4Descriptors[i] = base;
+                } else {
+                    MTL4SpecializedFunctionDescriptor* specialized =
+                            [MTL4SpecializedFunctionDescriptor new];
+                    specialized.functionDescriptor = base;
+                    specialized.constantValues = constants;
+                    metal4Descriptors[i] = specialized;
+                }
+            }
+        }
+#endif
         id<MTLFunction> function = [library newFunctionWithName:@"main0"
                                                  constantValues:constants
                                                           error:&error];
@@ -202,11 +236,11 @@ bool MetalShaderCompiler::isParallelShaderCompileSupported() const noexcept {
     assert_invariant(isRasterizationProgram != isComputeProgram);
 
     if (isRasterizationProgram) {
-        return MetalFunctionBundle::raster(fragmentFunction, vertexFunction);
+        return MetalFunctionBundle::raster(fragmentFunction, vertexFunction, std::move(metal4Descriptors));
     }
 
     if (isComputeProgram) {
-        return MetalFunctionBundle::compute(computeFunction);
+        return MetalFunctionBundle::compute(computeFunction, std::move(metal4Descriptors));
     }
 
     // Should never reach here.
@@ -223,9 +257,10 @@ MetalShaderCompiler::program_token_t MetalShaderCompiler::createProgram(
         case Mode::ASYNCHRONOUS: {
             CompilerPriorityQueue const priorityQueue = program.getPriorityQueue();
             mCompilerThreadPool.queue(priorityQueue, token,
-                    [this, name, device = mDevice, program = std::move(program), token]() {
+                    [this, name, device = mDevice, compiler = mMetal4Compiler,
+                            program = std::move(program), token]() {
                         @autoreleasepool {
-                            MetalFunctionBundle compiledProgram = compileProgram(program, device);
+                            MetalFunctionBundle compiledProgram = compileProgram(program, device, compiler);
                             token->set(compiledProgram);
                             mCallbackManager.put(token->handle);
                         }
@@ -235,7 +270,7 @@ MetalShaderCompiler::program_token_t MetalShaderCompiler::createProgram(
         }
 
         case Mode::SYNCHRONOUS: {
-            MetalFunctionBundle compiledProgram = compileProgram(program, mDevice);
+            MetalFunctionBundle compiledProgram = compileProgram(program, mDevice, mMetal4Compiler);
             token->set(compiledProgram);
             mCallbackManager.put(token->handle);
             break;

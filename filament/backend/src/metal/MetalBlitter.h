@@ -25,9 +25,14 @@
 #include <Metal/Metal.h>
 #include <tsl/robin_map.h>
 
+#include <memory>
+
 namespace filament::backend {
 
 struct MetalContext;
+#if defined(__MAC_26_0) || defined(__IPHONE_26_0) || defined(__TVOS_26_0)
+class API_AVAILABLE(macos(26.0), ios(26.0)) Metal4CommandBatch;
+#endif
 
 /**
  * MetalBlitter provides GPU blitting operations for texture copying and format conversions.
@@ -47,6 +52,9 @@ public:
             MTLRegion region = {};
             uint8_t level = 0;
             uint32_t slice = 0;      // must be 0 on source attachment
+            std::shared_ptr<void> lifetime; // optional backing object, e.g. CVMetalTexture
+            id drawable = nil;          // optional CAMetalDrawable
+            id drawableResidency = nil; // layer-owned residency set for drawable
         };
 
         // Valid source formats:       2D, 2DArray, 2DMultisample, 3D
@@ -62,9 +70,16 @@ public:
     };
 
     /**
-     * Executes a blit operation into the provided command buffer. Thread-safe.
+     * Executes a blit operation into the provided command buffer. A nil buffer is allowed only on
+     * the driver thread and permits optional hybrid submission. Non-nil calls are thread-safe.
      */
     void blit(id<MTLCommandBuffer> cmdBuffer, const BlitArgs& args, const char* label);
+
+#if defined(__MAC_26_0) || defined(__IPHONE_26_0) || defined(__TVOS_26_0)
+    // Encode a format-converting render blit into a worker-owned Metal 4 batch.
+    API_AVAILABLE(macos(26.0), ios(26.0))
+    bool encodeMetal4Blit(Metal4CommandBatch& batch, const BlitArgs& args, const char* label);
+#endif
 
     /**
      * Free resources. Should be called at least once per process when no further calls to blit will
@@ -100,37 +115,42 @@ private:
         }
     };
 
-    static bool blitFastPath(id<MTLCommandBuffer> cmdBuffer,
+    bool blitFastPath(id<MTLCommandBuffer> cmdBuffer,
             const BlitArgs& args, const char* label);
 
     void blitSlowPath(id<MTLCommandBuffer> cmdBuffer,
             const BlitArgs& args, const char* label);
 
     void blitDepthPlane(id <MTLCommandBuffer> cmdBuffer, const BlitArgs& args,
-            uint32_t depthPlaneSource, uint32_t depthPlaneDest, const char* label);
+            uint32_t depthPlaneSource, uint32_t depthPlaneDest, const char* label,
+            void* externalBatch = nullptr);
 
-    id<MTLFunction> compileFragmentFunction(BlitFunctionKey key) const;
+    struct BlitShader {
+        id<MTLFunction> function = nil;
+        id metal4Descriptor = nil;
+    };
+
+    BlitShader compileFragmentFunction(BlitFunctionKey key) const;
 
     /**
      * Returns the cached blit vertex shader function, compiling it if necessary. Thread-safe.
      */
-    id<MTLFunction> getBlitVertexFunction();
+    BlitShader getBlitVertexFunction();
 
     /**
      * Returns the cached blit fragment shader function for the specified key, compiling it if
      * necessary. Thread-safe.
      */
-    id<MTLFunction> getBlitFragmentFunction(BlitFunctionKey key);
+    BlitShader getBlitFragmentFunction(BlitFunctionKey key);
 
     MetalContext& mContext;
 
     mutable utils::Mutex mLock;
 
     using HashFn = utils::hash::MurmurHashFn<BlitFunctionKey>;
-    using Function = id<MTLFunction>;
-    tsl::robin_map<BlitFunctionKey, Function, HashFn> mBlitFunctions UTILS_GUARDED_BY(mLock);
+    tsl::robin_map<BlitFunctionKey, BlitShader, HashFn> mBlitFunctions UTILS_GUARDED_BY(mLock);
 
-    id<MTLFunction> mVertexFunction UTILS_GUARDED_BY(mLock) = nil;
+    BlitShader mVertexFunction UTILS_GUARDED_BY(mLock);
 };
 
 } // namespace filament::backend

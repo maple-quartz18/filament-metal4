@@ -15,9 +15,12 @@
  */
 
 #include "MetalBuffer.h"
+
+#include "Metal4CommandBatch.h"
 #include "MetalBufferPool.h"
 #include "MetalContext.h"
 
+#include <utils/Logger.h>
 #include <utils/Mutex.h>
 #include <utils/Panic.h>
 
@@ -74,12 +77,24 @@ void MetalBuffer::copyIntoBuffer(id<MTLCommandBuffer> cmdBuffer, void* src, size
 
     FILAMENT_CHECK_PRECONDITION(src)
             << "copyIntoBuffer called with a null src, tag=" << getHandleTag();
-    FILAMENT_CHECK_PRECONDITION(size + byteOffset <= mBufferSize)
+    FILAMENT_CHECK_PRECONDITION(byteOffset <= mBufferSize && size <= mBufferSize - byteOffset)
             << "Attempting to copy " << size << " bytes into a buffer of size " << mBufferSize
             << " at offset " << byteOffset << ", tag=" << getHandleTag();
     // The copy blit requires that byteOffset be a multiple of 4.
     FILAMENT_CHECK_PRECONDITION(!(byteOffset & 0x3))
             << "byteOffset must be a multiple of 4, tag=" << getHandleTag();
+
+#if defined(__MAC_26_0) || defined(__IPHONE_26_0) || defined(__TVOS_26_0)
+    // Only the driver-thread path passes nil. Async jobs pass their own Metal 3 command buffer
+    // and must not access the driver's pending command buffer or hybrid timeline.
+    if (!cmdBuffer && mContext.hybridBufferUploads && mContext.hybridQueue) {
+        if (@available(macOS 26.0, iOS 26.0, tvOS 26.0, *)) {
+            if (enqueueMetal4BufferUpload(mContext, mBuffer.get(), src, size, byteOffset)) {
+                return;
+            }
+        }
+    }
+#endif
 
     id<MTLCommandBuffer> targetCmdBuffer =
             cmdBuffer ? cmdBuffer : getPendingCommandBuffer(&mContext);
@@ -106,9 +121,8 @@ id<MTLBuffer> MetalBuffer::getGpuBufferForDraw() noexcept {
     return mBuffer.get();
 }
 
-void MetalBuffer::bindBuffers(id<MTLCommandBuffer> cmdBuffer, id<MTLCommandEncoder> encoder,
-        size_t bufferStart, uint8_t stages, MetalBuffer* const* buffers, size_t const* offsets,
-        size_t count) {
+void MetalBuffer::bindBuffers(id<MTLCommandEncoder> encoder, size_t bufferStart, uint8_t stages,
+        MetalBuffer* const* buffers, size_t const* offsets, size_t count) {
     // Ensure we were given the correct type of encoder:
     // either a MTLRenderCommandEncoder or a MTLComputeCommandEncoder.
     if (stages & MetalBuffer::Stage::VERTEX || stages & MetalBuffer::Stage::FRAGMENT) {
@@ -166,6 +180,9 @@ void MetalBuffer::bindBuffers(id<MTLCommandBuffer> cmdBuffer, id<MTLCommandEncod
 
 void MetalBuffer::uploadWithPoolBuffer(id<MTLCommandBuffer> cmdBuffer, void* src, size_t size,
         size_t byteOffset, TagResolver&& getHandleTag) const {
+#if defined(__MAC_26_0) || defined(__IPHONE_26_0) || defined(__TVOS_26_0)
+    logHybridMetal3Fallback(&mContext, HYBRID_FALLBACK_BUFFER_UPLOAD, "buffer upload");
+#endif
     MetalBufferPool* bufferPool = mContext.bufferPool;
     const MetalBufferPoolEntry* const staging = bufferPool->acquireBuffer(size);
     FILAMENT_CHECK_POSTCONDITION(staging)
@@ -195,6 +212,9 @@ void MetalBuffer::uploadWithPoolBuffer(id<MTLCommandBuffer> cmdBuffer, void* src
 
 void MetalBuffer::uploadWithBumpAllocator(id<MTLCommandBuffer> cmdBuffer, void* src, size_t size,
         size_t byteOffset, TagResolver&& getHandleTag) const {
+#if defined(__MAC_26_0) || defined(__IPHONE_26_0) || defined(__TVOS_26_0)
+    logHybridMetal3Fallback(&mContext, HYBRID_FALLBACK_BUFFER_UPLOAD, "buffer upload");
+#endif
     MetalBumpAllocator& allocator = *mContext.bumpAllocator;
     auto [buffer, offset] = allocator.allocateStagingArea(size);
     FILAMENT_CHECK_POSTCONDITION(buffer)

@@ -16,6 +16,8 @@
 
 #include "MetalBlitter.h"
 
+#include "Metal4CommandBatch.h"
+#include "Metal4RenderAdapter.h"
 #include "MetalContext.h"
 #include "MetalEnums.h"
 #include "MetalUtils.h"
@@ -160,6 +162,74 @@ bool MetalBlitter::blitFastPath(id<MTLCommandBuffer> cmdBuffer,
         args.source.texture.pixelFormat == args.destination.texture.pixelFormat &&
         MTLSizeEqual(args.source.region.size, args.destination.region.size)) {
 
+#if defined(__MAC_26_0) || defined(__IPHONE_26_0) || defined(__TVOS_26_0)
+        // nil is reserved for the driver-thread call. Worker and drawable paths keep their
+        // original command buffer and cannot be moved across queues here.
+        if (!cmdBuffer && mContext.hybridBlits && mContext.hybridQueue) {
+            if (@available(macOS 26.0, iOS 26.0, tvOS 26.0, *)) {
+                id<MTLTexture> source = args.source.texture;
+                id<MTLTexture> destination = args.destination.texture;
+                if ((args.source.drawable || source.storageMode == MTLStorageModeShared ||
+                            source.storageMode == MTLStorageModePrivate) &&
+                        (args.destination.drawable ||
+                            destination.storageMode == MTLStorageModeShared ||
+                            destination.storageMode == MTLStorageModePrivate) &&
+                        !source.framebufferOnly && !destination.framebufferOnly) {
+                    id<MTL4CommandQueue> queue = mContext.hybridQueue;
+                    Metal4CommandBatch batch(mContext.device, queue);
+                    auto addAttachment = [&](const BlitArgs::Attachment& attachment) {
+                        if (attachment.drawable) {
+                            return attachment.drawableResidency &&
+                                    batch.useExternalAllocation(attachment.texture,
+                                            attachment.drawableResidency) &&
+                                    batch.retainObject(attachment.drawable);
+                        }
+                        return batch.addAllocation(attachment.texture);
+                    };
+                    if (batch && addAttachment(args.source) && addAttachment(args.destination) &&
+                            (!args.source.lifetime || batch.retainSharedObject(args.source.lifetime)) &&
+                            (!args.destination.lifetime ||
+                                    batch.retainSharedObject(args.destination.lifetime))) {
+                        id<MTL4ComputeCommandEncoder> encoder =
+                                [batch.getCommandBuffer() computeCommandEncoder];
+                        if (encoder) {
+                            [encoder copyFromTexture:source
+                                         sourceSlice:args.source.slice
+                                         sourceLevel:args.source.level
+                                        sourceOrigin:args.source.region.origin
+                                          sourceSize:args.source.region.size
+                                           toTexture:destination
+                                    destinationSlice:args.destination.slice
+                                    destinationLevel:args.destination.level
+                                   destinationOrigin:args.destination.region.origin];
+                            [encoder endEncoding];
+                            if (submitMetal4HybridBatch(mContext, batch, @"texture blit")) {
+                                if (!mContext.hybridBlitLogged) {
+                                    LOG(INFO) << "Metal: submitted first Metal 4 texture blit.";
+                                    mContext.hybridBlitLogged = true;
+                                }
+                                return true;
+                            }
+                        }
+                    }
+                }
+            }
+        }
+#endif
+        if (!cmdBuffer) {
+            cmdBuffer = getPendingCommandBuffer(&mContext);
+        }
+#if defined(__MAC_26_0) || defined(__IPHONE_26_0) || defined(__TVOS_26_0)
+        logHybridMetal3Fallback(&mContext, HYBRID_FALLBACK_BLIT, "texture blit");
+#endif
+        if (args.source.lifetime || args.destination.lifetime) {
+            auto sourceLifetime = args.source.lifetime;
+            auto destinationLifetime = args.destination.lifetime;
+            [cmdBuffer addCompletedHandler:^(id<MTLCommandBuffer>) {
+                (void) sourceLifetime;
+                (void) destinationLifetime;
+            }];
+        }
         id<MTLBlitCommandEncoder> const blitEncoder = [cmdBuffer blitCommandEncoder];
         blitEncoder.label = @(label);
         [blitEncoder copyFromTexture:args.source.texture
@@ -191,15 +261,96 @@ void MetalBlitter::blitSlowPath(id<MTLCommandBuffer> cmdBuffer,
     }
 }
 
+#if defined(__MAC_26_0) || defined(__IPHONE_26_0) || defined(__TVOS_26_0)
+bool MetalBlitter::encodeMetal4Blit(
+        Metal4CommandBatch& batch, const BlitArgs& args, const char* label) {
+    if (!batch || !args.source.texture || !args.destination.texture ||
+            args.source.region.size.depth != args.destination.region.size.depth ||
+            isMetalFormatDepth(args.source.texture.pixelFormat) ||
+            isMetalFormatDepth(args.destination.texture.pixelFormat) ||
+            args.destination.texture.textureType == MTLTextureType2DMultisample ||
+            !(args.destination.texture.usage & MTLTextureUsageRenderTarget)) {
+        return false;
+    }
+    uint32_t sourceDepth = args.source.region.origin.z;
+    uint32_t destinationDepth = args.destination.region.origin.z;
+    for (NSUInteger i = 0; i < args.source.region.size.depth; ++i) {
+        blitDepthPlane(nil, args, sourceDepth++, destinationDepth++, label, &batch);
+    }
+    return true;
+}
+#endif
+
 void MetalBlitter::blitDepthPlane(id<MTLCommandBuffer> cmdBuffer, const BlitArgs& args,
-        uint32_t depthPlaneSource, uint32_t depthPlaneDest, const char* label) {
+        uint32_t depthPlaneSource, uint32_t depthPlaneDest, const char* label,
+        void* externalBatch) {
 
     MTLRenderPassDescriptor* const descriptor = [MTLRenderPassDescriptor renderPassDescriptor];
 
     setupAttachment(descriptor.colorAttachments[0], args, depthPlaneDest);
 
-    id<MTLRenderCommandEncoder> const encoder =
-            [cmdBuffer renderCommandEncoderWithDescriptor:descriptor];
+    id<MTLRenderCommandEncoder> encoder = nil;
+#if defined(__MAC_26_0) || defined(__IPHONE_26_0) || defined(__TVOS_26_0)
+    if (externalBatch) {
+        if (@available(macOS 26.0, iOS 26.0, tvOS 26.0, *)) {
+            encoder = createMetal4BatchRenderEncoder(
+                    mContext, descriptor, *static_cast<Metal4CommandBatch*>(externalBatch));
+            FILAMENT_CHECK_POSTCONDITION(encoder) << "Could not encode Metal 4 batch blit.";
+        }
+    }
+    if (!encoder && !cmdBuffer && mContext.hybridBlits && mContext.hybridQueue) {
+        if (@available(macOS 26.0, iOS 26.0, tvOS 26.0, *)) {
+            id<MTLTexture> source = args.source.texture;
+            if ((args.source.drawable || source.storageMode == MTLStorageModeShared ||
+                         source.storageMode == MTLStorageModePrivate) && !source.framebufferOnly) {
+                encoder = createMetal4HybridRenderEncoder(mContext, descriptor,
+                        args.destination.drawable, args.destination.drawableResidency);
+                if (encoder && !mContext.hybridBlitLogged) {
+                    LOG(INFO) << "Metal: encoding first Metal 4 render blit.";
+                    mContext.hybridBlitLogged = true;
+                }
+            }
+        }
+    }
+#else
+    (void) externalBatch;
+#endif
+    if (!encoder) {
+        FILAMENT_CHECK_PRECONDITION(!mContext.pureMetal4)
+                << "Strict Metal 4 could not create the render blit encoder for " << label << ".";
+        if (!cmdBuffer) {
+            cmdBuffer = getPendingCommandBuffer(&mContext);
+        }
+        encoder = [cmdBuffer renderCommandEncoderWithDescriptor:descriptor];
+    }
+    bool retainedByMetal4 = false;
+#if defined(__MAC_26_0) || defined(__IPHONE_26_0) || defined(__TVOS_26_0)
+    if (@available(macOS 26.0, iOS 26.0, tvOS 26.0, *)) {
+        if (Metal4CommandBatch* batch = getMetal4RenderBatch(encoder)) {
+            if (args.source.drawable) {
+                FILAMENT_CHECK_POSTCONDITION(args.source.drawableResidency &&
+                        batch->useExternalAllocation(args.source.texture,
+                                args.source.drawableResidency) &&
+                        batch->retainObject(args.source.drawable));
+            }
+            if (args.source.lifetime) {
+                FILAMENT_CHECK_POSTCONDITION(batch->retainSharedObject(args.source.lifetime));
+            }
+            if (args.destination.lifetime) {
+                FILAMENT_CHECK_POSTCONDITION(batch->retainSharedObject(args.destination.lifetime));
+            }
+            retainedByMetal4 = true;
+        }
+    }
+#endif
+    if (!retainedByMetal4 && (args.source.lifetime || args.destination.lifetime)) {
+        auto sourceLifetime = args.source.lifetime;
+        auto destinationLifetime = args.destination.lifetime;
+        [cmdBuffer addCompletedHandler:^(id<MTLCommandBuffer>) {
+            (void) sourceLifetime;
+            (void) destinationLifetime;
+        }];
+    }
     encoder.label = @(label);
 
 
@@ -216,11 +367,19 @@ void MetalBlitter::blitDepthPlane(id<MTLCommandBuffer> cmdBuffer, const BlitArgs
     key.sources3D       = args.source.texture.textureType == MTLTextureType3D;
     key.inputFormat     = getDataFormat(args.source.texture.pixelFormat);
     key.outputFormat    = getDataFormat(args.destination.texture.pixelFormat);
-    id<MTLFunction> const fragmentFunction = getBlitFragmentFunction(key);
+    const BlitShader fragment = getBlitFragmentFunction(key);
+    const BlitShader vertex = getBlitVertexFunction();
+    id metal4Compiler = nil;
+#if defined(__MAC_26_0) || defined(__IPHONE_26_0) || defined(__TVOS_26_0)
+    metal4Compiler = mContext.metal4Compiler;
+#endif
 
     MetalPipelineState const pipelineState {
-        .vertexFunction = getBlitVertexFunction(),
-        .fragmentFunction = fragmentFunction,
+        .vertexFunction = vertex.function,
+        .fragmentFunction = fragment.function,
+        .metal4Compiler = metal4Compiler,
+        .metal4VertexFunction = vertex.metal4Descriptor,
+        .metal4FragmentFunction = fragment.metal4Descriptor,
         .vertexDescription = {},
         .colorAttachmentPixelFormat = {
             args.destination.texture.pixelFormat,
@@ -316,7 +475,7 @@ void MetalBlitter::blitDepthPlane(id<MTLCommandBuffer> cmdBuffer, const BlitArgs
 void MetalBlitter::shutdown() noexcept {
     utils::LockGuard const lock(mLock);
     mBlitFunctions.clear();
-    mVertexFunction = nil;
+    mVertexFunction = {};
 }
 
 void MetalBlitter::setupAttachment(MTLRenderPassAttachmentDescriptor* descriptor,
@@ -333,7 +492,7 @@ void MetalBlitter::setupAttachment(MTLRenderPassAttachmentDescriptor* descriptor
     descriptor.storeAction = MTLStoreActionStore;
 }
 
-id<MTLFunction> MetalBlitter::compileFragmentFunction(BlitFunctionKey key) const {
+MetalBlitter::BlitShader MetalBlitter::compileFragmentFunction(BlitFunctionKey key) const {
     MTLCompileOptions* const options = [MTLCompileOptions new];
     NSMutableDictionary* const macros = [NSMutableDictionary dictionary];
     if (key.msaaColorSource) {
@@ -360,9 +519,21 @@ id<MTLFunction> MetalBlitter::compileFragmentFunction(BlitFunctionKey key) const
     FILAMENT_CHECK_POSTCONDITION(objcSource != nil)
             << "Unable to create NSString from functionLibrary source.";
     NSError* error = nil;
-    id <MTLLibrary> const library = [mContext.device newLibraryWithSource:objcSource
-                                                                  options:options
-                                                                    error:&error];
+    id<MTLLibrary> library = nil;
+#if defined(__MAC_26_0) || defined(__IPHONE_26_0) || defined(__TVOS_26_0)
+    if (mContext.metal4Compiler) {
+        if (@available(macOS 26.0, iOS 26.0, tvOS 26.0, *)) {
+            id<MTL4Compiler> compiler = mContext.metal4Compiler;
+            MTL4LibraryDescriptor* descriptor = [MTL4LibraryDescriptor new];
+            descriptor.source = objcSource;
+            descriptor.options = options;
+            library = [compiler newLibraryWithDescriptor:descriptor error:&error];
+        }
+    } else
+#endif
+    {
+        library = [mContext.device newLibraryWithSource:objcSource options:options error:&error];
+    }
     id <MTLFunction> const function = [library newFunctionWithName:@"blitterFrag"];
 
     if (!library || !function) {
@@ -374,13 +545,24 @@ id<MTLFunction> MetalBlitter::compileFragmentFunction(BlitFunctionKey key) const
     FILAMENT_CHECK_POSTCONDITION(library && function)
             << "Unable to compile fragment shader for MetalBlitter.";
 
-    return function;
+    BlitShader result { .function = function };
+#if defined(__MAC_26_0) || defined(__IPHONE_26_0) || defined(__TVOS_26_0)
+    if (mContext.metal4Compiler) {
+        if (@available(macOS 26.0, iOS 26.0, tvOS 26.0, *)) {
+            MTL4LibraryFunctionDescriptor* descriptor = [MTL4LibraryFunctionDescriptor new];
+            descriptor.library = library;
+            descriptor.name = @"blitterFrag";
+            result.metal4Descriptor = descriptor;
+        }
+    }
+#endif
+    return result;
 }
 
-id<MTLFunction> MetalBlitter::getBlitVertexFunction() {
+MetalBlitter::BlitShader MetalBlitter::getBlitVertexFunction() {
     {
         utils::LockGuard const lock(mLock);
-        if (mVertexFunction != nil) {
+        if (mVertexFunction.function != nil) {
             return mVertexFunction;
         }
     }
@@ -396,9 +578,21 @@ id<MTLFunction> MetalBlitter::getBlitVertexFunction() {
     FILAMENT_CHECK_POSTCONDITION(objcSource != nil)
             << "Unable to create NSString from functionLibrary source.";
     NSError* error = nil;
-    id <MTLLibrary> const library = [mContext.device newLibraryWithSource:objcSource
-                                                                  options:options
-                                                                    error:&error];
+    id<MTLLibrary> library = nil;
+#if defined(__MAC_26_0) || defined(__IPHONE_26_0) || defined(__TVOS_26_0)
+    if (mContext.metal4Compiler) {
+        if (@available(macOS 26.0, iOS 26.0, tvOS 26.0, *)) {
+            id<MTL4Compiler> compiler = mContext.metal4Compiler;
+            MTL4LibraryDescriptor* descriptor = [MTL4LibraryDescriptor new];
+            descriptor.source = objcSource;
+            descriptor.options = options;
+            library = [compiler newLibraryWithDescriptor:descriptor error:&error];
+        }
+    } else
+#endif
+    {
+        library = [mContext.device newLibraryWithSource:objcSource options:options error:&error];
+    }
 
     id<MTLFunction> const function = [library newFunctionWithName:@"blitterVertex"];
 
@@ -411,15 +605,26 @@ id<MTLFunction> MetalBlitter::getBlitVertexFunction() {
     FILAMENT_CHECK_POSTCONDITION(library && function)
             << "Unable to compile vertex shader for MetalBlitter.";
 
+    BlitShader result { .function = function };
+#if defined(__MAC_26_0) || defined(__IPHONE_26_0) || defined(__TVOS_26_0)
+    if (mContext.metal4Compiler) {
+        if (@available(macOS 26.0, iOS 26.0, tvOS 26.0, *)) {
+            MTL4LibraryFunctionDescriptor* descriptor = [MTL4LibraryFunctionDescriptor new];
+            descriptor.library = library;
+            descriptor.name = @"blitterVertex";
+            result.metal4Descriptor = descriptor;
+        }
+    }
+#endif
     utils::LockGuard const lock(mLock);
-    if (mVertexFunction == nil) {
-        mVertexFunction = function;
+    if (mVertexFunction.function == nil) {
+        mVertexFunction = result;
     }
 
     return mVertexFunction;
 }
 
-id<MTLFunction> MetalBlitter::getBlitFragmentFunction(BlitFunctionKey key) {
+MetalBlitter::BlitShader MetalBlitter::getBlitFragmentFunction(BlitFunctionKey key) {
     assert_invariant(key.isValid());
     {
         utils::LockGuard const lock(mLock);
@@ -438,4 +643,3 @@ id<MTLFunction> MetalBlitter::getBlitFragmentFunction(BlitFunctionKey key) {
 }
 
 } // namespace filament::backend
-

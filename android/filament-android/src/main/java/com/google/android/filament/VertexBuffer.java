@@ -162,7 +162,9 @@ public class VertexBuffer {
         /** The operation ran to completion. */
         COMPLETED,
         /** The operation never ran: it was canceled, or dropped because the driver is shutting down. */
-        CANCELED;
+        CANCELED,
+        /** The operation ran or was submitted but did not complete successfully. */
+        FAILED;
 
         /** @return the value of this enum constant as used by the native Filament engine. */
         public int toFilamentNative() { return ordinal(); }

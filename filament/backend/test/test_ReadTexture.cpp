@@ -60,6 +60,106 @@ public:
     ReadTextureTest() { EXPECT_THAT(screenWidth(), ::testing::Eq(screenHeight())); }
 };
 
+TEST_F(ReadTextureTest, GenerateMipmapsAfterUpload) {
+    SKIP_IF(Backend::OPENGL, "readTexture not implemented for OpenGL");
+
+    DriverApi& api = getDriverApi();
+    constexpr uint32_t dimension = 16;
+    constexpr uint8_t mipLevel = 2;
+    constexpr uint32_t mipDimension = dimension >> mipLevel;
+    auto usage = TextureUsage::SAMPLEABLE | TextureUsage::UPLOADABLE |
+            TextureUsage::GEN_MIPMAPPABLE | TextureUsage::BLIT_SRC;
+    auto texture = addCleanup(api.createTexture(SamplerType::SAMPLER_2D, 5, TextureFormat::RGBA8,
+            1, dimension, dimension, 1, usage));
+
+    struct Readback {
+        bool finished = false;
+        uint8_t red;
+        uint8_t green;
+    } readbacks[] = { { false, 255, 0 }, { false, 0, 255 } };
+
+    // Exercise two crossings in one command stream: upload -> generate -> read, twice.
+    for (auto& readback : readbacks) {
+        constexpr size_t inputSize = dimension * dimension * 4;
+        auto* input = static_cast<uint8_t*>(malloc(inputSize));
+        for (size_t i = 0; i < inputSize; i += 4) {
+            input[i] = readback.red;
+            input[i + 1] = readback.green;
+            input[i + 2] = 0;
+            input[i + 3] = 255;
+        }
+        PixelBufferDescriptor upload(input, inputSize, PixelDataFormat::RGBA, PixelDataType::UBYTE,
+                1, 0, 0, dimension,
+                [](void* buffer, size_t, void*) { free(buffer); }, nullptr);
+        api.update3DImage(texture, 0, 0, 0, 0, dimension, dimension, 1, std::move(upload));
+        api.generateMipmaps(texture);
+
+        constexpr size_t outputSize = mipDimension * mipDimension * 4;
+        void* output = calloc(1, outputSize);
+        PixelBufferDescriptor result(output, outputSize, PixelDataFormat::RGBA, PixelDataType::UBYTE,
+                1, 0, 0, mipDimension,
+                [](void* buffer, size_t size, void* user) {
+                    auto* result = static_cast<Readback*>(user);
+                    auto* pixels = static_cast<uint8_t*>(buffer);
+                    for (size_t i = 0; i < size; i += 4) {
+                        EXPECT_EQ(pixels[i], result->red);
+                        EXPECT_EQ(pixels[i + 1], result->green);
+                        EXPECT_EQ(pixels[i + 2], 0);
+                        EXPECT_EQ(pixels[i + 3], 255);
+                    }
+                    result->finished = true;
+                    free(buffer);
+                }, &readback);
+        api.readTexture(texture, mipLevel, 0, 0, 0, mipDimension, mipDimension, std::move(result));
+    }
+
+    flushAndWait();
+    EXPECT_TRUE(readbacks[0].finished);
+    EXPECT_TRUE(readbacks[1].finished);
+}
+
+TEST_F(ReadTextureTest, BlitAfterUpload) {
+    SKIP_IF(Backend::OPENGL, "readTexture not implemented for OpenGL");
+    DriverApi& api = getDriverApi();
+    constexpr uint32_t dimension = 16;
+    constexpr size_t byteCount = dimension * dimension * 4;
+    auto source = addCleanup(api.createTexture(SamplerType::SAMPLER_2D, 1, TextureFormat::RGBA8,
+            1, dimension, dimension, 1,
+            TextureUsage::UPLOADABLE | TextureUsage::SAMPLEABLE | TextureUsage::BLIT_SRC));
+    auto destination = addCleanup(api.createTexture(SamplerType::SAMPLER_2D, 1,
+            TextureFormat::RGBA8, 1, dimension, dimension, 1,
+            TextureUsage::SAMPLEABLE | TextureUsage::BLIT_DST | TextureUsage::BLIT_SRC));
+    auto* input = static_cast<uint8_t*>(malloc(byteCount));
+    for (size_t i = 0; i < byteCount; i += 4) {
+        input[i] = 31;
+        input[i + 1] = 127;
+        input[i + 2] = 211;
+        input[i + 3] = 255;
+    }
+    PixelBufferDescriptor upload(input, byteCount, PixelDataFormat::RGBA, PixelDataType::UBYTE,
+            1, 0, 0, dimension, [](void* buffer, size_t, void*) { free(buffer); }, nullptr);
+    api.update3DImage(source, 0, 0, 0, 0, dimension, dimension, 1, std::move(upload));
+    api.blit(destination, 0, 0, {}, source, 0, 0, {}, { dimension, dimension });
+
+    bool finished = false;
+    void* output = calloc(1, byteCount);
+    PixelBufferDescriptor readback(output, byteCount, PixelDataFormat::RGBA, PixelDataType::UBYTE,
+            1, 0, 0, dimension, [](void* buffer, size_t size, void* user) {
+                auto* pixels = static_cast<uint8_t*>(buffer);
+                for (size_t i = 0; i < size; i += 4) {
+                    EXPECT_EQ(pixels[i], 31);
+                    EXPECT_EQ(pixels[i + 1], 127);
+                    EXPECT_EQ(pixels[i + 2], 211);
+                    EXPECT_EQ(pixels[i + 3], 255);
+                }
+                *static_cast<bool*>(user) = true;
+                free(buffer);
+            }, &finished);
+    api.readTexture(destination, 0, 0, 0, 0, dimension, dimension, std::move(readback));
+    flushAndWait();
+    EXPECT_TRUE(finished);
+}
+
 TEST_F(ReadTextureTest, ReadTexture2D) {
     DriverApi& api = getDriverApi();
     const size_t textureSize = 64;

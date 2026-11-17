@@ -15,13 +15,14 @@
  */
 
 #include "BackendTest.h"
-
-#include "metal/MetalBlitter.h"
-#include "metal/MetalDriver.h"
-#include "metal/MetalContext.h"
-
 #include "Lifetimes.h"
 #include "Skip.h"
+
+#include "metal/MetalBlitter.h"
+#include "metal/MetalContext.h"
+#include "metal/MetalDriver.h"
+#include "metal/MetalHandles.h"
+
 #include <Metal/Metal.h>
 
 namespace test {
@@ -43,6 +44,129 @@ struct MetalBlitterDepthTest : public BackendTest,
 };
 
 constexpr int kTextureSize = 32;
+
+TEST_F(BackendTest, Metal4StrictDriverHasNoMetal3Queue) {
+    SKIP_IF_NOT(Backend::METAL, "Strict Metal 4 is Metal-specific");
+    auto& driver = static_cast<MetalDriver&>(getDriver());
+    auto& context = *driver.getContext();
+    if (!context.pureMetal4) {
+        GTEST_SKIP() << "Requires FILAMENT_METAL4_PURE=1.";
+    }
+    EXPECT_EQ(context.commandQueue, nil);
+    EXPECT_EQ(context.pendingCommandBuffer, nil);
+    EXPECT_NE(context.hybridQueue, nil);
+    constexpr uint32_t value = 0x12345678;
+    auto buffer = addCleanup(getDriverApi().createBufferObject(sizeof(value),
+            BufferObjectBinding::UNIFORM, BufferUsage::STATIC));
+    getDriverApi().updateBufferObject(buffer, BufferDescriptor(&value, sizeof(value)), 0);
+    flushAndWait();
+    EXPECT_EQ(context.commandQueue, nil);
+    EXPECT_EQ(context.pendingCommandBuffer, nil);
+}
+
+#if defined(__MAC_26_0) || defined(__IPHONE_26_0) || defined(__TVOS_26_0)
+TEST_F(BackendTest, Metal4ReleasesReadOnlyDrawableAtFrameEnd) {
+    SKIP_IF_NOT(Backend::METAL, "This exercises Metal drawable lifetime.");
+    SKIP_IF(SkipEnvironment(Headless(), Backend::METAL), "Requires a native drawable.");
+    if (@available(macOS 26.0, iOS 26.0, tvOS 26.0, *)) {
+        auto& driver = static_cast<MetalDriver&>(getDriver());
+        auto& context = *driver.getContext();
+        if (!context.pureMetal4) {
+            GTEST_SKIP() << "Requires FILAMENT_METAL4_PURE=1.";
+        }
+        auto& api = getDriverApi();
+        auto source = addCleanup(createSwapChain());
+        auto destination = addCleanup(createSwapChain());
+        auto target = addCleanup(api.createDefaultRenderTarget());
+        for (uint32_t frame = 0; frame < 4; ++frame) {
+            api.beginFrame(0, 0, frame);
+            api.makeCurrent(source, source);
+            auto params = getClearColorDepthRenderPass();
+            params.viewport = getFullViewport();
+            api.beginRenderPass(target, params);
+            api.endRenderPass();
+            api.makeCurrent(destination, source);
+            api.blitDEPRECATED(TargetBufferFlags::COLOR0, target, { 0, 0, 16, 16 },
+                    target, { 0, 0, 16, 16 }, SamplerMagFilter::NEAREST);
+            api.commit(destination);
+            api.endFrame(frame);
+            executeCommands();
+            ASSERT_NE(context.currentReadSwapChain, nullptr);
+            EXPECT_EQ(context.currentReadSwapChain->getMetal4Drawable(), nil);
+            flushAndWait();
+        }
+    }
+}
+
+TEST_F(BackendTest, Metal4ReleasesPreviouslyCurrentDrawablesAtFrameEnd) {
+    SKIP_IF_NOT(Backend::METAL, "This exercises Metal drawable lifetime.");
+    SKIP_IF(SkipEnvironment(Headless(), Backend::METAL), "Requires a native drawable.");
+    if (@available(macOS 26.0, iOS 26.0, tvOS 26.0, *)) {
+        auto& driver = static_cast<MetalDriver&>(getDriver());
+        auto& context = *driver.getContext();
+        if (!context.pureMetal4) {
+            GTEST_SKIP() << "Requires FILAMENT_METAL4_PURE=1.";
+        }
+        auto& api = getDriverApi();
+        auto first = addCleanup(createSwapChain());
+        auto second = addCleanup(createSwapChain());
+        auto headless = addCleanup(api.createSwapChainHeadless(16, 16, 0));
+        auto target = addCleanup(api.createDefaultRenderTarget());
+        auto params = getClearColorDepthRenderPass();
+        params.viewport = getFullViewport();
+
+        api.beginFrame(0, 0, 0);
+        api.makeCurrent(first, first);
+        api.beginRenderPass(target, params);
+        api.endRenderPass();
+        executeCommands();
+        MetalSwapChain* const firstSwapChain = context.currentDrawSwapChain;
+        ASSERT_NE(firstSwapChain, nullptr);
+        ASSERT_NE(firstSwapChain->getMetal4Drawable(), nil);
+
+        api.makeCurrent(second, second);
+        api.beginRenderPass(target, params);
+        api.endRenderPass();
+        api.makeCurrent(headless, second);
+        api.commit(headless);
+        api.endFrame(0);
+        executeCommands();
+        EXPECT_EQ(firstSwapChain->getMetal4Drawable(), nil);
+        flushAndWait();
+    }
+}
+
+TEST_F(BackendTest, Metal4DestroyAcquiredSwapChainBeforeFrameEnd) {
+    SKIP_IF_NOT(Backend::METAL, "This exercises Metal drawable lifetime.");
+    SKIP_IF(SkipEnvironment(Headless(), Backend::METAL), "Requires a native drawable.");
+    if (@available(macOS 26.0, iOS 26.0, tvOS 26.0, *)) {
+        auto& driver = static_cast<MetalDriver&>(getDriver());
+        auto& context = *driver.getContext();
+        if (!context.pureMetal4) {
+            GTEST_SKIP() << "Requires FILAMENT_METAL4_PURE=1.";
+        }
+        auto& api = getDriverApi();
+        auto source = createSwapChain();
+        auto headless = addCleanup(api.createSwapChainHeadless(16, 16, 0));
+        auto target = addCleanup(api.createDefaultRenderTarget());
+        auto params = getClearColorDepthRenderPass();
+        params.viewport = getFullViewport();
+        api.beginFrame(0, 0, 0);
+        api.makeCurrent(source, source);
+        api.beginRenderPass(target, params);
+        api.endRenderPass();
+        executeCommands();
+        ASSERT_EQ(context.metal4DrawableSwapChains.size(), 1u);
+
+        api.makeCurrent(headless, headless);
+        api.destroySwapChain(source);
+        api.endFrame(0);
+        executeCommands();
+        EXPECT_TRUE(context.metal4DrawableSwapChains.empty());
+        flushAndWait();
+    }
+}
+#endif
 
 template<typename T>
 constexpr T redValue() {
@@ -99,6 +223,9 @@ TEST_P(MetalBlitterTest, Blit) {
     desc.height = kTextureSize;
     desc.pixelFormat = srcFormat;
     desc.usage = MTLTextureUsageRenderTarget | MTLTextureUsageShaderRead;
+    if (metalContext.pureMetal4) {
+        desc.storageMode = MTLStorageModeShared;
+    }
     id<MTLTexture> srcTexture = [metalContext.device newTextureWithDescriptor:desc];
 
     // Create a destination texture with the parameterized format.
@@ -129,7 +256,8 @@ TEST_P(MetalBlitterTest, Blit) {
             FAIL() << "Source format not implemented in test";
     }
 
-    id<MTLCommandBuffer> cmdBuffer = [metalContext.commandQueue commandBuffer];
+    id<MTLCommandBuffer> cmdBuffer =
+            metalContext.pureMetal4 ? nil : [metalContext.commandQueue commandBuffer];
     MetalBlitter::BlitArgs args{};
     args.source.texture = srcTexture;
     args.source.region = MTLRegionMake2D(0, 0, kTextureSize, kTextureSize);
@@ -138,8 +266,12 @@ TEST_P(MetalBlitterTest, Blit) {
     args.filter = SamplerMagFilter::NEAREST;
     blitter.blit(cmdBuffer, args, "MetalBlitterTest");
 
-    [cmdBuffer commit];
-    [cmdBuffer waitUntilCompleted];
+    if (metalContext.pureMetal4) {
+        flushAndWait();
+    } else {
+        [cmdBuffer commit];
+        [cmdBuffer waitUntilCompleted];
+    }
 
     // Verify the destination texture is red.
     switch (dstFormat) {
@@ -188,6 +320,9 @@ TEST_P(MetalBlitterDepthTest, DepthBlit) {
     desc.height = kTextureSize;
     desc.pixelFormat = depthFormat;
     desc.usage = MTLTextureUsageRenderTarget | MTLTextureUsageShaderRead;
+    if (metalContext.pureMetal4) {
+        desc.storageMode = MTLStorageModeShared;
+    }
     id<MTLTexture> srcTexture = [metalContext.device newTextureWithDescriptor:desc];
 
     // Create a destination depth texture with the matching depth format.
@@ -205,7 +340,8 @@ TEST_P(MetalBlitterDepthTest, DepthBlit) {
             FAIL() << "Depth format not implemented in test";
     }
 
-    id<MTLCommandBuffer> cmdBuffer = [metalContext.commandQueue commandBuffer];
+    id<MTLCommandBuffer> cmdBuffer =
+            metalContext.pureMetal4 ? nil : [metalContext.commandQueue commandBuffer];
     MetalBlitter::BlitArgs args{};
     args.source.texture = srcTexture;
     args.source.region = MTLRegionMake2D(0, 0, kTextureSize, kTextureSize);
@@ -214,8 +350,12 @@ TEST_P(MetalBlitterDepthTest, DepthBlit) {
     args.filter = SamplerMagFilter::NEAREST;
     blitter.blit(cmdBuffer, args, "MetalBlitterDepthTest");
 
-    [cmdBuffer commit];
-    [cmdBuffer waitUntilCompleted];
+    if (metalContext.pureMetal4) {
+        flushAndWait();
+    } else {
+        [cmdBuffer commit];
+        [cmdBuffer waitUntilCompleted];
+    }
 
     // Verify the destination depth texture matches the source depth values.
     switch (depthFormat) {

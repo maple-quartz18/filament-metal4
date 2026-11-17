@@ -288,6 +288,9 @@ private:
 struct MetalPipelineState {
     id<MTLFunction> vertexFunction = nil;                                      // 8 bytes
     id<MTLFunction> fragmentFunction = nil;                                    // 8 bytes
+    id metal4Compiler = nil;
+    id metal4VertexFunction = nil;
+    id metal4FragmentFunction = nil;
     VertexDescription vertexDescription;                                       // 528 bytes
     MTLPixelFormat colorAttachmentPixelFormat[MRT::MAX_SUPPORTED_RENDER_TARGET_COUNT] = { MTLPixelFormatInvalid };  // 64 bytes
     MTLPixelFormat depthAttachmentPixelFormat = MTLPixelFormatInvalid;         // 8 bytes
@@ -302,6 +305,9 @@ struct MetalPipelineState {
         return (
                 this->vertexFunction == rhs.vertexFunction &&
                 this->fragmentFunction == rhs.fragmentFunction &&
+                this->metal4Compiler == rhs.metal4Compiler &&
+                this->metal4VertexFunction == rhs.metal4VertexFunction &&
+                this->metal4FragmentFunction == rhs.metal4FragmentFunction &&
                 this->vertexDescription == rhs.vertexDescription &&
                 std::equal(this->colorAttachmentPixelFormat, this->colorAttachmentPixelFormat + MRT::MAX_SUPPORTED_RENDER_TARGET_COUNT,
                         rhs.colorAttachmentPixelFormat) &&
@@ -321,7 +327,7 @@ struct MetalPipelineState {
 
 // This assert checks that the struct is the size we expect without any "hidden" padding bytes
 // inserted by the compiler.
-static_assert(sizeof(MetalPipelineState) == 696, "MetalPipelineState unexpected size.");
+static_assert(sizeof(MetalPipelineState) == 720, "MetalPipelineState unexpected size.");
 
 struct PipelineStateCreator {
     id<MTLRenderPipelineState> operator()(id<MTLDevice> device, const MetalPipelineState& state)
@@ -473,6 +479,25 @@ struct ArgumentEncoderCreator {
 using ArgumentEncoderCache = StateCache<ArgumentEncoderState, id<MTLArgumentEncoder>,
         ArgumentEncoderCreator, ArgumentEncoderHasher>;
 
+// Single-owner scratch storage for small CPU-written shader inputs. The owner must retain
+// the backing buffer, make it resident, and wait for GPU completion before calling reset().
+class Metal4TransientBuffer {
+public:
+    Metal4TransientBuffer(id<MTLDevice> device, NSUInteger capacity);
+    Metal4TransientBuffer(const Metal4TransientBuffer&) = delete;
+    Metal4TransientBuffer& operator=(const Metal4TransientBuffer&) = delete;
+
+    id<MTLBuffer> getBuffer() const noexcept { return mBuffer; }
+    bool write(const void* bytes, NSUInteger size, NSUInteger alignment,
+            NSUInteger& offset) noexcept;
+    void reset() noexcept { mOffset = 0; }
+
+private:
+    id<MTLBuffer> mBuffer = nil;
+    NSUInteger mCapacity = 0;
+    NSUInteger mOffset = 0;
+};
+
 template <NSUInteger N, ShaderStage stage>
 class MetalBufferBindings {
 public:
@@ -488,6 +513,11 @@ public:
     }
     void setBuffer(const id<MTLBuffer> buffer, NSUInteger offset, NSUInteger index);
     void bindBuffers(id<MTLCommandEncoder> encoder, NSUInteger startIndex);
+#if defined(__MAC_26_0) || defined(__IPHONE_26_0) || defined(__TVOS_26_0)
+    // The caller owns the table and retains all referenced resources until GPU completion.
+    void bindArgumentTable(id<MTL4ArgumentTable> table, NSUInteger startIndex)
+            API_AVAILABLE(macos(26.0), ios(26.0));
+#endif
 
 private:
     static_assert(N <= 8);

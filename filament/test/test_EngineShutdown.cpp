@@ -205,3 +205,22 @@ TEST(EngineShutdownTest, DrainsUserCallbacksScheduledWhileTheQueueIsBeingDispatc
     EXPECT_EQ(0, trace.callbacksLeftAtDestruction.load(std::memory_order_acquire))
             << "the driver was destroyed with callbacks still queued";
 }
+
+TEST(EngineShutdownTest, CountdownReportsFailureBeforeCancellation) {
+    ShutdownTrace trace;
+    ::testing::NiceMock<QueueingDriver> driver(&trace);
+    auto* countdown = ShutdownCountdown::make(
+            nullptr,
+            ShutdownCountdown::UserCallback([&](int*, void*, AsyncCallStatus status) {
+                trace.lastStatus.store(status, std::memory_order_release);
+                trace.userCallbacksInvoked.fetch_add(1, std::memory_order_acq_rel);
+            }),
+            nullptr, nullptr, ShutdownCountdown::CountdownCompleteCallback{}, &driver);
+    countdown->increaseCountdown();
+    countdown->increaseCountdown();
+    ShutdownCountdown::countdownCallback(countdown, AsyncCallStatus::CANCELED);
+    ShutdownCountdown::countdownCallback(countdown, AsyncCallStatus::FAILED);
+    driver.purgeAll();
+    EXPECT_EQ(trace.userCallbacksInvoked.load(), 1);
+    EXPECT_EQ(trace.lastStatus.load(), AsyncCallStatus::FAILED);
+}

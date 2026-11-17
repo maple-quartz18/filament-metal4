@@ -434,11 +434,10 @@ std::unique_ptr<FilamentApp2> createSampleApp(SampleConfig config,
 
         if (engine->isAsynchronousModeEnabled()) {
             // Build a pipeline for asynchronous operations.
-            // Every completion callback receives an AsyncCallStatus. CANCELED means the operation
-            // never ran, so the resource it was meant to populate is not usable: the chain has to
-            // stop there instead of moving on to a stage that would read an empty resource.
+            // Every completion callback receives an AsyncCallStatus. Only COMPLETED allows the
+            // chain to continue; a canceled or failed operation may leave its resource unusable.
             app->onLoadImageComplete = [app](void* user, AsyncCallStatus status) {
-                if (status == AsyncCallStatus::CANCELED || app->shuttingDown) {
+                if (status != AsyncCallStatus::COMPLETED || app->shuttingDown) {
                     return;
                 }
                 // Initiate loading multiple renderables at the same time.
@@ -449,13 +448,13 @@ std::unique_ptr<FilamentApp2> createSampleApp(SampleConfig config,
                 app->startLoadingOneRenderable();
             };
             app->onCreateTextureComplete = [app](Texture* tex, void* user, AsyncCallStatus status) {
-                if (status == AsyncCallStatus::CANCELED || app->shuttingDown) {
+                if (status != AsyncCallStatus::COMPLETED || app->shuttingDown) {
                     return;
                 }
                 app->updateTexture(user, app->onTextureUpdateComplete);
             };
             app->onTextureUpdateComplete = [app](Texture* tex, void* user, AsyncCallStatus status) {
-                if (status == AsyncCallStatus::CANCELED || app->shuttingDown) {
+                if (status != AsyncCallStatus::COMPLETED || app->shuttingDown) {
                     return;
                 }
                 app->createMaterialInstance(user);
@@ -463,28 +462,28 @@ std::unique_ptr<FilamentApp2> createSampleApp(SampleConfig config,
             };
             app->onCreateVertexBufferComplete = [app](VertexBuffer* vb, void* user,
                                                         AsyncCallStatus status) {
-                if (status == AsyncCallStatus::CANCELED || app->shuttingDown) {
+                if (status != AsyncCallStatus::COMPLETED || app->shuttingDown) {
                     return;
                 }
                 app->updateVertexBuffer(user, app->onVertexBufferUpdateComplete);
             };
             app->onVertexBufferUpdateComplete = [app](VertexBuffer* vb, void* user,
                                                         AsyncCallStatus status) {
-                if (status == AsyncCallStatus::CANCELED || app->shuttingDown) {
+                if (status != AsyncCallStatus::COMPLETED || app->shuttingDown) {
                     return;
                 }
                 app->vertexBufferReady(user);
             };
             app->onCreateIndexBufferComplete = [app](IndexBuffer* ib, void* user,
                                                        AsyncCallStatus status) {
-                if (status == AsyncCallStatus::CANCELED || app->shuttingDown) {
+                if (status != AsyncCallStatus::COMPLETED || app->shuttingDown) {
                     return;
                 }
                 app->updateIndexBuffer(user, app->onIndexBufferUpdateComplete);
             };
             app->onIndexBufferUpdateComplete = [app](IndexBuffer* ib, void* user,
                                                        AsyncCallStatus status) {
-                if (status == AsyncCallStatus::CANCELED || app->shuttingDown) {
+                if (status != AsyncCallStatus::COMPLETED || app->shuttingDown) {
                     return;
                 }
                 app->indexBufferReady(user);

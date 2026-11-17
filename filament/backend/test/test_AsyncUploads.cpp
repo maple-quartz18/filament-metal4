@@ -473,6 +473,159 @@ TEST_F(BackendTest, SetVertexBufferObjectAsyncBeforeBufferObjectCreated) {
     EXPECT_EQ(255, pixels[center + 2]);
 }
 
+TEST_F(BackendTest, Metal4SyncUploadPrecedesAsyncOverwrite) {
+    SKIP_IF(Backend::VULKAN, "the test requires Metal 4 hybrid uploads");
+    SKIP_IF(Backend::OPENGL, "the test requires Metal 4 hybrid uploads");
+    SKIP_IF(Backend::WEBGPU, "the test requires Metal 4 hybrid uploads");
+    const char* enabled = std::getenv("FILAMENT_METAL4_HYBRID");
+    const char* pure = std::getenv("FILAMENT_METAL4_PURE");
+    if ((!enabled || std::strcmp(enabled, "1") != 0) &&
+            (!pure || std::strcmp(pure, "1") != 0)) {
+        GTEST_SKIP() << "Requires the experimental Metal 4 backend and a Metal 4-capable device.";
+    }
+    constexpr uint32_t size = 32;
+    auto& api = getDriverApi();
+    auto swapChain = addCleanup(api.createSwapChainHeadless(size, size, 0));
+    api.makeCurrent(swapChain, swapChain);
+    AttributeArray attributes = { Attribute{ .offset = 0, .stride = sizeof(float2), .buffer = 0,
+            .type = ElementType::FLOAT2, .flags = 0 } };
+    auto vbih = addCleanup(api.createVertexBufferInfo(1, 1, attributes));
+    auto vbh = addCleanup(api.createVertexBuffer(3, vbih));
+    auto boh = addCleanup(api.createBufferObject(sizeof(float2) * 3,
+            BufferObjectBinding::VERTEX, BufferUsage::STATIC));
+    api.setVertexBufferObject(vbh, 0, boh);
+    auto ibh = addCleanup(api.createIndexBuffer(ElementType::UINT, 3, BufferUsage::STATIC));
+    auto* indices = static_cast<uint32_t*>(malloc(sizeof(uint32_t) * 3));
+    indices[0] = 0;
+    indices[1] = 1;
+    indices[2] = 2;
+    api.updateIndexBuffer(ibh, BufferDescriptor(indices, sizeof(uint32_t) * 3,
+            [](void* buffer, size_t, void*) { free(buffer); }), 0);
+
+    // The first upload is degenerate, while the async overwrite covers the whole viewport.
+    auto* initial = static_cast<float2*>(calloc(3, sizeof(float2)));
+    api.updateBufferObject(boh, BufferDescriptor(initial, sizeof(float2) * 3,
+            [](void* buffer, size_t, void*) { free(buffer); }), 0);
+    auto* replacement = static_cast<float2*>(malloc(sizeof(float2) * 3));
+    replacement[0] = { -1.0f, -1.0f };
+    replacement[1] = { 3.0f, -1.0f };
+    replacement[2] = { -1.0f, 3.0f };
+    AsyncCallResult result;
+    api.updateBufferObjectAsync(boh, BufferDescriptor(replacement, sizeof(float2) * 3,
+            [](void* buffer, size_t, void*) { free(buffer); }), 0, nullptr, recordCallback,
+            &result);
+
+    // Do not call finish until the worker's upload callback arrives. A deferred Metal 4 batch
+    // that was not submitted before launching the worker could otherwise overwrite it afterward.
+    executeCommands();
+    for (int i = 0; !result.fired && i < 5000; i++) {
+        getDriver().purge();
+        std::this_thread::sleep_for(std::chrono::milliseconds(1));
+    }
+    const bool completedBeforeFinish = result.fired;
+    flushAndWait();
+    ASSERT_TRUE(completedBeforeFinish);
+    ASSERT_EQ(result.status, AsyncCallStatus::COMPLETED);
+
+    Shader shader = SharedShaders::makeShader(api, *mCleanup,
+            ShaderRequest{ .mVertexType = VertexShaderType::Noop,
+                    .mFragmentType = FragmentShaderType::White,
+                    .mUniformType = ShaderUniformType::None });
+    auto texture = addCleanup(api.createTexture(SamplerType::SAMPLER_2D, 1, TextureFormat::RGBA8,
+            1, size, size, 1, TextureUsage::COLOR_ATTACHMENT | TextureUsage::SAMPLEABLE));
+    auto target = addCleanup(api.createRenderTarget(TargetBufferFlags::COLOR, size, size, 1, 0,
+            { { texture } }, {}, {}));
+    auto primitive = addCleanup(api.createRenderPrimitive(vbh, ibh, PrimitiveType::TRIANGLES));
+    PipelineState pipeline = getColorWritePipelineState();
+    shader.addProgramToPipelineState(pipeline);
+    pipeline.primitiveType = PrimitiveType::TRIANGLES;
+    pipeline.vertexBufferInfo = vbih;
+    RenderPassParams params = getClearColorDepthRenderPass(float4(0, 0, 1, 1));
+    params.viewport = { 0, 0, size, size };
+    std::vector<uint8_t> pixels(size * size * 4);
+    bool readDone = false;
+    {
+        RenderFrame frame(api);
+        api.beginRenderPass(target, params);
+        api.bindPipeline(pipeline);
+        api.bindRenderPrimitive(primitive);
+        api.draw2(0, 3, 1);
+        api.endRenderPass();
+        api.readPixels(target, 0, 0, size, size,
+                PixelBufferDescriptor(pixels.data(), pixels.size(), PixelDataFormat::RGBA,
+                        PixelDataType::UBYTE,
+                        [](void*, size_t, void* user) { *static_cast<bool*>(user) = true; },
+                        &readDone));
+        api.commit(swapChain);
+    }
+    flushAndWait();
+    ASSERT_TRUE(readDone);
+    const size_t center = (size / 2 * size + size / 2) * 4;
+    EXPECT_EQ(pixels[center], 255);
+    EXPECT_EQ(pixels[center + 1], 255);
+    EXPECT_EQ(pixels[center + 2], 255);
+}
+
+TEST_F(BackendTest, Metal4AsyncFloatToHalfTextureArray) {
+    SKIP_IF(Backend::VULKAN, "the test requires strict Metal 4");
+    SKIP_IF(Backend::OPENGL, "the test requires strict Metal 4");
+    SKIP_IF(Backend::WEBGPU, "the test requires strict Metal 4");
+    const char* pure = std::getenv("FILAMENT_METAL4_PURE");
+    if (!pure || std::strcmp(pure, "1") != 0) {
+        GTEST_SKIP() << "Requires FILAMENT_METAL4_PURE=1 and a Metal 4-capable device.";
+    }
+    constexpr uint32_t size = 16;
+    constexpr uint32_t layers = 2;
+    constexpr size_t valuesPerLayer = size * size * 4;
+    auto& api = getDriverApi();
+    auto texture = addCleanup(api.createTexture(SamplerType::SAMPLER_2D_ARRAY, 1,
+            TextureFormat::RGBA16F, 1, size, size, layers,
+            TextureUsage::UPLOADABLE | TextureUsage::SAMPLEABLE | TextureUsage::BLIT_SRC));
+    auto* source = static_cast<float*>(calloc(valuesPerLayer * layers, sizeof(float)));
+    for (size_t i = 0; i < valuesPerLayer; i += 4) {
+        source[i] = 1.0f;
+        source[i + 3] = 1.0f;
+        source[valuesPerLayer + i + 1] = 1.0f;
+        source[valuesPerLayer + i + 3] = 1.0f;
+    }
+    AsyncCallResult uploaded;
+    api.update3DImageAsync(texture, 0, 0, 0, 0, size, size, layers,
+            PixelBufferDescriptor(source, valuesPerLayer * layers * sizeof(float),
+                    PixelDataFormat::RGBA, PixelDataType::FLOAT,
+                    [](void* buffer, size_t, void*) { free(buffer); }),
+            nullptr, recordCallback, &uploaded);
+    flushAndWait();
+    ASSERT_TRUE(uploaded.fired);
+    ASSERT_EQ(uploaded.status, AsyncCallStatus::COMPLETED);
+
+    struct Result { bool done = false; bool correct = true; uint32_t layer = 0; };
+    Result results[layers];
+    results[1].layer = 1;
+    for (uint32_t layer = 0; layer < layers; ++layer) {
+        constexpr size_t bytes = size * size * 4;
+        void* output = calloc(1, bytes);
+        api.readTexture(texture, 0, layer, 0, 0, size, size,
+                PixelBufferDescriptor(output, bytes, PixelDataFormat::RGBA, PixelDataType::UBYTE,
+                        [](void* buffer, size_t length, void* user) {
+                            auto& result = *static_cast<Result*>(user);
+                            const auto* pixels = static_cast<const uint8_t*>(buffer);
+                            for (size_t i = 0; i < length; i += 4) {
+                                result.correct = result.correct &&
+                                        pixels[i] == (result.layer == 0 ? 255 : 0) &&
+                                        pixels[i + 1] == (result.layer == 1 ? 255 : 0) &&
+                                        pixels[i + 2] == 0 && pixels[i + 3] == 255;
+                            }
+                            result.done = true;
+                            free(buffer);
+                        }, &results[layer]));
+    }
+    flushAndWait();
+    for (const auto& result : results) {
+        EXPECT_TRUE(result.done);
+        EXPECT_TRUE(result.correct);
+    }
+}
+
 TEST_F(BackendTest, DestroyAfterAsyncUpdatePreservesFifo) {
     SKIP_IF(Backend::VULKAN, "the test harness does not enable asynchronous mode for Vulkan");
 

@@ -26,12 +26,15 @@
 
 #include <backend/SamplerDescriptor.h>
 
+#include <os/availability.h>
+
 #include <utils/FixedCapacityVector.h>
 #include <utils/Log.h>
 #include <utils/compiler.h>
 #include <utils/debug.h>
 
 #include <functional>
+#include <memory>
 #include <mutex>
 #include <vector>
 #include <deque>
@@ -104,6 +107,15 @@ private:
     void executeDeferredOps() noexcept;
     std::deque<DeferredTask> mDeferredTasks;
 
+#if defined(__MAC_26_0) || defined(__IPHONE_26_0) || defined(__TVOS_26_0)
+    // Returns true only when all submitted Metal 4 GPU events retired. A false result quarantines
+    // the timeline state; it never treats a timeout as proof that the GPU stopped.
+    API_AVAILABLE(macos(26.0), ios(26.0))
+    bool waitForMetal4Idle(uint64_t timeoutMs) noexcept;
+    API_AVAILABLE(macos(26.0), ios(26.0))
+    void quarantineMetal4Timelines() noexcept;
+#endif
+
     /*
      * Driver interface
      */
@@ -167,7 +179,8 @@ private:
             const std::function<void(const BufferState&, MetalBuffer*, uint32_t)>& f);
 
     void readTextureCommon(id<MTLTexture> srcTexture, uint8_t level, uint16_t layer, uint32_t x,
-            uint32_t y, uint32_t width, uint32_t height, PixelBufferDescriptor&& data);
+            uint32_t y, uint32_t width, uint32_t height, PixelBufferDescriptor&& data,
+            std::shared_ptr<void> sourceLifetime = {});
 
     backend::StereoscopicType const mStereoscopicType;
     backend::AsynchronousMode const mAsynchronousMode;

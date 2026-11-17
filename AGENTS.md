@@ -35,3 +35,9 @@ AI agents **must** consult and strictly follow the corresponding skill files for
 ### 7. Feature-Specific Measurement Tools
 *   [tools/taa/taa_harness.md](tools/taa/taa_harness.md): Headless, deterministic TAA measurement tool. Consult this before judging any change to `taa.mat`, `TemporalAntiAliasingOptions`, or the TAA resolve path by eye.
 
+### 8. Cross-Project Metal 4 Findings
+*   For Metal 4 work, read `/Users/bowes/Documents/metal4-shared/README.md`, the Filament inbox,
+    and relevant findings. Continue using the applicable Apple Skill and the current SDK headers.
+*   Record Filament discoveries in `findings/filament.md` with evidence and limitations; send
+    actionable findings to other projects using their append-only inboxes. Do not overwrite
+    concurrent work or treat another project's results as Filament validation.

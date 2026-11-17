@@ -20,12 +20,157 @@
 #include "TrianglePrimitive.h"
 
 #include <backend/DriverEnums.h>
+#include <backend/DescriptorSetOffsetArray.h>
 #include <backend/Program.h>
+
+#include <cstdlib>
+#include <cstring>
+#include <vector>
 
 namespace test {
 
 using namespace filament;
 using namespace filament::backend;
+
+TEST_F(BackendTest, Metal4ComputeDescriptorAndBufferReadback) {
+    const char* pure = std::getenv("FILAMENT_METAL4_PURE");
+    if (!matchesEnvironment(Backend::METAL) || !pure || std::strcmp(pure, "1") != 0) {
+        GTEST_SKIP() << "Requires the strict Metal 4 backend.";
+    }
+    static const char source[] = R"(
+#include <metal_stdlib>
+using namespace metal;
+struct Arguments {
+    device uint* input [[id(0)]];
+    device uint* output [[id(2)]];
+};
+kernel void main0(constant Arguments& args [[buffer(21)]], constant uint2& constants [[buffer(20)]],
+                  constant uint* dynamicOffsets [[buffer(25)]],
+                  uint index [[thread_position_in_grid]]) {
+    args.output[index] = args.input[index + dynamicOffsets[0] / sizeof(uint)] +
+                         constants.x + (constants.y ? 7u : 0u);
+}
+)";
+    auto& api = getDriverApi();
+    Program program;
+    program.shaderLanguage(ShaderLanguage::MSL);
+    program.shader(ShaderStage::COMPUTE, source, sizeof(source));
+    auto ph = addCleanup(api.createProgram(std::move(program)));
+    DescriptorSetLayout layout;
+    layout.descriptors.reserve(2);
+    layout.descriptors.push_back({ .type = DescriptorType::SHADER_STORAGE_BUFFER,
+            .stageFlags = ShaderStageFlags::COMPUTE, .binding = 0,
+            .flags = DescriptorFlags::DYNAMIC_OFFSET });
+    layout.descriptors.push_back({ .type = DescriptorType::SHADER_STORAGE_BUFFER,
+            .stageFlags = ShaderStageFlags::COMPUTE, .binding = 1 });
+    auto dsl = addCleanup(api.createDescriptorSetLayout(std::move(layout)));
+    auto ds = addCleanup(api.createDescriptorSet(dsl));
+    constexpr uint32_t count = 16;
+    constexpr size_t bytes = count * sizeof(uint32_t);
+    auto input = addCleanup(api.createBufferObject(bytes + sizeof(uint32_t), BufferObjectBinding::SHADER_STORAGE,
+            BufferUsage::STATIC));
+    auto output = api.createBufferObject(bytes, BufferObjectBinding::SHADER_STORAGE,
+            BufferUsage::STATIC);
+    std::vector<uint32_t> values(count + 1);
+    for (uint32_t i = 0; i < values.size(); ++i) {
+        values[i] = i * 3;
+    }
+    api.updateBufferObject(input, BufferDescriptor(values.data(), bytes + sizeof(uint32_t)), 0);
+    api.updateDescriptorSetBuffer(ds, 0, input, 0, bytes + sizeof(uint32_t));
+    api.updateDescriptorSetBuffer(ds, 1, output, 0, bytes);
+    api.bindDescriptorSet(ds, 0, DescriptorSetOffsetArray({ sizeof(uint32_t) }, api));
+    api.setPushConstant(ShaderStage::COMPUTE, 0, int32_t(17));
+    api.setPushConstant(ShaderStage::COMPUTE, 1, true);
+    api.dispatchCompute(ph, { 1, 1, 1 });
+
+    std::vector<uint32_t> result(count);
+    bool done = false;
+    api.readBufferSubData(output, 0, bytes,
+            BufferDescriptor(result.data(), bytes,
+                    [](void*, size_t, void* user) { *static_cast<bool*>(user) = true; }, &done));
+    flushAndWait();
+    ASSERT_TRUE(done);
+    for (uint32_t i = 0; i < count; ++i) {
+        EXPECT_EQ(result[i], values[i + 1] + 24) << "element " << i;
+    }
+
+    api.setPushConstant(ShaderStage::COMPUTE, 0, int32_t(29));
+    api.dispatchCompute(ph, { 1, 1, 1 });
+    done = false;
+    constexpr uint32_t skip = 2;
+    constexpr size_t partialBytes = (count - skip) * sizeof(uint32_t);
+    api.readBufferSubData(output, skip * sizeof(uint32_t), partialBytes,
+            BufferDescriptor(result.data(), partialBytes,
+                    [](void*, size_t, void* user) { *static_cast<bool*>(user) = true; }, &done));
+    api.destroyBufferObject(output);
+    flushAndWait();
+    ASSERT_TRUE(done);
+    for (uint32_t i = 0; i < count - skip; ++i) {
+        EXPECT_EQ(result[i], values[i + skip + 1] + 36) << "element " << i;
+    }
+}
+
+TEST_F(BackendTest, Metal4ComputeThreeDimensionalThreadgroups) {
+    const char* pure = std::getenv("FILAMENT_METAL4_PURE");
+    if (!matchesEnvironment(Backend::METAL) || !pure || std::strcmp(pure, "1") != 0) {
+        GTEST_SKIP() << "Requires the strict Metal 4 backend.";
+    }
+    static const char source[] = R"(
+#include <metal_stdlib>
+using namespace metal;
+struct Arguments { device uint* output [[id(0)]]; };
+kernel void main0(constant Arguments& args [[buffer(21)]],
+                  uint3 position [[thread_position_in_grid]],
+                  uint3 local [[thread_position_in_threadgroup]],
+                  uint3 groupSize [[threads_per_threadgroup]]) {
+    if (any(position >= uint3(8, 6, 4))) { return; }
+    uint index = position.x + 8u * (position.y + 6u * position.z);
+    args.output[index] = (groupSize.x << 24) | (groupSize.y << 16) |
+            (groupSize.z << 8) | (local.x + 4u * local.y + 12u * local.z);
+}
+)";
+    auto& api = getDriverApi();
+    Program program;
+    program.shaderLanguage(ShaderLanguage::MSL);
+    program.shader(ShaderStage::COMPUTE, source, sizeof(source));
+    program.computeThreadgroupSize({ 4, 3, 2 });
+    auto ph = addCleanup(api.createProgram(std::move(program)));
+
+    DescriptorSetLayout layout;
+    layout.descriptors.reserve(1);
+    layout.descriptors.push_back({ .type = DescriptorType::SHADER_STORAGE_BUFFER,
+            .stageFlags = ShaderStageFlags::COMPUTE, .binding = 0 });
+    auto dsl = addCleanup(api.createDescriptorSetLayout(std::move(layout)));
+    auto ds = addCleanup(api.createDescriptorSet(dsl));
+    constexpr uint32_t width = 8, height = 6, depth = 4;
+    constexpr size_t count = width * height * depth;
+    constexpr size_t bytes = count * sizeof(uint32_t);
+    auto output = addCleanup(api.createBufferObject(bytes, BufferObjectBinding::SHADER_STORAGE,
+            BufferUsage::STATIC));
+    std::vector<uint32_t> initial(count, 0);
+    api.updateBufferObject(output, BufferDescriptor(initial.data(), bytes), 0);
+    api.updateDescriptorSetBuffer(ds, 0, output, 0, bytes);
+    api.bindDescriptorSet(ds, 0, {});
+    api.dispatchCompute(ph, { 2, 2, 2 });
+
+    std::vector<uint32_t> result(count, 0);
+    bool done = false;
+    api.readBufferSubData(output, 0, bytes,
+            BufferDescriptor(result.data(), bytes,
+                    [](void*, size_t, void* user) { *static_cast<bool*>(user) = true; }, &done));
+    flushAndWait();
+    ASSERT_TRUE(done);
+    for (uint32_t z = 0; z < depth; ++z) {
+        for (uint32_t y = 0; y < height; ++y) {
+            for (uint32_t x = 0; x < width; ++x) {
+                const uint32_t expected = (4u << 24) | (3u << 16) | (2u << 8) |
+                        ((x % 4) + 4u * (y % 3) + 12u * (z % 2));
+                EXPECT_EQ(result[x + width * (y + height * z)], expected)
+                        << "thread " << x << "," << y << "," << z;
+            }
+        }
+    }
+}
 
 TEST_F(BackendTest, DescriptorSetHighBindingIndices) {
     auto& api = getDriverApi();
@@ -313,4 +458,3 @@ void main() {
 }
 
 } // namespace test
-

@@ -74,6 +74,7 @@ public:
     void setPushConstant(PushConstantVariant value, uint8_t index);
     bool isDirty() const { return mDirty; }
     void setBytes(id<MTLCommandEncoder> encoder, ShaderStage stage);
+    std::vector<uint32_t> getWords() const;
     void clear();
 
 private:
@@ -132,6 +133,48 @@ struct MetalContext {
     MetalDriver* driver;
     id<MTLDevice> device = nullptr;
     id<MTLCommandQueue> commandQueue = nullptr;
+    // Strict experimental mode: no Metal 3 command queue or command buffer may be used.
+    bool pureMetal4 = false;
+
+#if defined(__MAC_26_0) || defined(__IPHONE_26_0) || defined(__TVOS_26_0)
+    // Optional Metal 4 upload paths. Both queues use a single driver-thread event timeline.
+    // Stored as id because the context itself supports deployment targets older than macOS 26.
+    // Only assign a newMTL4CommandQueue result and cast it inside an @available guard.
+    id hybridQueue = nil;
+    id<MTLEvent> hybridEvent = nil;
+    // Type-erased to keep MetalContext available on pre-Metal-4 deployment targets.
+    std::shared_ptr<void> metal4Timeline;
+    // Shared terminal status for both strict Metal 4 timelines.
+    std::shared_ptr<void> metal4TerminalState;
+    // Once set, GPU retirement was not proven; deferred destruction and pool reuse are disabled.
+    bool metal4Quarantined = false;
+    // A separate queue/timeline is owned by the asynchronous worker in strict Metal 4 mode.
+    id metal4AsyncQueue = nil;
+    std::shared_ptr<void> metal4AsyncTimeline;
+    id metal4Compiler = nil;
+    // Driver-thread-only batch of consecutive synchronous buffer uploads.
+    std::shared_ptr<void> pendingMetal4BufferUploads;
+    // Native drawables acquired this frame, including swap chains that are no longer current.
+    tsl::robin_set<MetalSwapChain*> metal4DrawableSwapChains;
+    uint64_t metal4TimestampFrequency = 0;
+    uint64_t hybridEventValue = 0;
+    bool hybridMipmaps = false;
+    bool hybridBufferUploads = false;
+    bool hybridBlits = false;
+    bool hybridRender = false;
+    bool hybridExternalImages = false;
+    bool hybridMipmapLogged = false;
+    bool hybridBufferUploadLogged = false;
+    bool hybridTextureUploadLogged = false;
+    bool hybridBlitLogged = false;
+    bool hybridReadbackCallbackLogged = false;
+    bool hybridFenceLogged = false;
+    bool hybridRenderLogged = false;
+    bool hybridDrawableLogged = false;
+    bool hybridExternalTextureLogged = false;
+    bool hybridExternalConversionLogged = false;
+    std::atomic<uint32_t> hybridFallbackMask = 0;
+#endif
 
     // The ID of pendingCommandBuffer (or the next command buffer, if pendingCommandBuffer is nil).
     uint64_t pendingCommandBufferId = 1;
@@ -149,6 +192,8 @@ struct MetalContext {
     bool supportsAutoDepthResolve = false;
     bool supportsMemorylessRenderTargets = false;
     bool supportsDepthClamp = false;
+    // Device capability only; the existing backend still submits Metal 3 commands.
+    bool supportsMetal4 = false;
     uint8_t maxColorRenderTargets = 4;
     struct {
         uint8_t common;
@@ -210,6 +255,7 @@ struct MetalContext {
     // External textures.
     CVMetalTextureCacheRef textureCache = nullptr;
     id<MTLComputePipelineState> externalImageComputePipelineState = nil;
+    id<MTLComputePipelineState> externalImageMetal4ComputePipelineState = nil;
 
     // Empty texture used to prevent GPU errors when a sampler has been bound without a texture.
     id<MTLTexture> emptyTexture = nil;
@@ -246,6 +292,18 @@ void initializeSupportedGpuFamilies(MetalContext* context);
 id<MTLCommandBuffer> getPendingCommandBuffer(MetalContext* context);
 
 void submitPendingCommands(MetalContext* context);
+
+#if defined(__MAC_26_0) || defined(__IPHONE_26_0) || defined(__TVOS_26_0)
+enum HybridMetal3Fallback : uint32_t {
+    HYBRID_FALLBACK_BUFFER_UPLOAD = 1u << 0,
+    HYBRID_FALLBACK_TEXTURE_UPLOAD = 1u << 1,
+    HYBRID_FALLBACK_MIPMAP = 1u << 2,
+    HYBRID_FALLBACK_BLIT = 1u << 3,
+    HYBRID_FALLBACK_READBACK_SYNC = 1u << 4,
+};
+void logHybridMetal3Fallback(MetalContext* context, HybridMetal3Fallback kind,
+        const char* operation) noexcept;
+#endif
 
 id<MTLTexture> getOrCreateEmptyTexture(MetalContext* context);
 

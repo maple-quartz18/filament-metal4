@@ -41,7 +41,7 @@ namespace filament {
  */
 enum class CreationStatus : uint8_t {
     CREATING,   //!< Creation is still in flight.
-    CANCELED,   //!< Creation finished without ever populating the object.
+    CANCELED,   //!< Creation did not complete successfully; the object is not usable.
     CREATED,    //!< Creation finished and populated the object.
 };
 
@@ -63,9 +63,9 @@ public:
     // Asynchronous creation, called from the completion callback. Leaves CREATING even when
     // canceled, because FEngine::destroy waits for that before freeing the object.
     void settle(backend::AsyncCallStatus const status) noexcept {
-        mStatus.store(status == backend::AsyncCallStatus::CANCELED
-                        ? CreationStatus::CANCELED
-                        : CreationStatus::CREATED,
+        mStatus.store(status == backend::AsyncCallStatus::COMPLETED
+                        ? CreationStatus::CREATED
+                        : CreationStatus::CANCELED,
                 std::memory_order_release);
     }
 

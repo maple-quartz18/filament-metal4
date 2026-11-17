@@ -16,6 +16,9 @@
 
 #include "BackendTest.h"
 
+#include <cstdlib>
+#include <cstring>
+
 using namespace filament;
 using namespace filament::backend;
 
@@ -26,6 +29,47 @@ namespace test {
 // past that old limit with room to spare. Vulkan no longer has a cap, but any backend that does
 // must hand back a null handle rather than crash.
 constexpr size_t kBeyondPool = 40;
+
+TEST_F(BackendTest, Metal4TimerQueryProducesElapsedTime) {
+    const char* pure = std::getenv("FILAMENT_METAL4_PURE");
+    if (!matchesEnvironment(Backend::METAL) || !pure || std::strcmp(pure, "1") != 0) {
+        GTEST_SKIP() << "Requires the strict Metal 4 backend.";
+    }
+    auto& api = getDriverApi();
+    ASSERT_TRUE(api.isFrameTimeSupported());
+    auto swapChain = addCleanup(api.createSwapChainHeadless(64, 64, 0));
+    auto target = addCleanup(api.createDefaultRenderTarget());
+    auto query = api.createTimerQuery();
+    ASSERT_TRUE(bool(query));
+    api.makeCurrent(swapChain, swapChain);
+    api.beginFrame(0, 0, 0);
+    api.beginTimerQuery(query);
+    auto params = getClearColorDepthRenderPass();
+    params.viewport = { 0, 0, 64, 64 };
+    api.beginRenderPass(target, params);
+    api.endRenderPass();
+    api.endTimerQuery(query);
+    api.commit(swapChain);
+    api.endFrame(0);
+    flushAndWait();
+
+    uint64_t elapsed = 0;
+    EXPECT_EQ(api.getTimerQueryValue(query, &elapsed), TimerQueryResult::AVAILABLE);
+    EXPECT_GT(elapsed, 0u);
+    EXPECT_LT(elapsed, uint64_t(10) * 1000000000);
+
+    // Reusing the same handle before older feedback completes must not publish an older result.
+    api.beginTimerQuery(query);
+    api.endTimerQuery(query);
+    api.beginTimerQuery(query);
+    executeCommands();
+    EXPECT_EQ(api.getTimerQueryValue(query, &elapsed), TimerQueryResult::NOT_READY);
+    api.endTimerQuery(query);
+    flushAndWait();
+    EXPECT_EQ(api.getTimerQueryValue(query, &elapsed), TimerQueryResult::AVAILABLE);
+    api.destroyTimerQuery(query);
+    flushAndWait();
+}
 
 TEST_F(BackendTest, TimerQueryPoolExhaustion) {
     auto& api = getDriverApi();

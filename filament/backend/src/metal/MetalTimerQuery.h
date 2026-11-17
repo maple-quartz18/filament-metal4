@@ -19,6 +19,8 @@
 
 #import <Metal/Metal.h>
 
+#include <backend/DriverEnums.h>
+
 #include <cstdint>
 
 namespace filament {
@@ -27,8 +29,8 @@ namespace backend {
 struct MetalTimerQuery;
 struct MetalContext;
 
-// Implements timer queries by reading GPUStartTime/GPUEndTime off the frame's command buffer.
-// Those are available on every OS version Filament supports, so there is no fallback.
+// Metal 3 reads GPUStartTime/GPUEndTime off the frame's command buffer. Strict Metal 4 writes
+// timestamps into a per-measurement counter heap and converts them using the device frequency.
 //
 // NOTE: the resolution is a whole command buffer. Several timer queries issued inside one
 // command buffer all report that command buffer's execution time. Filament only measures frame
@@ -39,7 +41,7 @@ public:
 
     void beginTimeElapsedQuery(MetalTimerQuery* query);
     void endTimeElapsedQuery(MetalTimerQuery* query);
-    bool getQueryResult(MetalTimerQuery* query, uint64_t* outElapsedTime);
+    TimerQueryResult getQueryResult(MetalTimerQuery* query, uint64_t* outElapsedTime);
 
 private:
     MetalContext& mContext;

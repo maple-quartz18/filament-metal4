@@ -159,6 +159,8 @@ endif()
 
 if (FILAMENT_SUPPORTS_METAL)
     set(METAL_OBJC_SRCS
+            src/metal/Metal4CommandBatch.mm
+            src/metal/Metal4RenderAdapter.mm
             src/metal/MetalBlitter.mm
             src/metal/MetalBuffer.mm
             src/metal/MetalBufferPool.mm
@@ -191,6 +193,11 @@ if (FILAMENT_SUPPORTS_METAL)
     endif()
 
     option(FILAMENT_METAL_PROFILING "Enable profiling for the Metal backend" OFF)
+    option(FILAMENT_METAL4_TEST_SEAM "Enable Metal 4 feedback fault injection for test builds" OFF)
+    if (FILAMENT_METAL4_TEST_SEAM AND (NOT FILAMENT_BUILD_TESTING OR IOS OR
+            CMAKE_CONFIGURATION_TYPES OR NOT CMAKE_BUILD_TYPE STREQUAL "Debug"))
+        message(FATAL_ERROR "FILAMENT_METAL4_TEST_SEAM requires a single-config macOS Debug test build")
+    endif()
 endif()
 
 # ==================================================================================================
@@ -557,6 +564,7 @@ endif()
 
 if (FILAMENT_SUPPORTS_METAL)
     target_compile_definitions(${TARGET} PRIVATE $<$<BOOL:${FILAMENT_METAL_PROFILING}>:FILAMENT_METAL_PROFILING>)
+    target_compile_definitions(${TARGET} PRIVATE $<$<BOOL:${FILAMENT_METAL4_TEST_SEAM}>:FILAMENT_METAL4_TEST_SEAM>)
 endif()
 
 if (FILAMENT_SUPPORTS_WEBGPU)
@@ -692,6 +700,7 @@ if (FILAMENT_BUILD_TESTING)
         add_library(backend_test STATIC ${BACKEND_TEST_SRC})
         target_link_libraries(backend_test PUBLIC ${BACKEND_TEST_LIBS})
         target_compile_options(backend_test PRIVATE "-fobjc-arc")
+        target_compile_definitions(backend_test PRIVATE $<$<BOOL:${FILAMENT_METAL4_TEST_SEAM}>:FILAMENT_METAL4_TEST_SEAM>)
         if (IOS)
             # Match the backend target: without this, ObjC++ files define __EXCEPTIONS
             # (via ObjC exceptions) while C++ exceptions are disabled, which breaks
@@ -793,6 +802,7 @@ if (FILAMENT_BUILD_TESTING)
         add_executable(metal_utils_test test/MetalTest.mm)
 
         target_compile_options(metal_utils_test PRIVATE "-fobjc-arc")
+        target_compile_definitions(metal_utils_test PRIVATE $<$<BOOL:${FILAMENT_METAL4_TEST_SEAM}>:FILAMENT_METAL4_TEST_SEAM>)
 
         target_link_libraries(metal_utils_test PRIVATE
                 backend

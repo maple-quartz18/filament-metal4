@@ -266,10 +266,9 @@ public:
                 : mDriver(driver), mHandler(handler), mCallback(callback), mUser(user) {}
 
         AsyncCompletion(AsyncCompletion&& rhs) noexcept
-                : mDriver(rhs.mDriver), mHandler(rhs.mHandler), mCallback(rhs.mCallback),
-                  mUser(rhs.mUser) {
-            rhs.mCallback = nullptr;
-        }
+                : mDriver(rhs.mDriver), mHandler(rhs.mHandler),
+                  mCallback(rhs.mCallback.exchange(nullptr, std::memory_order_acq_rel)),
+                  mUser(rhs.mUser) {}
 
         AsyncCompletion(AsyncCompletion const&) = delete;
         AsyncCompletion& operator=(AsyncCompletion const&) = delete;
@@ -282,24 +281,23 @@ public:
 
         /**
          * Schedules the completion callback with the given status, unless it has already been
-         * scheduled. Safe to invoke from whichever thread owns this completion (e.g., worker thread
-         * on completion or calling thread on cancellation), as `scheduleAsyncCallback` is
-         * thread-safe.
+         * scheduled. Concurrent schedule/abandon calls are resolved by one atomic exchange;
+         * callers must still keep this object and its driver alive until those calls return.
          */
         void schedule(AsyncCallStatus const status) {
-            if (auto cb = std::exchange(mCallback, nullptr)) {
+            if (auto cb = mCallback.exchange(nullptr, std::memory_order_acq_rel)) {
                 mDriver->scheduleAsyncCallback(mHandler, cb, mUser, status);
             }
         }
 
         void abandon() noexcept {
-            mCallback = nullptr;
+            mCallback.exchange(nullptr, std::memory_order_acq_rel);
         }
 
     private:
         DriverBase* mDriver;
         CallbackHandler* mHandler;
-        AsyncCallback mCallback;
+        std::atomic<AsyncCallback> mCallback;
         void* mUser;
     };
 

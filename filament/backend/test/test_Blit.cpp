@@ -27,7 +27,10 @@
 #include <utils/Hash.h>
 #include <utils/Log.h>
 
+#include <cstdlib>
+#include <cstring>
 #include <fstream>
+#include <vector>
 
 #ifndef FILAMENT_IOS
 
@@ -142,6 +145,107 @@ static void createFaces(DriverApi& dapi, Handle<HwTexture> texture, int baseWidt
 
     // Upload to the GPU.
     dapi.update3DImage(texture, level, 0, 0, 0, width, height, 6, std::move(pb));
+}
+
+TEST_F(BlitTest, DifferentSizedSwapChainsUseReadSurfaceCoordinates) {
+    SKIP_IF_NOT(Backend::METAL, "This exercises the Metal default render target.");
+    constexpr uint32_t width = 8, srcHeight = 16, dstHeight = 8;
+    auto& api = getDriverApi();
+    auto source = addCleanup(api.createSwapChainHeadless(width, srcHeight, 0));
+    auto destination = addCleanup(api.createSwapChainHeadless(width, dstHeight, 0));
+    auto defaultTarget = addCleanup(api.createDefaultRenderTarget());
+    auto texture = addCleanup(api.createTexture(SamplerType::SAMPLER_2D, 1, TextureFormat::RGBA8,
+            1, width, srcHeight, 1, TextureUsage::UPLOADABLE | TextureUsage::SAMPLEABLE |
+                    TextureUsage::COLOR_ATTACHMENT | TextureUsage::BLIT_SRC));
+    auto textureTarget = addCleanup(api.createRenderTarget(TargetBufferFlags::COLOR,
+            width, srcHeight, 1, 0, { { texture } }, {}, {}));
+
+    std::vector<uint8_t> input(width * srcHeight * 4, 0);
+    for (uint32_t y = 0; y < srcHeight; ++y) {
+        for (uint32_t x = 0; x < width; ++x) {
+            const size_t i = (y * width + x) * 4;
+            input[i + (y < srcHeight / 2 ? 0 : 1)] = 255;
+            input[i + 3] = 255;
+        }
+    }
+    api.update3DImage(texture, 0, 0, 0, 0, width, srcHeight, 1,
+            PixelBufferDescriptor(input.data(), input.size(),
+                    PixelDataFormat::RGBA, PixelDataType::UBYTE));
+    api.beginFrame(0, 0, 0);
+    api.makeCurrent(source, source);
+    api.blitDEPRECATED(TargetBufferFlags::COLOR0, defaultTarget, { 0, 0, width, srcHeight },
+            textureTarget, { 0, 0, width, srcHeight }, SamplerMagFilter::NEAREST);
+
+    std::vector<uint8_t> expected(width * dstHeight * 4);
+    std::vector<uint8_t> actual(expected.size());
+    bool expectedDone = false, actualDone = false;
+    auto read = [](std::vector<uint8_t>& pixels, bool& done) {
+        return PixelBufferDescriptor(pixels.data(), pixels.size(), PixelDataFormat::RGBA,
+                PixelDataType::UBYTE,
+                [](void*, size_t, void* user) { *static_cast<bool*>(user) = true; }, &done);
+    };
+    api.readPixels(defaultTarget, 0, 0, width, dstHeight, read(expected, expectedDone));
+    api.makeCurrent(destination, source);
+    api.blitDEPRECATED(TargetBufferFlags::COLOR0, defaultTarget, { 0, 0, width, dstHeight },
+            defaultTarget, { 0, 0, width, dstHeight }, SamplerMagFilter::NEAREST);
+    api.makeCurrent(destination, destination);
+    api.readPixels(defaultTarget, 0, 0, width, dstHeight, read(actual, actualDone));
+    api.commit(destination);
+    api.endFrame(0);
+    flushAndWait();
+
+    ASSERT_TRUE(expectedDone);
+    ASSERT_TRUE(actualDone);
+    ASSERT_EQ(expected[3], 255);
+    EXPECT_EQ(actual, expected);
+}
+
+TEST_F(BlitTest, Metal4CopyBetweenNativeSwapChains) {
+    SKIP_IF_NOT(Backend::METAL, "This exercises Metal drawable residency.");
+    SKIP_IF(SkipEnvironment(Headless(), Backend::METAL), "Requires a native drawable.");
+    const char* pure = std::getenv("FILAMENT_METAL4_PURE");
+    if (!pure || std::strcmp(pure, "1") != 0) {
+        GTEST_SKIP() << "Requires the strict Metal 4 backend.";
+    }
+    auto& api = getDriverApi();
+    auto source = addCleanup(createSwapChain());
+    auto destination = addCleanup(createSwapChain());
+    auto target = addCleanup(api.createDefaultRenderTarget());
+    constexpr uint32_t size = 16;
+
+    for (uint32_t frame = 0; frame < 4; ++frame) {
+        std::vector<uint8_t> expected(size * size * 4);
+        std::vector<uint8_t> actual(expected.size());
+        bool expectedDone = false, actualDone = false;
+        auto read = [](std::vector<uint8_t>& pixels, bool& done) {
+            return PixelBufferDescriptor(pixels.data(), pixels.size(), PixelDataFormat::RGBA,
+                    PixelDataType::UBYTE,
+                    [](void*, size_t, void* user) { *static_cast<bool*>(user) = true; }, &done);
+        };
+        api.beginFrame(0, 0, frame);
+        api.makeCurrent(source, source);
+        auto params = getClearColorDepthRenderPass({ 1, 0, 0, 1 });
+        params.viewport = getFullViewport();
+        api.beginRenderPass(target, params);
+        api.endRenderPass();
+        api.readPixels(target, 0, 0, size, size, read(expected, expectedDone));
+        api.makeCurrent(destination, source);
+        api.blitDEPRECATED(TargetBufferFlags::COLOR0, target, { 0, 0, size, size },
+                target, { 0, 0, size, size }, SamplerMagFilter::NEAREST);
+        api.makeCurrent(destination, destination);
+        api.readPixels(target, 0, 0, size, size, read(actual, actualDone));
+        api.commit(destination);
+        api.makeCurrent(source, source);
+        api.commit(source);
+        api.endFrame(frame);
+        flushAndWait();
+
+        ASSERT_TRUE(expectedDone);
+        ASSERT_TRUE(actualDone);
+        ASSERT_EQ(expected[0], 255);
+        ASSERT_EQ(expected[3], 255);
+        EXPECT_EQ(actual, expected) << "frame " << frame;
+    }
 }
 
 TEST_F(BlitTest, ColorMagnify) {

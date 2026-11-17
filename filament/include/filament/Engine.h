@@ -1219,7 +1219,8 @@ public:
      *
      * Canceling does not suppress the completion callback of the call. The callback always runs
      * exactly once, on the handler the call was given: with `backend::AsyncCallStatus::CANCELED` if
-     * the operation never ran, and with `COMPLETED` if it did. So a caller counting outstanding
+     * the operation never ran, `COMPLETED` if it finished successfully, or `FAILED` if it ran or
+     * was submitted but did not complete successfully. So a caller counting outstanding
      * operations always balances out, and whatever the callback owns is still released.
      *
      * @param id The unique identifier for the asynchronous call to be canceled.

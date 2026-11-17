@@ -185,6 +185,29 @@ TEST_F(AsyncCompletionTest, ScheduleInvokesCallbackOnce) {
     EXPECT_EQ(AsyncCallStatus::COMPLETED, statuses[0]);
 }
 
+TEST_F(AsyncCompletionTest, ConcurrentFailureAndCompletionScheduleExactlyOnce) {
+    Statuses statuses;
+    auto completion = std::make_shared<DriverBase::AsyncCompletion>(
+            getDriver(), nullptr, recordStatus, &statuses);
+    std::atomic<bool> start{false};
+    std::thread first([&] {
+        while (!start.load(std::memory_order_acquire)) std::this_thread::yield();
+        completion->schedule(AsyncCallStatus::FAILED);
+    });
+    std::thread second([&] {
+        while (!start.load(std::memory_order_acquire)) std::this_thread::yield();
+        completion->schedule(AsyncCallStatus::COMPLETED);
+    });
+    start.store(true, std::memory_order_release);
+    first.join();
+    second.join();
+    completion.reset();
+    purge();
+    ASSERT_EQ(statuses.size(), 1u);
+    EXPECT_TRUE(statuses[0] == AsyncCallStatus::FAILED ||
+            statuses[0] == AsyncCallStatus::COMPLETED);
+}
+
 TEST_F(AsyncCompletionTest, DestructionInvokesCallbackAsCanceled) {
     // This is what a canceled job relies on: the callback must be scheduled even though the job
     // never ran, and it must say so, otherwise the caller can't tell cancellation apart from a

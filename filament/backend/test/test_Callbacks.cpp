@@ -20,6 +20,12 @@
 
 #include "../src/DriverBase.h"
 
+#include <filament/SwapChain.h>
+
+#include <atomic>
+#include <cstdlib>
+#include <cstring>
+
 using namespace filament;
 using namespace filament::backend;
 
@@ -101,6 +107,35 @@ TEST_F(BackendTest, FrameScheduledCallback) {
 
     EXPECT_EQ(callbackCountA, 2);
     EXPECT_EQ(callbackCountB, 1);
+}
+
+TEST_F(BackendTest, Metal4FrameScheduledOnFeedbackThread) {
+    SKIP_IF_NOT(Backend::METAL, "This exercises Metal's feedback handler.");
+    SKIP_IF(SkipEnvironment(Headless(), Backend::METAL), "Requires a native drawable.");
+    const char* pure = std::getenv("FILAMENT_METAL4_PURE");
+    if (!pure || std::strcmp(pure, "1") != 0) {
+        GTEST_SKIP() << "Requires the strict Metal 4 backend.";
+    }
+    auto& api = getDriverApi();
+    auto swapChain = addCleanup(createSwapChain());
+    auto target = addCleanup(api.createDefaultRenderTarget());
+    std::atomic_uint callbackCount{ 0 };
+    api.setFrameScheduledCallback(swapChain, nullptr,
+            [&callbackCount](PresentCallable callable) {
+                callable();
+                callbackCount.fetch_add(1, std::memory_order_relaxed);
+            }, SwapChain::CALLBACK_DEFAULT_USE_METAL_COMPLETION_HANDLER);
+    constexpr uint32_t frameCount = 4;
+    for (uint32_t frame = 0; frame < frameCount; ++frame) {
+        api.makeCurrent(swapChain, swapChain);
+        api.beginFrame(0, 0, frame);
+        api.beginRenderPass(target, {});
+        api.endRenderPass();
+        api.commit(swapChain);
+        api.endFrame(frame);
+    }
+    flushAndWait();
+    EXPECT_EQ(callbackCount.load(std::memory_order_relaxed), frameCount);
 }
 
 TEST_F(BackendTest, FrameCompletedCallback) {

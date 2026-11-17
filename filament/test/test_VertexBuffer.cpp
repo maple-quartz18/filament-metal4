@@ -297,6 +297,14 @@ TEST_F(VertexBufferTest, CanceledCreationRejectedByRenderableBuilder) {
     mEngine->destroy(vb);
 }
 
+TEST_F(VertexBufferTest, FailedCreationIsNotUsable) {
+    VertexBuffer* vb = buildAsyncVertexBuffer(AsyncCallStatus::FAILED);
+    ASSERT_NE(vb, nullptr);
+    EXPECT_FALSE(vb->isCreationComplete());
+    EXPECT_TRUE(downcast(vb)->isCreationSettled());
+    mEngine->destroy(vb);
+}
+
 TEST_F(VertexBufferTest, CanceledCreationRejectedBySetGeometryAt) {
     // A renderable can also be re-pointed at another buffer after it was built, which is the
     // second way an unusable buffer reaches a render primitive.

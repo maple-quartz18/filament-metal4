@@ -242,7 +242,7 @@ struct App {
     bool proceed(void* user, AsyncCallStatus status) {
         if (shuttingDown) return false;
         auto& o = *static_cast<Object*>(user);
-        if (status == AsyncCallStatus::CANCELED) {
+        if (status != AsyncCallStatus::COMPLETED) {
             giveUp(o);
             return false;
         }

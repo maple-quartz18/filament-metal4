@@ -103,7 +103,9 @@ public:
     // user's callback.
     static void countdownCallback(void* user, backend::AsyncCallStatus const status) {
         auto* thisObject = static_cast<CountdownCallbackHandler*>(user);
-        if (status == backend::AsyncCallStatus::CANCELED) {
+        if (status == backend::AsyncCallStatus::FAILED) {
+            thisObject->mFailed.store(true, std::memory_order_relaxed);
+        } else if (status == backend::AsyncCallStatus::CANCELED) {
             // One canceled operation makes the whole aggregate canceled: the object being built is
             // incomplete either way. `std::memory_order_relaxed` is sufficient because this write
             // is sequenced before decreaseCountdown()'s fetch_sub(acq_rel), which publishes it to
@@ -141,12 +143,15 @@ public:
     }
 
 private:
-    // The status reported to the user: canceled if any of the tracked operations was canceled.
+    // Failure takes precedence over cancellation; either takes precedence over success.
     // `std::memory_order_relaxed` is sufficient because this is only read after
     // decreaseCountdown()'s fetch_sub(acq_rel) returned true, which publishes the store.
     backend::AsyncCallStatus getAggregateStatus() const {
+        if (mFailed.load(std::memory_order_relaxed)) {
+            return backend::AsyncCallStatus::FAILED;
+        }
         return mCanceled.load(std::memory_order_relaxed) ? backend::AsyncCallStatus::CANCELED
-                                                         : backend::AsyncCallStatus::COMPLETED;
+                                                        : backend::AsyncCallStatus::COMPLETED;
     }
 
     // Reduces the countdown and returns true upon reaching zero.
@@ -161,6 +166,7 @@ private:
     std::atomic_uint32_t mCount = 0;
     // set if any of the tracked operations was canceled
     std::atomic_bool mCanceled = false;
+    std::atomic_bool mFailed = false;
     CallbackHandler* mUserHandler = nullptr;
     UserCallback mUserCallback;
     T* mUserParam1 = nullptr;

@@ -16,6 +16,8 @@
 
 #include "MetalHandles.h"
 
+#include "Metal4CommandBatch.h"
+#include "Metal4RenderAdapter.h"
 #include "MetalBlitter.h"
 #include "MetalBufferPool.h"
 #include "MetalDriver.h"
@@ -37,6 +39,7 @@
 
 #include <math/scalar.h>
 
+#include <cstring>
 #include <memory>
 
 #include <math.h>
@@ -160,12 +163,13 @@ MetalSwapChain::MetalSwapChain(MetalContext& context, PlatformMetal& platform,
     : context(context),
       platform(platform),
       depthStencilFormat(decideDepthStencilFormat(flags)),
-      externalImage(MetalExternalImage::createFromImage(context, pixelBuffer)),
+      externalImage(std::make_shared<MetalExternalImage>(
+              MetalExternalImage::createFromImage(context, pixelBuffer))),
       type(SwapChainType::CVPIXELBUFFERREF),
       flags(flags) {
     assert_invariant(flags & SWAP_CHAIN_CONFIG_APPLE_CVPIXELBUFFER);
     MetalExternalImage::assertWritableImage(pixelBuffer);
-    assert_invariant(externalImage.isValid());
+    assert_invariant(externalImage && externalImage->isValid());
 }
 
 MTLPixelFormat MetalSwapChain::decideDepthStencilFormat(uint64_t flags) {
@@ -194,6 +198,9 @@ id<MTLTexture> MetalSwapChain::createMultisampledTexture(MetalContext const& con
 }
 
 MetalSwapChain::~MetalSwapChain() {
+    if (context.pureMetal4) {
+        releaseDrawable();
+    }
 }
 
 NSUInteger MetalSwapChain::getSurfaceWidth() const {
@@ -201,7 +208,7 @@ NSUInteger MetalSwapChain::getSurfaceWidth() const {
         return headlessWidth;
     }
     if (isPixelBuffer()) {
-        return externalImage.getWidth();
+        return externalImage->getWidth();
     }
     return (NSUInteger) layer.drawableSize.width;
 }
@@ -211,7 +218,7 @@ NSUInteger MetalSwapChain::getSurfaceHeight() const {
         return headlessHeight;
     }
     if (isPixelBuffer()) {
-        return externalImage.getHeight();
+        return externalImage->getHeight();
     }
     return (NSUInteger) layer.drawableSize.height;
 }
@@ -230,10 +237,63 @@ bool MetalSwapChain::isAbandoned() const {
 
 void MetalSwapChain::releaseDrawable() {
     if (drawable) {
+#if defined(__MAC_26_0) || defined(__IPHONE_26_0) || defined(__TVOS_26_0)
+        if (@available(macOS 26.0, iOS 26.0, tvOS 26.0, *)) {
+            if (metal4DrawableUsed) {
+                finishMetal4Drawable();
+            }
+        }
+#endif
         utils::LockGuard const lock(*layerDrawableMutex);
         drawable = nil;
     }
+#if defined(__MAC_26_0) || defined(__IPHONE_26_0) || defined(__TVOS_26_0)
+    if (context.pureMetal4) {
+        context.metal4DrawableSwapChains.erase(this);
+    }
+#endif
 }
+
+#if defined(__MAC_26_0) || defined(__IPHONE_26_0) || defined(__TVOS_26_0)
+id<MTLResidencySet> MetalSwapChain::getMetal4DrawableResidency() const noexcept {
+    return layer ? layer.residencySet : nil;
+}
+
+void MetalSwapChain::markMetal4DrawableUsed() noexcept {
+    assert_invariant(drawable && context.hybridQueue);
+    if (!metal4DrawableUsed) {
+        id<MTL4CommandQueue> queue = context.hybridQueue;
+        [queue waitForDrawable:drawable];
+        metal4DrawableUsed = true;
+        if (!context.hybridDrawableLogged) {
+            LOG(INFO) << "Metal: first Metal 4 drawable wait scheduled.";
+            context.hybridDrawableLogged = true;
+        }
+    }
+}
+
+void MetalSwapChain::finishMetal4Drawable() noexcept {
+    assert_invariant(metal4DrawableUsed && drawable && context.hybridQueue && context.hybridEvent);
+    id<MTL4CommandQueue> queue = context.hybridQueue;
+    if (context.pureMetal4) {
+        submitPendingCommands(&context);
+        [queue signalDrawable:drawable];
+        metal4DrawableUsed = false;
+        return;
+    }
+    FILAMENT_CHECK_POSTCONDITION(context.hybridEventValue < UINT64_MAX)
+            << "Metal 4 hybrid event timeline exhausted.";
+    // Metal 3 may have encoded additional work after the final Metal 4 render pass. Ensure that
+    // work finishes before the Metal 4 queue signals that the drawable can be presented.
+    id<MTLEvent> event = context.hybridEvent;
+    const uint64_t value = ++context.hybridEventValue;
+    [getPendingCommandBuffer(&context) encodeSignalEvent:event value:value];
+    submitPendingCommands(&context);
+    [queue waitForEvent:event value:value];
+    [queue signalDrawable:drawable];
+    metal4DrawableUsed = false;
+}
+#endif
 
 MetalAttachment MetalSwapChain::acquireDrawable() {
     MetalAttachment attachment = acquireBaseDrawable();
@@ -334,14 +394,31 @@ void MetalSwapChain::present() {
     const auto timeNs = presentationTimeNs;
     presentationTimeNs = 0;
     if (drawable) {
+        bool metal4Presentation = false;
+#if defined(__MAC_26_0) || defined(__IPHONE_26_0) || defined(__TVOS_26_0)
+        if (@available(macOS 26.0, iOS 26.0, tvOS 26.0, *)) {
+            metal4Presentation = metal4DrawableUsed;
+            if (metal4Presentation) {
+                finishMetal4Drawable();
+            }
+        }
+#endif
         if (frameScheduled.callback) {
             scheduleFrameScheduledCallback(timeNs);
         } else  {
             if (timeNs) {
                 const CFTimeInterval timeSeconds = (CFTimeInterval) timeNs / 1000000000.0;
-                [getPendingCommandBuffer(&context) presentDrawable:drawable atTime:timeSeconds];
+                if (metal4Presentation) {
+                    [drawable presentAtTime:timeSeconds];
+                } else {
+                    [getPendingCommandBuffer(&context) presentDrawable:drawable atTime:timeSeconds];
+                }
             } else {
-                [getPendingCommandBuffer(&context) presentDrawable:drawable];
+                if (metal4Presentation) {
+                    [drawable present];
+                } else {
+                    [getPendingCommandBuffer(&context) presentDrawable:drawable];
+                }
             }
         }
     }
@@ -451,6 +528,37 @@ void MetalSwapChain::scheduleFrameScheduledCallback(int64_t presentationTimeNs) 
 
     backend::CallbackHandler* handler = frameScheduled.handler;
     std::weak_ptr<DriverLifetimeTracker> weakDriverLifetime = context.driverLifetimeTracker;
+#if defined(__MAC_26_0) || defined(__IPHONE_26_0) || defined(__TVOS_26_0)
+    if (context.pureMetal4) {
+        if (@available(macOS 26.0, iOS 26.0, tvOS 26.0, *)) {
+            Callback* user = static_cast<Callback*>(callback.p);
+            if (flags & SwapChain::CALLBACK_DEFAULT_USE_METAL_COMPLETION_HANDLER) {
+                // Keep the C++ callback and drawable owned even if Metal drops the feedback block.
+                auto pending = std::make_shared<std::unique_ptr<Callback>>(user);
+                [callback reset];
+                id<MTL4CommandQueue> queue = context.hybridQueue;
+                Metal4CommandBatch marker(context.device, queue);
+                FILAMENT_CHECK_POSTCONDITION(marker && submitMetal4HybridBatch(
+                        context, marker, @"frame scheduled callback", ^(NSError*) {
+                            if (Callback* scheduled = pending->release()) {
+                                Callback::func(scheduled);
+                            }
+                        }));
+                return;
+            }
+            [callback reset];
+            if (auto driverTracker = weakDriverLifetime.lock()) {
+                utils::LockGuard const lock(driverTracker->mutex);
+                if (driverTracker->driver) {
+                    driverTracker->driver->scheduleCallback(handler, user, &Callback::func);
+                    return;
+                }
+            }
+            delete user;
+            return;
+        }
+    }
+#endif
     [getPendingCommandBuffer(&context) addScheduledHandler:^(id<MTLCommandBuffer> cb) {
         Callback* user = static_cast<Callback*>(callback.p);
         [callback reset];
@@ -491,7 +599,7 @@ void MetalSwapChain::scheduleFrameCompletedCallback() {
 
     CallbackHandler* handler = frameCompleted.handler;
     std::weak_ptr<DriverLifetimeTracker> weakDriverLifetime = context.driverLifetimeTracker;
-    [getPendingCommandBuffer(&context) addCompletedHandler:^(id<MTLCommandBuffer> cb) {
+    void (^complete)(void) = ^{
         Callback* user = static_cast<Callback*>(callback.p);
         [callback reset];
         if (auto driverTracker = weakDriverLifetime.lock()) {
@@ -502,6 +610,20 @@ void MetalSwapChain::scheduleFrameCompletedCallback() {
             }
         }
         delete user;
+    };
+#if defined(__MAC_26_0) || defined(__IPHONE_26_0) || defined(__TVOS_26_0)
+    if (context.pureMetal4) {
+        if (@available(macOS 26.0, iOS 26.0, tvOS 26.0, *)) {
+            id<MTL4CommandQueue> queue = context.hybridQueue;
+            Metal4CommandBatch marker(context.device, queue);
+            FILAMENT_CHECK_POSTCONDITION(marker && submitMetal4HybridBatch(
+                    context, marker, @"frame completed callback", ^(NSError*) { complete(); }));
+            return;
+        }
+    }
+#endif
+    [getPendingCommandBuffer(&context) addCompletedHandler:^(id<MTLCommandBuffer> cb) {
+        complete();
     }];
 }
 
@@ -526,13 +648,18 @@ MetalAttachment MetalSwapChain::acquireBaseDrawable() {
         textureDescriptor.storageMode = MTLStorageModeShared;
 #else
         textureDescriptor.storageMode = MTLStorageModeManaged;
+#if defined(__MAC_26_0) || defined(__IPHONE_26_0) || defined(__TVOS_26_0)
+        if (context.hybridRender) {
+            textureDescriptor.storageMode = MTLStorageModeShared;
+        }
+#endif
 #endif
         headlessDrawable = [context.device newTextureWithDescriptor:textureDescriptor];
         return MetalAttachment(headlessDrawable);
     }
 
     if (isPixelBuffer()) {
-        return MetalAttachment(externalImage.getMtlTexture());
+        return MetalAttachment(externalImage->getMtlTexture(), 0, 0, externalImage);
     }
 
     assert_invariant(isCaMetalLayer());
@@ -557,6 +684,11 @@ MetalAttachment MetalSwapChain::acquireBaseDrawable() {
         }
     }
 
+#if defined(__MAC_26_0) || defined(__IPHONE_26_0) || defined(__TVOS_26_0)
+    if (context.pureMetal4) {
+        context.metal4DrawableSwapChains.insert(this);
+    }
+#endif
     return MetalAttachment(drawable.texture);
 }
 
@@ -660,7 +792,8 @@ MetalIndexBuffer::MetalIndexBuffer(MetalContext& context, BufferUsage usage, uin
           buffer(context, BufferObjectBinding::VERTEX, usage, elementSize * indexCount, true) {}
 
 MetalProgram::MetalProgram(MetalContext& context, Program&& program) noexcept
-    : HwProgram(program.getName()), mContext(context) {
+    : HwProgram(program.getName()), mContext(context),
+      mComputeThreadgroupSize(program.getComputeThreadgroupSize()) {
     mToken = context.shaderCompiler->createProgram(program.getName(), std::move(program));
     assert_invariant(mToken);
 }
@@ -969,7 +1102,149 @@ void MetalTexture::loadImage(id<MTLCommandBuffer> cmdBuffer, uint32_t level, MTL
     }
 }
 
+#if defined(__MAC_26_0) || defined(__IPHONE_26_0) || defined(__TVOS_26_0)
+bool MetalTexture::encodeMetal4Upload(Metal4CommandBatch& batch, uint32_t level, MTLRegion region,
+        PixelBufferDescriptor& p) noexcept {
+    if (!region.size.width || !region.size.height || !region.size.depth) {
+        return true;
+    }
+    if (!batch || !texture ||
+            (texture.storageMode != MTLStorageModeShared &&
+                    texture.storageMode != MTLStorageModePrivate)) {
+        return false;
+    }
+    PixelBufferDescriptor reshaped;
+    PixelBufferDescriptor* data = reshape(p, reshaped) ? &reshaped : &p;
+    const MTLPixelFormat stagingFormat = getMetalFormat(data->format, data->type);
+    const bool conversion = stagingFormat != getMetalFormatLinear(devicePixelFormat) &&
+            data->type != PixelDataType::COMPRESSED;
+    const bool array = target == SamplerType::SAMPLER_CUBEMAP ||
+            target == SamplerType::SAMPLER_CUBEMAP_ARRAY ||
+            target == SamplerType::SAMPLER_2D_ARRAY;
+    if (!array && target != SamplerType::SAMPLER_2D && target != SamplerType::SAMPLER_3D) {
+        return false;
+    }
+    const uint32_t firstSlice = array ? region.origin.z : 0;
+    const uint32_t sliceCount = array ? region.size.depth : 1;
+    if (array) {
+        region.origin.z = 0;
+        region.size.depth = 1;
+    }
+    const PixelBufferShape shape = PixelBufferShape::compute(*data, format, region.size, 0);
+    for (uint32_t i = 0; i < sliceCount; ++i) {
+        const size_t sourceOffset = size_t(shape.sourceOffset) + size_t(i) * shape.bytesPerSlice;
+        if (sourceOffset > data->size || shape.sourceBytes > data->size - sourceOffset) {
+            return false;
+        }
+        if (conversion || shape.totalBytes > context.device.maxBufferLength) {
+            MTLTextureDescriptor* descriptor = [MTLTextureDescriptor new];
+            descriptor.textureType = region.size.depth == 1 ? MTLTextureType2D : MTLTextureType3D;
+            descriptor.pixelFormat = stagingFormat;
+            descriptor.width = region.size.width;
+            descriptor.height = region.size.height;
+            descriptor.depth = region.size.depth;
+            descriptor.storageMode = MTLStorageModeShared;
+            descriptor.usage = MTLTextureUsageShaderRead;
+            id<MTLTexture> stagingTexture = [context.device newTextureWithDescriptor:descriptor];
+            if (!stagingTexture) {
+                return false;
+            }
+            const MTLRegion sourceRegion = MTLRegionMake3D(0, 0, 0,
+                    region.size.width, region.size.height, region.size.depth);
+            [stagingTexture replaceRegion:sourceRegion mipmapLevel:0 slice:0
+                               withBytes:static_cast<const uint8_t*>(data->buffer) + sourceOffset
+                             bytesPerRow:shape.bytesPerRow bytesPerImage:shape.bytesPerSlice];
+            id<MTLTexture> destination = texture;
+            MTLPixelFormat linearFormat = getMetalFormatLinear(devicePixelFormat);
+            if (linearFormat != devicePixelFormat) {
+                NSUInteger slices = texture.arrayLength;
+                if (texture.textureType == MTLTextureTypeCube ||
+                        texture.textureType == MTLTextureTypeCubeArray) {
+                    slices *= 6;
+                }
+                destination = [texture newTextureViewWithPixelFormat:linearFormat
+                                                        textureType:texture.textureType
+                                                             levels:NSMakeRange(0, texture.mipmapLevelCount)
+                                                             slices:NSMakeRange(0, slices)];
+                if (!destination) {
+                    return false;
+                }
+            }
+            MetalBlitter::BlitArgs args{};
+            args.filter = SamplerMagFilter::NEAREST;
+            args.source.texture = stagingTexture;
+            args.source.region = sourceRegion;
+            args.destination.texture = destination;
+            args.destination.region = region;
+            args.destination.level = level;
+            args.destination.slice = firstSlice + i;
+            if (!context.blitter->encodeMetal4Blit(batch, args, "Async texture upload blit")) {
+                return false;
+            }
+            continue;
+        }
+        id<MTLBuffer> staging = [context.device newBufferWithLength:shape.totalBytes
+                                                             options:MTLResourceStorageModeShared];
+        if (!staging || !batch.addAllocation(staging) || !batch.addAllocation(texture)) {
+            return false;
+        }
+        std::memcpy(staging.contents, static_cast<const uint8_t*>(data->buffer) + sourceOffset,
+                shape.sourceBytes);
+        id<MTL4ComputeCommandEncoder> encoder = [batch.getCommandBuffer() computeCommandEncoder];
+        if (!encoder) {
+            return false;
+        }
+        if (i) {
+            [encoder barrierAfterQueueStages:MTLStageBlit
+                                beforeStages:MTLStageBlit
+                           visibilityOptions:MTL4VisibilityOptionDevice];
+        }
+        [encoder copyFromBuffer:staging
+                   sourceOffset:0
+              sourceBytesPerRow:shape.bytesPerRow
+            sourceBytesPerImage:region.size.depth == 1 ? 0 : shape.bytesPerSlice
+                     sourceSize:region.size
+                      toTexture:texture
+               destinationSlice:firstSlice + i
+               destinationLevel:level
+              destinationOrigin:region.origin];
+        [encoder endEncoding];
+    }
+    return true;
+}
+#endif
+
 void MetalTexture::generateMipmaps() noexcept {
+#if defined(__MAC_26_0) || defined(__IPHONE_26_0) || defined(__TVOS_26_0)
+    if (@available(macOS 26.0, iOS 26.0, tvOS 26.0, *)) {
+        if (context.hybridMipmaps && context.hybridQueue && context.hybridEvent && texture &&
+                (texture.storageMode == MTLStorageModeShared ||
+                        texture.storageMode == MTLStorageModePrivate)) {
+            id<MTL4CommandQueue> queue = context.hybridQueue;
+            Metal4CommandBatch batch(context.device, queue);
+            if (batch && batch.addAllocation(texture)) {
+                id<MTL4ComputeCommandEncoder> encoder =
+                        [batch.getCommandBuffer() computeCommandEncoder];
+                if (encoder) {
+                    [encoder generateMipmapsForTexture:texture];
+                    [encoder endEncoding];
+
+                    if (submitMetal4HybridBatch(context, batch, @"mipmap")) {
+                        if (!context.hybridMipmapLogged) {
+                            LOG(INFO) << "Metal: submitted first Metal 4 mipmap operation.";
+                            context.hybridMipmapLogged = true;
+                        }
+                        return;
+                    }
+                }
+            }
+            LOG(WARNING) << "Metal: could not encode Metal 4 mipmaps; using Metal 3.";
+        }
+    }
+#endif
+#if defined(__MAC_26_0) || defined(__IPHONE_26_0) || defined(__TVOS_26_0)
+    logHybridMetal3Fallback(&context, HYBRID_FALLBACK_MIPMAP, "mipmap generation");
+#endif
     id <MTLBlitCommandEncoder> blitEncoder = [getPendingCommandBuffer(&context) blitCommandEncoder];
     [blitEncoder generateMipmapsForTexture:texture];
     [blitEncoder endEncoding];
@@ -1015,6 +1290,53 @@ void MetalTexture::loadWithCopyBuffer(id<MTLCommandBuffer> blitCommandBuffer, ui
         uint32_t slice, MTLRegion region, PixelBufferDescriptor const& data,
         const PixelBufferShape& shape) {
     const size_t stagingBufferSize = shape.totalBytes;
+#if defined(__MAC_26_0) || defined(__IPHONE_26_0) || defined(__TVOS_26_0)
+    // A nil command buffer identifies the synchronous driver-thread path. Worker jobs pass their
+    // own Metal 3 buffer and never touch the driver's hybrid timeline.
+    if (!blitCommandBuffer && context.hybridBufferUploads && context.hybridQueue) {
+        if (@available(macOS 26.0, iOS 26.0, tvOS 26.0, *)) {
+            id<MTL4CommandQueue> queue = context.hybridQueue;
+            Metal4CommandBatch batch(context.device, queue);
+            id<MTLBuffer> staging = [context.device newBufferWithLength:stagingBufferSize
+                                                               options:MTLResourceStorageModeShared];
+            if (batch && staging && texture &&
+                    (texture.storageMode == MTLStorageModeShared ||
+                            texture.storageMode == MTLStorageModePrivate) &&
+                    batch.addAllocation(staging) &&
+                    batch.addAllocation(texture)) {
+                memcpy(staging.contents, static_cast<uint8_t*>(data.buffer) + shape.sourceOffset,
+                        shape.sourceBytes);
+                id<MTL4ComputeCommandEncoder> encoder =
+                        [batch.getCommandBuffer() computeCommandEncoder];
+                if (encoder) {
+                    [encoder copyFromBuffer:staging
+                               sourceOffset:0
+                          sourceBytesPerRow:shape.bytesPerRow
+                        sourceBytesPerImage:region.size.depth == 1 ? 0 : shape.bytesPerSlice
+                                 sourceSize:region.size
+                                  toTexture:texture
+                           destinationSlice:slice
+                           destinationLevel:level
+                          destinationOrigin:region.origin];
+                    [encoder endEncoding];
+                    if (submitMetal4HybridBatch(context, batch, @"texture upload")) {
+                        if (!context.hybridTextureUploadLogged) {
+                            LOG(INFO) << "Metal: submitted first Metal 4 texture upload.";
+                            context.hybridTextureUploadLogged = true;
+                        }
+                        return;
+                    }
+                }
+            }
+        }
+    }
+#endif
+    if (!blitCommandBuffer) {
+        blitCommandBuffer = getPendingCommandBuffer(&context);
+    }
+#if defined(__MAC_26_0) || defined(__IPHONE_26_0) || defined(__TVOS_26_0)
+    logHybridMetal3Fallback(&context, HYBRID_FALLBACK_TEXTURE_UPLOAD, "texture upload");
+#endif
     auto entry = context.bufferPool->acquireBuffer(stagingBufferSize);
     memcpy(entry->buffer.get().contents,
             static_cast<uint8_t*>(data.buffer) + shape.sourceOffset,
@@ -1048,6 +1370,17 @@ void MetalTexture::loadWithCopyBuffer(id<MTLCommandBuffer> blitCommandBuffer, ui
 
 void MetalTexture::loadWithBlit(id<MTLCommandBuffer> cmdBuffer, uint32_t level, uint32_t slice, MTLRegion region,
         PixelBufferDescriptor const& data, const PixelBufferShape& shape) {
+    bool hybridStaging = false;
+#if defined(__MAC_26_0) || defined(__IPHONE_26_0) || defined(__TVOS_26_0)
+    if (!cmdBuffer && context.hybridBlits && context.hybridQueue && context.hybridEvent) {
+        if (@available(macOS 26.0, iOS 26.0, tvOS 26.0, *)) {
+            hybridStaging = true;
+        }
+    }
+#endif
+    if (!cmdBuffer && !hybridStaging) {
+        cmdBuffer = getPendingCommandBuffer(&context);
+    }
     MTLPixelFormat stagingPixelFormat = getMetalFormat(data.format, data.type);
     MTLTextureDescriptor* descriptor = [MTLTextureDescriptor new];
     descriptor.textureType = region.size.depth == 1 ? MTLTextureType2D : MTLTextureType3D;
@@ -1059,10 +1392,18 @@ void MetalTexture::loadWithBlit(id<MTLCommandBuffer> cmdBuffer, uint32_t level, 
 #if defined(FILAMENT_IOS)
     descriptor.storageMode = MTLStorageModeShared;
 #else
-    descriptor.storageMode = MTLStorageModeManaged;
+    descriptor.storageMode = hybridStaging ? MTLStorageModeShared : MTLStorageModeManaged;
 #endif
 
     id<MTLTexture> stagingTexture = [context.device newTextureWithDescriptor:descriptor];
+#if !defined(FILAMENT_IOS)
+    if (!stagingTexture && hybridStaging) {
+        // Some formats may not support shared textures; retain the original Metal 3 path.
+        descriptor.storageMode = MTLStorageModeManaged;
+        stagingTexture = [context.device newTextureWithDescriptor:descriptor];
+        cmdBuffer = getPendingCommandBuffer(&context);
+    }
+#endif
 
     // FIXME? Why is this not just `MTLRegion sourceRegion = region;` ?
     MTLRegion sourceRegion = MTLRegionMake3D(0, 0, 0,
@@ -1133,7 +1474,7 @@ MetalRenderTarget::MetalRenderTarget(MetalContext* context, uint32_t width, uint
         attachmentCount++;
 
         id<MTLTexture> mtlTexture = texture->getMtlTextureForWrite();
-        color[i] = MetalAttachment(mtlTexture, level, layer);
+        color[i] = MetalAttachment(mtlTexture, level, layer, texture->getExternalImage());
 
         // If we were given a single-sampled texture but the samples parameter is > 1, we create
         // a multisampled sidecar texture and do a resolve automatically.
@@ -1143,7 +1484,8 @@ MetalRenderTarget::MetalRenderTarget(MetalContext* context, uint32_t width, uint
                 sidecar = createMultisampledTexture(mtlTexture.pixelFormat, texture->width,
                         texture->height, samples);
             }
-            color[i] = MetalAttachment(mtlTexture, level, layer).withMsaaTexture(sidecar);
+            color[i] = MetalAttachment(mtlTexture, level, layer, texture->getExternalImage())
+                               .withMsaaTexture(sidecar);
         }
     }
 
@@ -1164,7 +1506,7 @@ MetalRenderTarget::MetalRenderTarget(MetalContext* context, uint32_t width, uint
         attachmentCount++;
 
         id<MTLTexture> mtlTexture = texture->getMtlTextureForWrite();
-        depth = MetalAttachment(mtlTexture, level, layer);
+        depth = MetalAttachment(mtlTexture, level, layer, texture->getExternalImage());
 
         // If we were given a single-sampled texture but the samples parameter is > 1, we create
         // a multisampled sidecar texture and do a resolve automatically.
@@ -1174,7 +1516,8 @@ MetalRenderTarget::MetalRenderTarget(MetalContext* context, uint32_t width, uint
                 sidecar = createMultisampledTexture(mtlTexture.pixelFormat, texture->width,
                         texture->height, samples);
             }
-            depth = MetalAttachment(mtlTexture, level, layer).withMsaaTexture(sidecar);
+            depth = MetalAttachment(mtlTexture, level, layer, texture->getExternalImage())
+                            .withMsaaTexture(sidecar);
         }
     }
 
@@ -1196,7 +1539,7 @@ MetalRenderTarget::MetalRenderTarget(MetalContext* context, uint32_t width, uint
         attachmentCount++;
 
         id<MTLTexture> mtlTexture = texture->getMtlTextureForWrite();
-        stencil = MetalAttachment(mtlTexture, level, layer);
+        stencil = MetalAttachment(mtlTexture, level, layer, texture->getExternalImage());
 
         // If we were given a single-sampled texture but the samples parameter is > 1, we create
         // a multisampled sidecar texture and do a resolve automatically.
@@ -1206,7 +1549,8 @@ MetalRenderTarget::MetalRenderTarget(MetalContext* context, uint32_t width, uint
                 sidecar = createMultisampledTexture(mtlTexture.pixelFormat, texture->width,
                         texture->height, samples);
             }
-            stencil = MetalAttachment(mtlTexture, level, layer).withMsaaTexture(sidecar);
+            stencil = MetalAttachment(mtlTexture, level, layer, texture->getExternalImage())
+                              .withMsaaTexture(sidecar);
         }
     }
 
@@ -1454,15 +1798,38 @@ void MetalFence::encode() {
             context.driver->signalFence([&] { state->status = FenceStatus::ERROR; });
             return;
         }
-        [getPendingCommandBuffer(&context) encodeSignalEvent:event value:value];
+        bool encodedOnMetal4 = false;
+#if defined(__MAC_26_0) || defined(__IPHONE_26_0) || defined(__TVOS_26_0)
+        if (context.hybridQueue && context.metal4Timeline) {
+            if (@available(macOS 26.0, iOS 26.0, tvOS 26.0, *)) {
+                id<MTL4CommandQueue> queue = context.hybridQueue;
+                Metal4CommandBatch marker(context.device, queue);
+                if (marker && marker.retainObject(event) &&
+                        submitMetal4HybridBatch(context, marker, @"fence")) {
+                    [queue signalEvent:event value:value];
+                    encodedOnMetal4 = true;
+                    if (!context.hybridFenceLogged) {
+                        LOG(INFO) << "Metal: scheduled first fence on the Metal 4 queue.";
+                        context.hybridFenceLogged = true;
+                    }
+                }
+            }
+        }
+#endif
+        if (!encodedOnMetal4) {
+            [getPendingCommandBuffer(&context) encodeSignalEvent:event value:value];
+        }
 
         // Using a weak_ptr for the Fence state and driver lifetime because the Fence could be
         // deleted, or the driver could be shut down, before this block executes asynchronously.
         std::weak_ptr<State> weakState = state;
         std::weak_ptr<DriverLifetimeTracker> weakDriverLifetime = context.driverLifetimeTracker;
+        id<MTLSharedEvent> retainedEvent = event;
         [event notifyListener:context.eventListener
                       atValue:value
                         block:^(id<MTLSharedEvent> o, uint64_t value) {
+                          // A destroyed fence must not release the event before the queued signal.
+                          (void) retainedEvent;
                           auto s = weakState.lock();
                           // weakDriverLifetime ensures that the Driver is still alive before
                           // accessing it.
@@ -1564,7 +1931,8 @@ id<MTLArgumentEncoder> MetalDescriptorSetLayout::getArgumentEncoderSlow(id<MTLDe
                 MTLArgumentDescriptor* bufferArgument = [MTLArgumentDescriptor argumentDescriptor];
                 bufferArgument.index = binding.binding * 2;
                 bufferArgument.dataType = MTLDataTypePointer;
-                bufferArgument.access = MTLBindingAccessReadOnly;
+                bufferArgument.access = binding.type == DescriptorType::SHADER_STORAGE_BUFFER ?
+                        MTLBindingAccessReadWrite : MTLBindingAccessReadOnly;
                 [arguments addObject:bufferArgument];
                 break;
             }
@@ -1628,6 +1996,31 @@ MetalDescriptorSet::MetalDescriptorSet(MetalDescriptorSetLayout* layout) noexcep
     : layout(layout) {}
 
 void MetalDescriptorSet::finalize(MetalDriver* driver) {
+#if defined(__MAC_26_0) || defined(__IPHONE_26_0) || defined(__TVOS_26_0)
+    if (@available(macOS 26.0, iOS 26.0, tvOS 26.0, *)) {
+        Metal4CommandBatch* batch = getMetal4RenderBatch(
+                driver->mContext->currentRenderPassEncoder);
+        if (batch) {
+            // A CVMetalTexture's backing CV objects need to outlive the GPU use, not merely the
+            // MTLTexture reference. Metal 4 command buffers do not retain them.
+            for (const auto& image : externalImages) {
+                FILAMENT_CHECK_POSTCONDITION(batch->retainSharedObject(image));
+            }
+            // Samplers are referenced indirectly by encoded argument buffers. Retain the cache
+            // entries used by this set independently of the descriptor set and driver lifetime.
+            id<MTLSamplerState> emptySampler =
+                    driver->mContext->samplerStateCache.getOrCreateState({});
+            FILAMENT_CHECK_POSTCONDITION(batch->retainObject(emptySampler));
+            for (const auto& [binding, textureBinding] : textures) {
+                (void) binding;
+                SamplerState samplerState { .samplerParams = textureBinding.sampler };
+                id<MTLSamplerState> sampler =
+                        driver->mContext->samplerStateCache.getOrCreateState(samplerState);
+                FILAMENT_CHECK_POSTCONDITION(batch->retainObject(sampler));
+            }
+        }
+    }
+#endif
 #if defined(FILAMENT_APPLETV)
     // The tvOS floor (17.0) predates none of the stages: variants, and the stage-less
     // useResource(s) variants are deprecated there (-Werror); always use stages:.

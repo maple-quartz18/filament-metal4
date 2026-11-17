@@ -66,6 +66,11 @@ Program& Program::shaderLanguage(ShaderLanguage const shaderLanguage) {
     return *this;
 }
 
+Program& Program::computeThreadgroupSize(std::array<uint32_t, 3> const size) noexcept {
+    mComputeThreadgroupSize = size;
+    return *this;
+}
+
 Program& Program::descriptorBindings(descriptor_set_t const set,
         DescriptorBindingsInfo descriptorBindings) noexcept {
     mDescriptorBindings[set] = std::move(descriptorBindings);

@@ -87,8 +87,9 @@ private:
         : mImage(image), mTexture(texture) {}
     explicit MetalExternalImage(id<MTLTexture> texture) noexcept : mRgbTexture(texture) {}
 
-    static id<MTLTexture> createRgbTexture(id<MTLDevice> device, size_t width, size_t height);
-    static CVMetalTextureRef createTextureFromImage(CVMetalTextureCacheRef textureCache,
+    static id<MTLTexture> createRgbTexture(
+            id<MTLDevice> device, size_t width, size_t height, bool forMetal4);
+    static CVMetalTextureRef createTextureFromImage(MetalContext& context,
             CVPixelBufferRef image, MTLPixelFormat format, size_t plane);
     static void ensureComputePipelineState(MetalContext& context);
     static id<MTLCommandBuffer> encodeColorConversionPass(MetalContext& context,

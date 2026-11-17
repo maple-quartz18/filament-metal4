@@ -102,6 +102,10 @@ public:
     // Sets the language of the shader sources provided with shader() (defaults to ESSL3)
     Program& shaderLanguage(ShaderLanguage shaderLanguage);
 
+    // Metal needs the compute shader's local workgroup size at dispatch time. Callers must supply
+    // the same dimensions used to compile the shader. Existing programs default to 16x1x1.
+    Program& computeThreadgroupSize(std::array<uint32_t, 3> size) noexcept;
+
     // Descriptor binding (set, binding, type -> shader name) info
     Program& descriptorBindings(backend::descriptor_set_t set,
             DescriptorBindingsInfo descriptorBindings) noexcept;
@@ -133,6 +137,10 @@ public:
     utils::CString& getName() noexcept { return mName; }
 
     auto const& getShaderLanguage() const { return mShaderLanguage; }
+
+    std::array<uint32_t, 3> getComputeThreadgroupSize() const noexcept {
+        return mComputeThreadgroupSize;
+    }
 
     bool isMultiview() const noexcept { return mMultiview; }
 
@@ -179,6 +187,7 @@ private:
 
     ShaderSource mShadersSource;
     ShaderLanguage mShaderLanguage = ShaderLanguage::ESSL3;
+    std::array<uint32_t, 3> mComputeThreadgroupSize = { 16, 1, 1 };
     utils::CString mName;
     CompilerPriorityQueue mPriorityQueue = CompilerPriorityQueue::HIGH;
     utils::Invocable<utils::io::ostream&(utils::CString const& name, utils::io::ostream& out)>

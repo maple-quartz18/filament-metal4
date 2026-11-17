@@ -41,9 +41,11 @@
 #include <Metal/Metal.h>
 #include <QuartzCore/QuartzCore.h> // for CAMetalLayer
 
+#include <array>
 #include <atomic>
 #include <memory>
 #include <type_traits>
+#include <utility>
 #include <vector>
 
 namespace filament {
@@ -52,10 +54,12 @@ namespace backend {
 class MetalAttachment {
 public:
     MetalAttachment() = default;
-    MetalAttachment(id<MTLTexture> texture, uint8_t level = 0, uint16_t layer = 0)
+    MetalAttachment(id<MTLTexture> texture, uint8_t level = 0, uint16_t layer = 0,
+            std::shared_ptr<MetalExternalImage> externalImage = {})
             : mLevel(level),
               mLayer(layer),
-              mTexture(texture) {
+              mTexture(texture),
+              mExternalImage(std::move(externalImage)) {
         assert_invariant(texture);
     }
 
@@ -64,6 +68,7 @@ public:
     id<MTLTexture> getTexture() const { return mTexture; }
 
     id<MTLTexture> getMsaaTexture() const { return mMsaaTexture; }
+    std::shared_ptr<MetalExternalImage> getExternalImage() const noexcept { return mExternalImage; }
 
     MTLPixelFormat getPixelFormat() const {
         return mTexture ? mTexture.pixelFormat : MTLPixelFormatInvalid;
@@ -98,6 +103,7 @@ private:
 
     // The main texture for this Attachment. May be single-sampled or MSAA.
     id<MTLTexture> mTexture = nil;
+    std::shared_ptr<MetalExternalImage> mExternalImage;
 
     // The MSAA "sidecar" texture that will resolve into mTexture.
     // If this is non-nil, mTexture must be single-sampled.
@@ -148,6 +154,17 @@ public:
     NSUInteger getSampleCount() const;
 
     bool isPixelBuffer() const { return type == SwapChainType::CVPIXELBUFFERREF; }
+    bool isHeadlessSurface() const { return type == SwapChainType::HEADLESS; }
+    bool isNativeSurface() const { return type == SwapChainType::CAMETALLAYER; }
+
+#if defined(__MAC_26_0) || defined(__IPHONE_26_0) || defined(__TVOS_26_0)
+    API_AVAILABLE(macos(26.0), ios(26.0))
+    id<CAMetalDrawable> getMetal4Drawable() const noexcept { return drawable; }
+    API_AVAILABLE(macos(26.0), ios(26.0))
+    id<MTLResidencySet> getMetal4DrawableResidency() const noexcept;
+    API_AVAILABLE(macos(26.0), ios(26.0))
+    void markMetal4DrawableUsed() noexcept;
+#endif
 
     bool isAbandoned() const;
 
@@ -163,6 +180,11 @@ private:
 
     void scheduleFrameScheduledCallback(int64_t presentationTimeNs);
     void scheduleFrameCompletedCallback();
+#if defined(__MAC_26_0) || defined(__IPHONE_26_0) || defined(__TVOS_26_0)
+    API_AVAILABLE(macos(26.0), ios(26.0))
+    void finishMetal4Drawable() noexcept;
+    bool metal4DrawableUsed = false;
+#endif
 
     MetalAttachment acquireBaseDrawable();
 
@@ -188,7 +210,7 @@ private:
     NSUInteger headlessHeight = 0;
     CAMetalLayer* layer = nullptr;
     std::shared_ptr<utils::Mutex> layerDrawableMutex;
-    MetalExternalImage externalImage;
+    std::shared_ptr<MetalExternalImage> externalImage;
     SwapChainType type;
     uint64_t flags;
 
@@ -283,11 +305,15 @@ public:
 
     const MetalShaderCompiler::MetalFunctionBundle& getFunctions();
     const MetalShaderCompiler::MetalFunctionBundle& getFunctionsIfPresent() const;
+    std::array<uint32_t, 3> getComputeThreadgroupSize() const noexcept {
+        return mComputeThreadgroupSize;
+    }
 
 private:
     void initialize();
 
     MetalContext& mContext;
+    std::array<uint32_t, 3> mComputeThreadgroupSize;
     MetalShaderCompiler::MetalFunctionBundle mFunctionBundle;
     MetalShaderCompiler::program_token_t mToken;
 };
@@ -307,6 +333,10 @@ struct PixelBufferShape {
     static PixelBufferShape compute(const PixelBufferDescriptor& data, TextureFormat format,
             MTLSize size, uint32_t byteOffset);
 };
+
+#if defined(__MAC_26_0) || defined(__IPHONE_26_0) || defined(__TVOS_26_0)
+class API_AVAILABLE(macos(26.0), ios(26.0)) Metal4CommandBatch;
+#endif
 
 class MetalTexture : public HwTexture {
 public:
@@ -343,6 +373,11 @@ public:
 
     void loadImage(id<MTLCommandBuffer> cmdBuffer, uint32_t level, MTLRegion region,
             PixelBufferDescriptor& p) noexcept;
+#if defined(__MAC_26_0) || defined(__IPHONE_26_0) || defined(__TVOS_26_0)
+    API_AVAILABLE(macos(26.0), ios(26.0))
+    bool encodeMetal4Upload(Metal4CommandBatch& batch, uint32_t level, MTLRegion region,
+            PixelBufferDescriptor& data) noexcept;
+#endif
     void generateMipmaps() noexcept;
 
     static MTLPixelFormat decidePixelFormat(MetalContext* context, TextureFormat format);
@@ -402,6 +437,7 @@ public:
     void setUpRenderPassAttachments(MTLRenderPassDescriptor* descriptor, const RenderPassParams& params);
 
     bool involvesAbandonedSwapChain() const noexcept;
+    bool isDefaultRenderTarget() const noexcept { return defaultRenderTarget; }
 
     MTLViewport getViewportFromClientViewport(
             Viewport rect, float depthRangeNear, float depthRangeFar) {
@@ -417,7 +453,10 @@ public:
     }
 
     MTLRegion getRegionFromClientRect(Viewport rect) {
-        const uint32_t height = getAttachmentSize().y;
+        return getRegionFromClientRect(rect, getAttachmentSize().y);
+    }
+
+    static MTLRegion getRegionFromClientRect(Viewport rect, uint32_t height) {
         assert_invariant(height > 0);
 
         // Convert the Filament rect into Metal texture coordinates, taking into account Metal's
@@ -503,11 +542,14 @@ struct MetalTimerQuery : public HwTimerQuery {
 
     struct Status {
         std::atomic<bool> available {false};
+        std::atomic<bool> failed {false};
         std::atomic<uint64_t> startNs {0};     // GPUStartTime of the begin command buffer
         std::atomic<uint64_t> elapsedNs {0};   // only valid if available is true
     };
 
     std::shared_ptr<Status> status;
+    // Driver-thread-only, type-erased to preserve older deployment targets.
+    id nativeTimestampHeap = nil;
 };
 
 class MetalDescriptorSetLayout : public HwDescriptorSetLayout {

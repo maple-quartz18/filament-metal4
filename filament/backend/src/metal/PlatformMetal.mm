@@ -26,6 +26,8 @@
 #include <utils/Mutex.h>
 
 #include <atomic>
+#include <cstdlib>
+#include <cstring>
 #include <new>
 
 namespace filament::backend {
@@ -40,6 +42,7 @@ struct PlatformMetalImpl {
     utils::Mutex mLock;   // locks mDevice and mCommandQueue
     id<MTLDevice> mDevice = nil;
     id<MTLCommandQueue> mCommandQueue = nil;
+    id mMetal4CommandQueue = nil;
 
     // read form driver thread, read/written to from client thread
     std::atomic<PlatformMetal::DrawableFailureBehavior> mDrawableFailureBehavior =
@@ -54,6 +57,11 @@ PlatformMetalImpl::ExternalImageMetal::~ExternalImageMetal() noexcept = default;
 
 Platform* createDefaultMetalPlatform() {
     return new PlatformMetal();
+}
+
+static bool pureMetal4Requested() noexcept {
+    const char* value = std::getenv("FILAMENT_METAL4_PURE");
+    return value && std::strcmp(value, "1") == 0;
 }
 
 PlatformMetal::PlatformMetal() : pImpl(new PlatformMetalImpl) {}
@@ -96,6 +104,21 @@ bool PlatformMetal::initialize() noexcept {
         return false;
     }
 
+    if (pureMetal4Requested()) {
+#if defined(__MAC_26_0) || defined(__IPHONE_26_0) || defined(__TVOS_26_0)
+        if (@available(macOS 26.0, iOS 26.0, tvOS 26.0, *)) {
+            if (![device.device supportsFamily:MTLGPUFamilyMetal4]) {
+                return false;
+            }
+            if (!pImpl->mMetal4CommandQueue) {
+                pImpl->mMetal4CommandQueue = [device.device newMTL4CommandQueue];
+            }
+            return pImpl->mMetal4CommandQueue != nil;
+        }
+#endif
+        return false;
+    }
+
     MetalCommandQueue commandQueue{};
     pImpl->createCommandQueueImpl(device, commandQueue);
     if (commandQueue.commandQueue == nil) {
@@ -113,11 +136,21 @@ void PlatformMetal::createDevice(MetalDevice& outDevice) noexcept {
 void PlatformMetal::createCommandQueue(
         MetalDevice& device, MetalCommandQueue& outCommandQueue) noexcept {
     utils::LockGuard const lock(pImpl->mLock);
+    if (pureMetal4Requested()) {
+        outCommandQueue.commandQueue = nil;
+        LOG(ERROR) << "PlatformMetal::createCommandQueue is unavailable in strict Metal 4 mode.";
+        return;
+    }
     pImpl->createCommandQueueImpl(device, outCommandQueue);
 }
 
 void PlatformMetal::createAndEnqueueCommandBuffer(MetalCommandBuffer& outCommandBuffer) noexcept {
     utils::LockGuard const lock(pImpl->mLock);
+    if (pureMetal4Requested()) {
+        outCommandBuffer.commandBuffer = nil;
+        LOG(ERROR) << "PlatformMetal::createAndEnqueueCommandBuffer requires a Metal 3 queue.";
+        return;
+    }
     id<MTLCommandBuffer> commandBuffer = [pImpl->mCommandQueue commandBuffer];
     [commandBuffer enqueue];
     outCommandBuffer.commandBuffer = commandBuffer;

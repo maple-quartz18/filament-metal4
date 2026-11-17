@@ -217,9 +217,8 @@ public:
      * For MTLRenderCommandEncoders, only the VERTEX and FRAGMENT stages may be specified.
      * For MTLComputeCommandEncoders, only the COMPUTE stage may be specified.
      */
-    static void bindBuffers(id<MTLCommandBuffer> cmdBuffer, id<MTLCommandEncoder> encoder,
-            size_t bufferStart, uint8_t stages, MetalBuffer* const* buffers, size_t const* offsets,
-            size_t count);
+    static void bindBuffers(id<MTLCommandEncoder> encoder, size_t bufferStart, uint8_t stages,
+            MetalBuffer* const* buffers, size_t const* offsets, size_t count);
 
 private:
 

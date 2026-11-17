@@ -82,6 +82,10 @@ public:
             return std::get<Compute>(mPrograms);
         }
 
+        id getMetal4FunctionDescriptor(ShaderStage stage) const noexcept {
+            return mMetal4Descriptors[static_cast<size_t>(stage)];
+        }
+
         bool isRaster() const { return std::holds_alternative<Raster>(mPrograms); }
 
         bool isCompute() const { return std::holds_alternative<Compute>(mPrograms); }
@@ -90,17 +94,23 @@ public:
             return MetalFunctionBundle(None{});
         }
 
-        static MetalFunctionBundle raster(id<MTLFunction> fragment, id<MTLFunction> vertex) {
+        static MetalFunctionBundle raster(id<MTLFunction> fragment, id<MTLFunction> vertex,
+                std::array<id, Program::SHADER_TYPE_COUNT> descriptors = {}) {
             assert_invariant(fragment && vertex);
             assert_invariant(fragment.functionType == MTLFunctionTypeFragment);
             assert_invariant(vertex.functionType == MTLFunctionTypeVertex);
-            return MetalFunctionBundle(Raster{fragment, vertex});
+            MetalFunctionBundle bundle(Raster{fragment, vertex});
+            bundle.mMetal4Descriptors = std::move(descriptors);
+            return bundle;
         }
 
-        static MetalFunctionBundle compute(id<MTLFunction> compute) {
+        static MetalFunctionBundle compute(id<MTLFunction> compute,
+                std::array<id, Program::SHADER_TYPE_COUNT> descriptors = {}) {
             assert_invariant(compute);
             assert_invariant(compute.functionType == MTLFunctionTypeKernel);
-            return MetalFunctionBundle(Compute{compute});
+            MetalFunctionBundle bundle(Compute{compute});
+            bundle.mMetal4Descriptors = std::move(descriptors);
+            return bundle;
         }
 
         static MetalFunctionBundle error(NSString* errorMessage, NSString* programName) {
@@ -114,11 +124,13 @@ public:
         MetalFunctionBundle(Error&& t) : mPrograms(std::move(t)) {}
 
         std::variant<Raster, Compute, None, Error> mPrograms;
+        std::array<id, Program::SHADER_TYPE_COUNT> mMetal4Descriptors = {};
     };
 
     using program_token_t = std::shared_ptr<MetalProgramToken>;
 
-    explicit MetalShaderCompiler(id<MTLDevice> device, MetalDriver& driver, Mode mode);
+    explicit MetalShaderCompiler(id<MTLDevice> device, MetalDriver& driver, Mode mode,
+            id metal4Compiler = nil);
 
     MetalShaderCompiler(MetalShaderCompiler const& rhs) = delete;
     MetalShaderCompiler(MetalShaderCompiler&& rhs) = delete;
@@ -141,10 +153,12 @@ public:
             CallbackHandler* handler, CallbackHandler::Callback callback, void* user);
 
 private:
-    static MetalFunctionBundle compileProgram(const Program& program, id<MTLDevice> device);
+    static MetalFunctionBundle compileProgram(
+            const Program& program, id<MTLDevice> device, id metal4Compiler);
 
     CompilerThreadPool mCompilerThreadPool;
     id<MTLDevice> mDevice;
+    id mMetal4Compiler;
     CallbackManager mCallbackManager;
     Mode mMode;
 };

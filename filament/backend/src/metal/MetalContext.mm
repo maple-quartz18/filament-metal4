@@ -16,13 +16,16 @@
 
 #include "MetalContext.h"
 
+#include "Metal4CommandBatch.h"
 #include "MetalHandles.h"
 
 #include <utils/debug.h>
 #include <utils/FixedCapacityVector.h>
 #include <utils/Logger.h>
 #include <utils/Mutex.h>
+#include <utils/Panic.h>
 
+#include <cstring>
 #include <memory>
 #include <utility>
 
@@ -38,6 +41,12 @@ void initializeSupportedGpuFamilies(MetalContext* context) {
     highestSupportedFamily.common = 0u;
     highestSupportedFamily.apple = 0u;
     highestSupportedFamily.mac = 0u;
+
+#if defined(__MAC_26_0) || defined(__IPHONE_26_0) || defined(__TVOS_26_0)
+    if (@available(macOS 26.0, iOS 26.0, tvOS 26.0, *)) {
+        context->supportsMetal4 = [device supportsFamily:MTLGPUFamilyMetal4];
+    }
+#endif
 
     if (@available(iOS 13.0, *)) {
         if ([device supportsFamily:MTLGPUFamilyApple7]) {
@@ -133,6 +142,15 @@ void logMTLCommandBufferError(MTLCommandBufferError error) {
 }
 
 id<MTLCommandBuffer> getPendingCommandBuffer(MetalContext* context) {
+    FILAMENT_CHECK_PRECONDITION(!context->pureMetal4)
+            << "Strict Metal 4 mode encountered an unmigrated Metal 3 command-buffer path.";
+#if defined(__MAC_26_0) || defined(__IPHONE_26_0) || defined(__TVOS_26_0)
+    if (context->pendingMetal4BufferUploads) {
+        if (@available(macOS 26.0, iOS 26.0, tvOS 26.0, *)) {
+            flushMetal4BufferUploads(*context);
+        }
+    }
+#endif
     if (context->pendingCommandBuffer) {
         return context->pendingCommandBuffer;
     }
@@ -171,6 +189,16 @@ id<MTLCommandBuffer> getPendingCommandBuffer(MetalContext* context) {
 }
 
 void submitPendingCommands(MetalContext* context) {
+#if defined(__MAC_26_0) || defined(__IPHONE_26_0) || defined(__TVOS_26_0)
+    if (context->pendingMetal4BufferUploads) {
+        if (@available(macOS 26.0, iOS 26.0, tvOS 26.0, *)) {
+            flushMetal4BufferUploads(*context);
+        }
+    }
+#endif
+    if (context->pureMetal4) {
+        return;
+    }
     if (!context->pendingCommandBuffer) {
         return;
     }
@@ -179,6 +207,16 @@ void submitPendingCommands(MetalContext* context) {
     context->pendingCommandBuffer = nil;
     context->pendingCommandBufferId++;
 }
+
+#if defined(__MAC_26_0) || defined(__IPHONE_26_0) || defined(__TVOS_26_0)
+void logHybridMetal3Fallback(MetalContext* context, HybridMetal3Fallback kind,
+        const char* operation) noexcept {
+    if (context->hybridQueue &&
+            !(context->hybridFallbackMask.fetch_or(kind, std::memory_order_relaxed) & kind)) {
+        LOG(INFO) << "Metal: hybrid mode still uses Metal 3 blit for " << operation << ".";
+    }
+}
+#endif
 
 id<MTLTexture> getOrCreateEmptyTexture(MetalContext* context) {
     if (context->emptyTexture) {
@@ -189,6 +227,12 @@ id<MTLTexture> getOrCreateEmptyTexture(MetalContext* context) {
     textureDescriptor.pixelFormat = MTLPixelFormatBGRA8Unorm;
     textureDescriptor.width = 1;
     textureDescriptor.height = 1;
+#if defined(__MAC_26_0) || defined(__IPHONE_26_0) || defined(__TVOS_26_0)
+    // Metal 4 cannot use managed storage; this placeholder can be bound inside argument buffers.
+    if (context->hybridRender) {
+        textureDescriptor.storageMode = MTLStorageModeShared;
+    }
+#endif
     id<MTLTexture> texture = [context->device newTextureWithDescriptor:textureDescriptor];
 
     MTLRegion region = {
@@ -262,6 +306,21 @@ void MetalPushConstantBuffer::setBytes(id<MTLCommandEncoder> encoder, ShaderStag
     }
 
     mDirty = false;
+}
+
+std::vector<uint32_t> MetalPushConstantBuffer::getWords() const {
+    std::vector<uint32_t> words(mPushConstants.size());
+    for (size_t i = 0; i < mPushConstants.size(); ++i) {
+        std::visit([&](auto value) {
+            if constexpr (std::is_same_v<decltype(value), bool>) {
+                words[i] = value ? 1u : 0u;
+            } else {
+                static_assert(sizeof(value) == sizeof(uint32_t));
+                std::memcpy(&words[i], &value, sizeof(value));
+            }
+        }, mPushConstants[i]);
+    }
+    return words;
 }
 
 void MetalPushConstantBuffer::clear() {

@@ -19,12 +19,81 @@
 #include "MetalEnums.h"
 
 #include <utils/Logger.h>
+#include <utils/Panic.h>
+
+#include <cstring>
 
 namespace filament {
 namespace backend {
 
+#if defined(__MAC_26_0) || defined(__IPHONE_26_0) || defined(__TVOS_26_0)
+API_AVAILABLE(macos(26.0), ios(26.0))
+static id<MTLRenderPipelineState> createMetal4RenderPipeline(const MetalPipelineState& state) {
+    MTL4RenderPipelineDescriptor* descriptor = [MTL4RenderPipelineDescriptor new];
+    descriptor.vertexFunctionDescriptor = state.metal4VertexFunction;
+    descriptor.fragmentFunctionDescriptor = state.metal4FragmentFunction;
+    FILAMENT_CHECK_POSTCONDITION(descriptor.vertexFunctionDescriptor &&
+            descriptor.fragmentFunctionDescriptor);
+
+    MTLVertexDescriptor* vertex = [MTLVertexDescriptor vertexDescriptor];
+    for (uint32_t i = 0; i < MAX_VERTEX_ATTRIBUTE_COUNT; ++i) {
+        const auto& attribute = state.vertexDescription.attributes[i];
+        if (attribute.format > MTLVertexFormatInvalid) {
+            vertex.attributes[i].format = attribute.format;
+            vertex.attributes[i].bufferIndex = attribute.buffer;
+            vertex.attributes[i].offset = attribute.offset;
+        }
+    }
+    for (uint32_t i = 0; i < LOGICAL_VERTEX_BUFFER_COUNT; ++i) {
+        const auto& layout = state.vertexDescription.layouts[i];
+        if (layout.stride > 0) {
+            vertex.layouts[i].stride = layout.stride;
+            vertex.layouts[i].stepFunction = layout.step;
+            if (layout.step == MTLVertexStepFunctionConstant) {
+                vertex.layouts[i].stepRate = 0;
+            }
+        }
+    }
+    descriptor.vertexDescriptor = vertex;
+    for (size_t i = 0; i < MRT::MAX_SUPPORTED_RENDER_TARGET_COUNT; ++i) {
+        if (state.colorAttachmentPixelFormat[i] == MTLPixelFormatInvalid) {
+            continue;
+        }
+        auto* color = descriptor.colorAttachments[i];
+        color.pixelFormat = state.colorAttachmentPixelFormat[i];
+        color.writeMask = state.colorWrite ? MTLColorWriteMaskAll : MTLColorWriteMaskNone;
+        const auto& bs = state.blendState;
+        color.blendingState = bs.blendingEnabled ? MTL4BlendStateEnabled : MTL4BlendStateDisabled;
+        color.alphaBlendOperation = bs.alphaBlendOperation;
+        color.rgbBlendOperation = bs.rgbBlendOperation;
+        color.destinationAlphaBlendFactor = bs.destinationAlphaBlendFactor;
+        color.destinationRGBBlendFactor = bs.destinationRGBBlendFactor;
+        color.sourceAlphaBlendFactor = bs.sourceAlphaBlendFactor;
+        color.sourceRGBBlendFactor = bs.sourceRGBBlendFactor;
+    }
+    descriptor.rasterSampleCount = state.sampleCount;
+    descriptor.alphaToCoverageState = state.alphaToCoverage ?
+            MTL4AlphaToCoverageStateEnabled : MTL4AlphaToCoverageStateDisabled;
+    NSError* error = nil;
+    id<MTL4Compiler> compiler = state.metal4Compiler;
+    id<MTLRenderPipelineState> pipeline =
+            [compiler newRenderPipelineStateWithDescriptor:descriptor compilerTaskOptions:nil error:&error];
+    FILAMENT_CHECK_POSTCONDITION(pipeline)
+            << "Could not create Metal 4 render pipeline: "
+            << (error ? error.localizedDescription.UTF8String : "unknown error");
+    return pipeline;
+}
+#endif
+
 id<MTLRenderPipelineState> PipelineStateCreator::operator()(id<MTLDevice> device,
         const MetalPipelineState& state) noexcept {
+#if defined(__MAC_26_0) || defined(__IPHONE_26_0) || defined(__TVOS_26_0)
+    if (state.metal4Compiler) {
+        if (@available(macOS 26.0, iOS 26.0, tvOS 26.0, *)) {
+            return createMetal4RenderPipeline(state);
+        }
+    }
+#endif
     MTLRenderPipelineDescriptor* descriptor = [MTLRenderPipelineDescriptor new];
 
     // Shader Functions
@@ -220,6 +289,29 @@ id<MTLArgumentEncoder> ArgumentEncoderCreator::operator()(id<MTLDevice> device,
     return [device newArgumentEncoderWithArguments:arguments];
 }
 
+Metal4TransientBuffer::Metal4TransientBuffer(id<MTLDevice> device, NSUInteger capacity)
+        : mCapacity(capacity) {
+    if (device && capacity) {
+        mBuffer = [device newBufferWithLength:capacity options:MTLResourceStorageModeShared];
+    }
+}
+
+bool Metal4TransientBuffer::write(const void* bytes, NSUInteger size, NSUInteger alignment,
+        NSUInteger& offset) noexcept {
+    if (!mBuffer || !bytes || !size || !alignment || (alignment & (alignment - 1))) {
+        return false;
+    }
+    const NSUInteger padding = (alignment - (mOffset & (alignment - 1))) & (alignment - 1);
+    if (padding > mCapacity - mOffset || size > mCapacity - mOffset - padding) {
+        return false;
+    }
+    const NSUInteger alignedOffset = mOffset + padding;
+    std::memcpy(static_cast<uint8_t*>(mBuffer.contents) + alignedOffset, bytes, size);
+    mOffset = alignedOffset + size;
+    offset = alignedOffset;
+    return true;
+}
+
 template <NSUInteger N, ShaderStage stage>
 void MetalBufferBindings<N, stage>::setBuffer(const id<MTLBuffer> buffer, NSUInteger offset, NSUInteger index) {
     assert_invariant(index < N);
@@ -274,6 +366,18 @@ void MetalBufferBindings<N, stage>::bindBuffers(
     });
     mDirtyBuffers.reset();
 }
+
+#if defined(__MAC_26_0) || defined(__IPHONE_26_0) || defined(__TVOS_26_0)
+template <NSUInteger N, ShaderStage stage>
+void MetalBufferBindings<N, stage>::bindArgumentTable(
+        id<MTL4ArgumentTable> table, NSUInteger startIndex) {
+    // Tables can differ across encoders; write all slots rather than sharing the Metal 3 dirty bits.
+    for (NSUInteger i = 0; i < N; ++i) {
+        id<MTLBuffer> buffer = mBuffers[i];
+        [table setAddress:buffer ? buffer.gpuAddress + mOffsets[i] : 0 atIndex:startIndex + i];
+    }
+}
+#endif
 
 template class MetalBufferBindings<MAX_DESCRIPTOR_SET_COUNT, ShaderStage::VERTEX>;
 template class MetalBufferBindings<MAX_DESCRIPTOR_SET_COUNT, ShaderStage::FRAGMENT>;
