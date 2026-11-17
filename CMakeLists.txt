@@ -634,13 +634,8 @@ if (FILAMENT_ENABLE_PERFETTO)
     add_definitions(-DFILAMENT_ENABLE_PERFETTO)
 endif()
 
-# By default, build with Vulkan support on desktop platforms, although clients must request to use
-# it at run time.
-if (WIN32 OR WASM OR IOS)
-    option(FILAMENT_SUPPORTS_VULKAN "Include the Vulkan backend" OFF)
-else()
-    option(FILAMENT_SUPPORTS_VULKAN "Include the Vulkan backend" ON)
-endif()
+# Vulkan is off by default on all platforms; enable it explicitly with -DFILAMENT_SUPPORTS_VULKAN=ON.
+option(FILAMENT_SUPPORTS_VULKAN "Include the Vulkan backend" OFF)
 if (FILAMENT_SUPPORTS_VULKAN)
     add_definitions(-DFILAMENT_DRIVER_SUPPORTS_VULKAN)
 endif()
