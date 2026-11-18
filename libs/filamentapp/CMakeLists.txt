@@ -106,13 +106,6 @@ if (WASM)
     )
 endif()
 
-if (FILAMENT_SUPPORTS_VULKAN)
-    list(APPEND SRCS
-            src/backend_platforms/VulkanPlatformHelperCommon.h
-            src/backend_platforms/VulkanPlatformHelperCommon.cpp
-    )
-endif()
-
 set(LIBS
         camutils
         filament
@@ -158,49 +151,21 @@ set(MATERIAL_SRCS
 
 if (APPLE)
     list(APPEND SRCS src/display_managers/NativeWindowHelperCocoa.mm)
-    if (FILAMENT_SUPPORTS_VULKAN)
-        list(APPEND SRCS src/backend_platforms/VulkanPlatformHelperApple.mm)
-    endif()
-    if (FILAMENT_SUPPORTS_WEBGPU)
-        list(APPEND SRCS src/backend_platforms/WebGPUPlatformHelperApple.mm)
-    endif()
     list(APPEND LIBS "-framework Cocoa -framework QuartzCore")
 endif()
 
 if (LINUX)
     list(APPEND SRCS src/display_managers/NativeWindowHelperLinux.cpp)
-    if (FILAMENT_SUPPORTS_VULKAN)
-        list(APPEND SRCS src/backend_platforms/VulkanPlatformHelperLinux.cpp)
-    endif()
-    if (FILAMENT_SUPPORTS_WEBGPU)
-        list(APPEND SRCS src/backend_platforms/WebGPUPlatformHelperLinux.cpp)
-    endif()
 endif()
 
 if (WIN32)
     list(APPEND SRCS src/display_managers/NativeWindowHelperWindows.cpp)
 
-    if (FILAMENT_SUPPORTS_VULKAN)
-        list(APPEND SRCS src/backend_platforms/VulkanPlatformHelperWindows.cpp)
-    endif()
-    if (FILAMENT_SUPPORTS_WEBGPU)
-        list(APPEND SRCS src/backend_platforms/WebGPUPlatformHelperWindows.cpp)
-    endif()
 
     list(APPEND LIBS sdl2main)
 endif()
 
 if (ANDROID)
-    if (FILAMENT_SUPPORTS_VULKAN)
-        list(APPEND SRCS src/backend_platforms/VulkanPlatformHelperAndroid.cpp)
-    endif()
-    if (FILAMENT_SUPPORTS_WEBGPU)
-        list(APPEND SRCS src/backend_platforms/WebGPUPlatformHelperAndroid.cpp)
-    endif()
-endif()
-
-if (WASM AND FILAMENT_SUPPORTS_WEBGPU)
-    list(APPEND SRCS src/backend_platforms/WebGPUPlatformHelperWasm.cpp)
 endif()
 
 # ==================================================================================================
@@ -295,12 +260,6 @@ set_target_properties(filamentapp-web-resources PROPERTIES FOLDER Samples/Resour
 include_directories(${PUBLIC_HDR_DIR})
 
 add_library(${TARGET} STATIC ${PUBLIC_HDRS} ${SRCS})
-
-# For WASM the WebGPU headers come from the emdawnwebgpu port (--use-port in CMAKE_CXX_FLAGS)
-# rather than from a Dawn build, so there is no dawncpp_headers target to link.
-if (FILAMENT_SUPPORTS_WEBGPU AND NOT WASM)
-target_link_libraries(${TARGET} PRIVATE dawncpp_headers)
-endif()
 
 if (IS_HOST_PLATFORM)
     target_link_libraries(${TARGET} PUBLIC ${LIBS} filamentapp-resources filamentapp-web-resources)

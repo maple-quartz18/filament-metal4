@@ -32,12 +32,16 @@ endif()
 # ==================================================================================================
 set(EXTRA_LANGS)
 
-# This is only needed for the webgpu on MacOS build.
+# Metal-only macOS builds use Objective-C / Objective-C++ sources.
 if (APPLE AND NOT IOS)
     set(EXTRA_LANGS OBJC OBJCXX)
 endif()
 
 project(TNT C CXX ${EXTRA_LANGS})
+
+if (NOT APPLE OR IOS)
+    message(FATAL_ERROR "This repository configuration is macOS-only.")
+endif()
 
 # ==================================================================================================
 # Options
@@ -123,10 +127,6 @@ set(FILAMENT_OPENGL_HANDLE_ARENA_SIZE_IN_MB "4" CACHE STRING
 
 set(FILAMENT_METAL_HANDLE_ARENA_SIZE_IN_MB "8" CACHE STRING
     "Size of the Metal handle arena, default 8."
-)
-
-set(FILAMENT_VULKAN_HANDLE_ARENA_SIZE_IN_MB "8" CACHE STRING
-    "Size of the Vulkan handle arena, default 8."
 )
 
 set(FILAMENT_BACKEND_DEBUG_FLAG "" CACHE STRING
@@ -620,10 +620,8 @@ if (CMAKE_BUILD_TYPE STREQUAL "Debug" OR CMAKE_BUILD_TYPE STREQUAL "RelWithDebIn
 endif()
 
 # By default, build with support for OpenGL on all platforms.
-option(FILAMENT_SUPPORTS_OPENGL "Include the OpenGL backend" ON)
-if (FILAMENT_SUPPORTS_OPENGL)
-    add_definitions(-DFILAMENT_SUPPORTS_OPENGL)
-endif()
+set(FILAMENT_SUPPORTS_OPENGL ON CACHE BOOL "Include the OpenGL backend" FORCE)
+add_definitions(-DFILAMENT_SUPPORTS_OPENGL)
 
 if (CMAKE_BUILD_TYPE STREQUAL "Release" OR CMAKE_BUILD_TYPE STREQUAL "MinSizeRel")
     option(FILAMENT_ENABLE_PERFETTO "Enable perfetto SDK on Android" OFF)
@@ -635,18 +633,8 @@ if (FILAMENT_ENABLE_PERFETTO)
 endif()
 
 # Vulkan is off by default on all platforms; enable it explicitly with -DFILAMENT_SUPPORTS_VULKAN=ON.
-option(FILAMENT_SUPPORTS_VULKAN "Include the Vulkan backend" OFF)
-if (FILAMENT_SUPPORTS_VULKAN AND NOT EXISTS "${EXTERNAL}/vkmemalloc/tnt")
-    message(WARNING "Vulkan requested but third_party/vkmemalloc is unavailable; disabling Vulkan.")
-    set(FILAMENT_SUPPORTS_VULKAN OFF CACHE BOOL "Include the Vulkan backend" FORCE)
-endif()
-if (FILAMENT_SUPPORTS_VULKAN)
-    add_definitions(-DFILAMENT_DRIVER_SUPPORTS_VULKAN)
-endif()
-
-if (FILAMENT_SUPPORTS_WEBGPU)
-    add_definitions(-DFILAMENT_SUPPORTS_WEBGPU)
-endif()
+set(FILAMENT_SUPPORTS_VULKAN OFF CACHE BOOL "Vulkan backend removed" FORCE)
+set(FILAMENT_SUPPORTS_WEBGPU OFF CACHE BOOL "WebGPU backend removed" FORCE)
 
 if (FILAMENT_SUPPORTS_WEBP_TEXTURES)
     add_definitions(-DFILAMENT_SUPPORTS_WEBP_TEXTURES)
@@ -729,14 +717,8 @@ set(MATC_API_FLAGS )
 if (FILAMENT_SUPPORTS_OPENGL)
     set(MATC_API_FLAGS ${MATC_API_FLAGS} -a opengl)
 endif()
-if (FILAMENT_SUPPORTS_VULKAN)
-    set(MATC_API_FLAGS ${MATC_API_FLAGS} -a vulkan)
-endif()
 if (FILAMENT_SUPPORTS_METAL)
     set(MATC_API_FLAGS ${MATC_API_FLAGS} -a metal)
-endif()
-if (FILAMENT_SUPPORTS_WEBGPU)
-    set(MATC_API_FLAGS ${MATC_API_FLAGS} -a webgpu)
 endif()
 
 # Enable debug info (preserves names in SPIR-V)
@@ -1024,18 +1006,7 @@ if (FILAMENT_SUPPORTS_WEBP_TEXTURES)
     add_subdirectory(${EXTERNAL}/libwebp/tnt)
 endif()
 
-if (FILAMENT_SUPPORTS_VULKAN)
-    add_subdirectory(${LIBRARIES}/bluevk)
-    add_subdirectory(${EXTERNAL}/vkmemalloc/tnt)
-    set(SPIRV_HEADERS_SKIP_EXAMPLES ON)
-    add_subdirectory(${EXTERNAL}/spirv-headers)
-endif()
-
-if (FILAMENT_SUPPORTS_WEBGPU AND NOT WASM)
-    add_subdirectory(${EXTERNAL}/dawn/tnt/)
-endif()
-
-# Add filament after dawn, since filament/backend depends on dawn targets.
+# Add filament after platform-independent third-party libraries.
 add_subdirectory(${FILAMENT}/filament)
 
 set(FILAMENT_SAMPLES_BINARY_DIR ${PROJECT_BINARY_DIR}/samples)

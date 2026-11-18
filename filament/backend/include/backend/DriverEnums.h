@@ -179,10 +179,8 @@ constexpr std::string_view to_string(FeatureLevel level) noexcept {
 enum class Backend : uint8_t {
     DEFAULT = 0,  //!< Automatically selects an appropriate driver for the platform.
     OPENGL = 1,   //!< Selects the OpenGL/ES driver (default on Android)
-    VULKAN = 2,   //!< Selects the Vulkan driver if the platform supports it (default on Linux/Windows)
-    METAL = 3,    //!< Selects the Metal driver if the platform supports it (default on MacOS/iOS).
-    WEBGPU = 4,   //!< Selects the Webgpu driver if the platform supports webgpu.
-    NOOP = 5,     //!< Selects the no-op driver for testing purposes.
+    METAL = 2,    //!< Selects the Metal driver if the platform supports it.
+    NOOP = 3,     //!< Selects the no-op driver for testing purposes.
 };
 
 enum class TimerQueryResult : int8_t {
@@ -197,12 +195,8 @@ constexpr std::string_view to_string(Backend const backend) noexcept {
             return "Noop";
         case Backend::OPENGL:
             return "OpenGL";
-        case Backend::VULKAN:
-            return "Vulkan";
         case Backend::METAL:
             return "Metal";
-        case Backend::WEBGPU:
-            return "WebGPU";
         case Backend::DEFAULT:
             return "Default";
     }
@@ -218,10 +212,8 @@ enum class ShaderLanguage {
     UNSPECIFIED = -1,
     ESSL1 = 0,
     ESSL3 = 1,
-    SPIRV = 2,
-    MSL = 3,
-    METAL_LIBRARY = 4,
-    WGSL = 5,
+    MSL = 2,
+    METAL_LIBRARY = 3,
 };
 
 constexpr std::string_view to_string(ShaderLanguage shaderLanguage) noexcept {
@@ -230,14 +222,10 @@ constexpr std::string_view to_string(ShaderLanguage shaderLanguage) noexcept {
             return "ESSL 1.0";
         case ShaderLanguage::ESSL3:
             return "ESSL 3.0";
-        case ShaderLanguage::SPIRV:
-            return "SPIR-V";
         case ShaderLanguage::MSL:
             return "MSL";
         case ShaderLanguage::METAL_LIBRARY:
             return "Metal precompiled library";
-        case ShaderLanguage::WGSL:
-            return "WGSL";
         case ShaderLanguage::UNSPECIFIED:
             return "Unspecified";
     }

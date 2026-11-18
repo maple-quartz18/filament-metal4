@@ -223,36 +223,6 @@ bool ApiHandler::handleGetApiShader(struct mg_connection* conn,
         return softError("Only MSL is supported.");
     }
 
-    if (wgpuindex[0]) {
-        ShaderExtractor extractor(ShaderLanguage::WGSL, result->package, result->packageSize);
-        if (!extractor.parse()) {
-            return error(__LINE__, uri);
-        }
-
-        FixedCapacityVector<ShaderInfo> info(getShaderCount(package, ChunkType::MaterialWgsl));
-        if (!getShaderInfo(package, info.data(), ChunkType::MaterialWgsl)) {
-            return error(__LINE__, uri);
-        }
-
-        int const shaderIndex = std::stoi(wgpuindex);
-        if (shaderIndex >= info.size()) {
-            return error(__LINE__, uri);
-        }
-
-        auto const& item = info[shaderIndex];
-        filaflat::ShaderContent content;
-        extractor.getShader(item.shaderModel, item.variant, item.pipelineStage, content);
-
-        if (language == wgsl) {
-            std::string const shader{ (char const*) content.data() };
-            mg_printf(conn, kSuccessHeader.data(), "application/txt");
-            mg_write(conn, shader.c_str(), shader.size());
-            return true;
-        }
-
-        return softError("Only WGSL is supported.");
-    }
-
     return error(__LINE__, uri);
 }
 

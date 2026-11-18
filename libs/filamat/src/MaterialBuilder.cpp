@@ -172,26 +172,10 @@ void MaterialBuilderBase::prepare(bool const vulkanSemantics,
                 });
             }
         }
-        if (any(mTargetApi & TargetApi::VULKAN)) {
-            mCodeGenPermutations.push_back({
-                shaderModel,
-                TargetApi::VULKAN,
-                TargetLanguage::SPIRV,
-                effectiveFeatureLevel,
-            });
-        }
         if (any(mTargetApi & TargetApi::METAL)) {
             mCodeGenPermutations.push_back({
                 shaderModel,
                 TargetApi::METAL,
-                TargetLanguage::SPIRV,
-                effectiveFeatureLevel,
-            });
-        }
-        if (any(mTargetApi & TargetApi::WEBGPU)) {
-            mCodeGenPermutations.push_back({
-                shaderModel,
-                TargetApi::WEBGPU,
                 TargetLanguage::SPIRV,
                 effectiveFeatureLevel,
             });
@@ -823,8 +807,8 @@ bool MaterialBuilder::runSemanticAnalysis(MaterialInfo* inOutInfo,
     assertSingleTargetApi(targetApi);
 
     if (mEnableFramebufferFetch) {
-        // framebuffer fetch is only available with vulkan semantics
-        targetApi = TargetApi::VULKAN;
+        // Framebuffer fetch uses the Metal-compatible semantic path in this build.
+        targetApi = TargetApi::METAL;
     }
 
     bool success = false;
@@ -868,14 +852,8 @@ static void showErrorMessage(const char* materialName, filament::Variant const v
             targetApiString = (featureLevel == MaterialBuilder::FeatureLevel::FEATURE_LEVEL_0) ?
                     "GLES 2.0" : "OpenGL";
             break;
-        case TargetApi::VULKAN:
-            targetApiString = "Vulkan";
-            break;
         case TargetApi::METAL:
             targetApiString = "Metal";
-            break;
-        case TargetApi::WEBGPU:
-            targetApiString = "WebGPU";
             break;
         case TargetApi::ALL:
             assert_invariant(false); // Unreachable.
@@ -947,10 +925,9 @@ bool MaterialBuilder::generateShaders(JobSystem& jobSystem, const std::vector<Va
         assertSingleTargetApi(targetApi);
 
         // Metal Shading Language is cross-compiled from Vulkan.
-        const bool targetApiNeedsSpirv =
-                (targetApi == TargetApi::VULKAN || targetApi == TargetApi::METAL || targetApi == TargetApi::WEBGPU);
+        const bool targetApiNeedsSpirv = targetApi == TargetApi::METAL;
         const bool targetApiNeedsMsl = targetApi == TargetApi::METAL;
-        const bool targetApiNeedsWgsl = targetApi == TargetApi::WEBGPU;
+        const bool targetApiNeedsWgsl = false;
         const bool targetApiNeedsGlsl = targetApi == TargetApi::OPENGL;
 
         const bool isSurfaceDomain = mMaterialDomain == MaterialDomain::SURFACE;
@@ -1125,13 +1102,6 @@ bool MaterialBuilder::generateShaders(JobSystem& jobSystem, const std::vector<Va
 
 
                 switch (targetApi) {
-                    case TargetApi::WEBGPU:
-                        assert_invariant(!spirv.empty());
-                        assert_invariant(!wgsl.empty());
-                        wgslEntry.stage = v.stage;
-                        wgslEntry.shader = wgsl;
-                        wgslEntries.push_back(wgslEntry);
-                        break;
                     case TargetApi::ALL:
                         // should never happen
                         break;
@@ -1144,15 +1114,6 @@ bool MaterialBuilder::generateShaders(JobSystem& jobSystem, const std::vector<Va
                             glslEntries.push_back(glslEntry);
                         }
                         break;
-                    case TargetApi::VULKAN: {
-                        assert_invariant(!spirv.empty());
-                        std::vector d(reinterpret_cast<uint8_t*>(spirv.data()),
-                                reinterpret_cast<uint8_t*>(spirv.data() + spirv.size()));
-                        spirvEntry.stage = v.stage;
-                        spirvEntry.data = std::move(d);
-                        spirvEntries.push_back(spirvEntry);
-                        break;
-                    }
                     case TargetApi::METAL:
                         assert_invariant(!spirv.empty());
                         assert_invariant(!msl.empty());
@@ -1546,7 +1507,7 @@ bool MaterialBuilder::checkMaterialLevelFeatures(MaterialInfo const& info) const
         }
 
         bool const targetsGlesOrVulkan =
-                any(mTargetApi & (TargetApi::OPENGL | TargetApi::VULKAN));
+                any(mTargetApi & TargetApi::OPENGL);
         if (targetsGlesOrVulkan &&
                 userSamplerCount + externalSamplerCount > maxUserSamplerCount) {
             LOG(WARNING) << "Warning: material \"" << mMaterialName.c_str()

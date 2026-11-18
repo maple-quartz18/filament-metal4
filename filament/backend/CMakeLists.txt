@@ -201,217 +201,6 @@ if (FILAMENT_SUPPORTS_METAL)
 endif()
 
 # ==================================================================================================
-# Vulkan Sources
-# ==================================================================================================
-
-# See root CMakeLists.txt for platforms that support Vulkan
-if (FILAMENT_SUPPORTS_VULKAN)
-    list(APPEND SRCS
-            include/backend/platforms/VulkanPlatform.h
-            src/vulkan/VulkanAsyncHandles.cpp
-            src/vulkan/VulkanAsyncHandles.h
-            src/vulkan/VulkanBlitter.cpp
-            src/vulkan/VulkanBlitter.h
-            src/vulkan/VulkanBuffer.h
-            src/vulkan/VulkanBufferCache.h
-            src/vulkan/VulkanBufferCache.cpp
-            src/vulkan/VulkanBufferProxy.h
-            src/vulkan/VulkanBufferProxy.cpp
-            src/vulkan/VulkanCommands.cpp
-            src/vulkan/VulkanCommands.h
-            src/vulkan/VulkanConstants.h
-            src/vulkan/VulkanContext.cpp
-            src/vulkan/VulkanContext.h
-            src/vulkan/VulkanDescriptorSetCache.cpp
-            src/vulkan/VulkanDescriptorSetCache.h
-            src/vulkan/VulkanDescriptorSetLayoutCache.cpp
-            src/vulkan/VulkanDescriptorSetLayoutCache.h
-            src/vulkan/VulkanDriver.cpp
-            src/vulkan/VulkanDriver.h
-            src/vulkan/VulkanDriverFactory.h
-            src/vulkan/VulkanExternalImageManager.cpp
-            src/vulkan/VulkanExternalImageManager.h
-            src/vulkan/VulkanFencePool.h
-            src/vulkan/VulkanFencePool.cpp
-            src/vulkan/VulkanStreamedImageManager.cpp
-            src/vulkan/VulkanStreamedImageManager.h
-            src/vulkan/VulkanFboCache.cpp
-            src/vulkan/VulkanFboCache.h
-            src/vulkan/VulkanHandles.cpp
-            src/vulkan/VulkanHandles.h
-            src/vulkan/VulkanMemory.cpp
-            src/vulkan/VulkanMemory.h
-            src/vulkan/VulkanPipelineCache.cpp
-            src/vulkan/VulkanPipelineCache.h
-            src/vulkan/VulkanPipelineLayoutCache.cpp
-            src/vulkan/VulkanPipelineLayoutCache.h
-            src/vulkan/VulkanQueryManager.cpp
-            src/vulkan/VulkanQueryManager.h
-            src/vulkan/VulkanReadPixels.cpp
-            src/vulkan/VulkanReadPixels.h
-            src/vulkan/VulkanSamplerCache.cpp
-            src/vulkan/VulkanSamplerCache.h
-            src/vulkan/VulkanSemaphore.cpp
-            src/vulkan/VulkanSemaphore.h
-            src/vulkan/VulkanSemaphoreManager.cpp
-            src/vulkan/VulkanSemaphoreManager.h
-            src/vulkan/VulkanStagePool.cpp
-            src/vulkan/VulkanStagePool.h
-            src/vulkan/VulkanSwapChain.cpp
-            src/vulkan/VulkanSwapChain.h
-            src/vulkan/VulkanTexture.cpp
-            src/vulkan/VulkanTexture.h
-            src/vulkan/VulkanYcbcrConversionCache.cpp
-            src/vulkan/VulkanYcbcrConversionCache.h
-            src/vulkan/memory/Resource.cpp
-            src/vulkan/memory/Resource.h
-            src/vulkan/memory/ResourceManager.cpp
-            src/vulkan/memory/ResourceManager.h
-            src/vulkan/memory/ResourcePointer.h
-            src/vulkan/platform/VulkanPlatform.cpp
-            src/vulkan/platform/VulkanPlatformSwapChainImpl.cpp
-            src/vulkan/platform/VulkanPlatformSwapChainImpl.h
-            src/vulkan/utils/Conversion.cpp
-            src/vulkan/utils/Conversion.h
-            src/vulkan/utils/Definitions.h
-            src/vulkan/utils/Helper.h
-            src/vulkan/utils/Image.cpp
-            src/vulkan/utils/Image.h
-            src/vulkan/utils/Spirv.cpp
-            src/vulkan/utils/Spirv.h
-            src/vulkan/utils/StaticVector.h
-            src/vulkan/utils/TaskHandler.cpp
-            src/vulkan/utils/TaskHandler.h
-    )
-    if (LINUX)
-        list(APPEND SRCS
-            src/vulkan/platform/VulkanPlatformLinux.cpp
-            include/backend/platforms/VulkanPlatformLinux.h
-        )
-    elseif (WIN32)
-        list(APPEND SRCS
-            include/backend/platforms/VulkanPlatformWindows.h
-            src/vulkan/platform/VulkanPlatformWindows.cpp
-        )
-    elseif (APPLE OR IOS)
-        list(APPEND SRCS
-            include/backend/platforms/VulkanPlatformApple.h
-            src/vulkan/platform/VulkanPlatformApple.mm
-        )
-    elseif (ANDROID)
-        list(APPEND SRCS
-            include/backend/platforms/VulkanPlatformAndroid.h
-            src/vulkan/platform/VulkanPlatformAndroid.cpp
-        )
-    endif()
-endif()
-
-if (FILAMENT_SUPPORTS_WEBGPU)
-    list(APPEND SRCS
-            include/backend/platforms/WebGPUPlatform.h
-            src/webgpu/platform/WebGPUPlatform.cpp
-            src/webgpu/SpdMipmapGenerator/SpdMipmapGenerator.cpp
-            src/webgpu/utils/AsyncTaskCounter.cpp
-            src/webgpu/utils/AsyncTaskCounter.h
-            src/webgpu/utils/SpecializationConstantProcessor.cpp
-            src/webgpu/utils/SpecializationConstantProcessor.h
-            src/webgpu/utils/StringPlaceholderTemplateProcessor.cpp
-            src/webgpu/utils/StringPlaceholderTemplateProcessor.h
-            src/webgpu/utils/VertexHelper.cpp
-            src/webgpu/utils/VertexHelper.h
-            src/webgpu/WebGPUBlitter.cpp
-            src/webgpu/WebGPUBlitter.h
-            src/webgpu/WebGPUBufferBase.cpp
-            src/webgpu/WebGPUBufferBase.h
-            src/webgpu/WebGPUBufferObject.cpp
-            src/webgpu/WebGPUBufferObject.h
-            src/webgpu/WebGPUConstants.h
-            src/webgpu/WebGPUDescriptorSet.cpp
-            src/webgpu/WebGPUDescriptorSet.h
-            src/webgpu/WebGPUDescriptorSetLayout.cpp
-            src/webgpu/WebGPUDescriptorSetLayout.h
-            src/webgpu/WebGPUDriver.cpp
-            src/webgpu/WebGPUDriver.h
-            src/webgpu/WebGPUFence.cpp
-            src/webgpu/WebGPUFence.h
-            src/webgpu/WebGPUIndexBuffer.cpp
-            src/webgpu/WebGPUIndexBuffer.h
-            src/webgpu/WebGPUMemoryMappedBuffer.cpp
-            src/webgpu/WebGPUMemoryMappedBuffer.h
-            src/webgpu/WebGPUMsaaTextureResolver.cpp
-            src/webgpu/WebGPUMsaaTextureResolver.h
-            src/webgpu/WebGPUPipelineCache.cpp
-            src/webgpu/WebGPUPipelineCache.h
-            src/webgpu/WebGPUPipelineLayoutCache.cpp
-            src/webgpu/WebGPUPipelineLayoutCache.h
-            src/webgpu/WebGPUProgram.cpp
-            src/webgpu/WebGPUProgram.h
-            src/webgpu/WebGPUPushConstantDescription.cpp
-            src/webgpu/WebGPUPushConstantDescription.h
-            src/webgpu/WebGPUQueueManager.cpp
-            src/webgpu/WebGPUQueueManager.h
-            src/webgpu/WebGPURenderPassMipmapGenerator.cpp
-            src/webgpu/WebGPURenderPassMipmapGenerator.h
-            src/webgpu/WebGPURenderPrimitive.h
-            src/webgpu/WebGPURenderTarget.cpp
-            src/webgpu/WebGPURenderTarget.h
-            src/webgpu/WebGPUStagePool.cpp
-            src/webgpu/WebGPUStagePool.h
-            src/webgpu/WebGPUStrings.h
-            src/webgpu/WebGPUSwapChain.cpp
-            src/webgpu/WebGPUSwapChain.h
-            src/webgpu/WebGPUSync.h
-            src/webgpu/WebGPUTexture.cpp
-            src/webgpu/WebGPUTexture.h
-            src/webgpu/WebGPUTextureHelpers.h
-            src/webgpu/WebGPUVertexBuffer.cpp
-            src/webgpu/WebGPUVertexBuffer.h
-            src/webgpu/WebGPUVertexBufferInfo.cpp
-            src/webgpu/WebGPUVertexBufferInfo.h
-    )
-    if (WIN32)
-        list(APPEND SRCS
-            include/backend/platforms/WebGPUPlatformWindows.h
-            src/webgpu/platform/WebGPUPlatformWindows.cpp
-        )
-    elseif (LINUX)
-        list(APPEND SRCS
-            include/backend/platforms/WebGPUPlatformLinux.h
-            src/webgpu/platform/WebGPUPlatformLinux.cpp
-        )
-    elseif (APPLE OR IOS)
-        list(APPEND SRCS
-            include/backend/platforms/WebGPUPlatformApple.h
-            src/webgpu/platform/WebGPUPlatformApple.mm
-        )
-    elseif (ANDROID)
-        list(APPEND SRCS
-            include/backend/platforms/WebGPUPlatformAndroid.h
-            src/webgpu/platform/WebGPUPlatformAndroid.cpp
-        )
-    elseif (WASM)
-        list(APPEND SRCS
-            include/backend/platforms/WebGPUPlatformWasm.h
-            src/webgpu/platform/WebGPUPlatformWasm.cpp
-        )
-    endif()
-
-    if (TNT_DEV)
-        set(FILAMENT_WEBGPU_IMMEDIATE_ERROR_HANDLING_DEFAULT ON)
-    else()
-        set(FILAMENT_WEBGPU_IMMEDIATE_ERROR_HANDLING_DEFAULT OFF)
-    endif()
-
-    option(FILAMENT_WEBGPU_IMMEDIATE_ERROR_HANDLING
-            "Enable immediate_error_handling for the WebGPU backend Dawn implementation"
-            ${FILAMENT_WEBGPU_IMMEDIATE_ERROR_HANDLING_DEFAULT})
-endif()
-
-if (ANDROID)
-    list(APPEND SRCS src/BackendUtilsAndroid.cpp)
-endif()
-
-# ==================================================================================================
 # Includes & target definition
 # ==================================================================================================
 # specify where our headers are
@@ -429,10 +218,6 @@ target_include_directories(${TARGET} PUBLIC ${PUBLIC_HDR_DIR})
 set_target_properties(${TARGET} PROPERTIES FOLDER Filament)
 
 # we need to export the headers properly for backend.lib on windows
-if (WIN32 AND FILAMENT_SUPPORTS_WEBGPU)
-    target_compile_definitions(${TARGET} PRIVATE "WGPU_IMPLEMENTATION")
-endif()
-
 # ==================================================================================================
 # Expose a header-only target to minimize dependencies.
 # ==================================================================================================
@@ -470,14 +255,6 @@ endif()
 # Android, iOS, and WASM do not use bluegl.
 if(FILAMENT_SUPPORTS_OPENGL AND NOT IOS AND NOT ANDROID AND NOT WASM)
     target_link_libraries(${TARGET} PRIVATE bluegl)
-endif()
-
-if (FILAMENT_SUPPORTS_VULKAN)
-    target_link_libraries(${TARGET} PUBLIC bluevk vkmemalloc smol-v)
-endif()
-
-if (FILAMENT_SUPPORTS_WEBGPU AND NOT WASM)
-    target_link_libraries(${TARGET} PRIVATE webgpu_dawn dawncpp_headers)
 endif()
 
 if (FILAMENT_SUPPORTS_METAL)
@@ -566,10 +343,6 @@ if (FILAMENT_SUPPORTS_METAL)
     target_compile_definitions(${TARGET} PRIVATE $<$<BOOL:${FILAMENT_METAL4_TEST_SEAM}>:FILAMENT_METAL4_TEST_SEAM>)
 endif()
 
-if (FILAMENT_SUPPORTS_WEBGPU)
-    target_compile_definitions(${TARGET} PRIVATE $<$<BOOL:${FILAMENT_WEBGPU_IMMEDIATE_ERROR_HANDLING}>:FILAMENT_WEBGPU_IMMEDIATE_ERROR_HANDLING>)
-endif()
-
 # ==================================================================================================
 # Linker flags
 # ==================================================================================================
@@ -578,12 +351,6 @@ target_link_libraries(${TARGET} PRIVATE
         $<$<AND:$<PLATFORM_ID:Linux>,$<CONFIG:Release>>:${LINUX_LINKER_OPTIMIZATION_FLAGS}>
 )
 
-if (LINUX AND FILAMENT_SUPPORTS_WEBGPU)
-    # Unclear why this needs to be explicit while other linux libs do not, but it is necessary for
-    # WebGPU to build on linux.
-    target_link_libraries(${TARGET} PRIVATE -lxcb -lX11)
-endif()
-
 # ==================================================================================================
 # Installation
 # ==================================================================================================
@@ -591,10 +358,6 @@ set(INSTALL_TYPE ARCHIVE)
 install(TARGETS ${TARGET} ${INSTALL_TYPE} DESTINATION lib/${DIST_DIR})
 install(TARGETS ${INSTALL_TYPE} DESTINATION lib/${DIST_DIR})
 install(DIRECTORY ${PUBLIC_HDR_DIR}/backend DESTINATION include)
-
-if (FILAMENT_SUPPORTS_WEBGPU AND NOT WASM)
-    install(TARGETS webgpu_dawn ${INSTALL_TYPE} DESTINATION lib/${DIST_DIR})
-endif()
 
 # ==================================================================================================
 # Test
@@ -644,21 +407,7 @@ if (FILAMENT_BUILD_TESTING)
             test/test_ThreadPriorityOverride.cpp
             test/test_AsyncUploads.cpp
             test/test_Platform.cpp
-            test/test_VulkanPipelineCache.cpp
         )
-        if (FILAMENT_SUPPORTS_VULKAN)
-            list(APPEND BACKEND_TEST_SRC
-                    test/test_VulkanSpirvUtils.cpp
-            )
-        endif()
-        if (FILAMENT_SUPPORTS_WEBGPU)
-            list(APPEND BACKEND_TEST_SRC
-                    test/test_WebGPUAsyncTaskCounter.cpp
-                    test/test_WebGPUComposeSwizzle.cpp
-                    test/test_WebGPUSpecializationConstantProcessor.cpp
-                    test/test_WebGPUTextureUsage.cpp
-                    test/test_WebGPUVertexHelper.cpp)
-        endif()
         if (APPLE)
             # Metal-specific tests
             list(APPEND BACKEND_TEST_SRC
@@ -671,7 +420,6 @@ if (FILAMENT_BUILD_TESTING)
             backend
             gtest
             filamat
-            SPIRV
             spirv-cross-glsl)
         # imageio drives the golden-image comparison and is only built for host
         # platforms (see the IS_HOST_PLATFORM block in the root CMakeLists).
@@ -706,9 +454,6 @@ if (FILAMENT_BUILD_TESTING)
 
         set(BACKEND_TEST_DEPS
                 OSDependent
-                SPIRV
-                SPIRV-Tools
-                SPIRV-Tools-opt
                 backend_test
                 getopt
                 gtest
@@ -720,10 +465,6 @@ if (FILAMENT_BUILD_TESTING)
         if (NOT IOS)
             target_link_libraries(backend_test PRIVATE image imageio)
             list(APPEND BACKEND_TEST_DEPS image)
-        endif()
-        if (FILAMENT_SUPPORTS_WEBGPU)
-            target_link_libraries(backend_test PRIVATE webgpu_dawn dawncpp_headers)
-            list(APPEND BACKEND_TEST_DEPS webgpu_dawn dawncpp_headers)
         endif()
 
         set(BACKEND_TEST_COMBINED_OUTPUT "${CMAKE_CURRENT_BINARY_DIR}/libbackendtest_combined.a")
@@ -757,9 +498,6 @@ if (FILAMENT_BUILD_TESTING)
         add_executable(backend_test_linux test/linux_runner.cpp ${BACKEND_TEST_SRC})
         target_link_libraries(backend_test_linux PRIVATE ${BACKEND_TEST_LIBS})
         set_target_properties(backend_test_linux PROPERTIES FOLDER Tests)
-        if (FILAMENT_SUPPORTS_WEBGPU)
-            target_link_libraries(backend_test_linux PRIVATE webgpu_dawn dawncpp_headers)
-        endif()
     endif()
 
     if (ANDROID)

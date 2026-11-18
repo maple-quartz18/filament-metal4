@@ -146,10 +146,6 @@ bool MetalShaderCompiler::isParallelShaderCompileSupported() const noexcept {
                 library = [device newLibraryWithData:data error:&error];
                 break;
             }
-            case ShaderLanguage::ESSL1:
-            case ShaderLanguage::ESSL3:
-            case ShaderLanguage::SPIRV:
-            case ShaderLanguage::WGSL:
             case ShaderLanguage::UNSPECIFIED:
                 break;
         }

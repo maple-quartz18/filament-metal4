@@ -56,10 +56,8 @@ utils::FixedCapacityVector<ShaderLanguage> NoopDriver::getShaderLanguages(
     return {
         ShaderLanguage::ESSL3,
         ShaderLanguage::ESSL1,
-        ShaderLanguage::SPIRV,
         ShaderLanguage::MSL,
         ShaderLanguage::METAL_LIBRARY,
-        ShaderLanguage::WGSL,
     };
 }
 

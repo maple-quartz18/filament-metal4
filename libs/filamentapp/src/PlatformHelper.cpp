@@ -17,13 +17,6 @@
 #include "PlatformHelper.h"
 
 #include <backend/Platform.h>
-#if defined(FILAMENT_DRIVER_SUPPORTS_VULKAN)
-#include <backend/platforms/VulkanPlatform.h>
-#endif
-#if defined(FILAMENT_SUPPORTS_WEBGPU)
-#include <backend/platforms/WebGPUPlatform.h>
-#endif
-
 #include <utils/CString.h>
 
 #include <algorithm>
@@ -32,25 +25,5 @@
 namespace filament::app {
 
 using namespace filament::backend;
-
-#if defined(FILAMENT_DRIVER_SUPPORTS_VULKAN)
-void destroyVulkanPlatform(filament::backend::Platform* platform) {
-    delete static_cast<VulkanPlatform*>(platform);
-}
-#else
-filament::backend::Platform* createVulkanPlatform(char const* gpuHintCstr) { return nullptr; }
-void destroyVulkanPlatform(filament::backend::Platform* platform) {}
-#endif
-
-#if defined(FILAMENT_SUPPORTS_WEBGPU)
-void destroyWebGPUPlatform(filament::backend::Platform* platform) {
-    delete static_cast<WebGPUPlatform*>(platform);
-}
-#else
-filament::backend::Platform* createWebGPUPlatform(Config::WebGPUBackend forcedBackend) {
-    return nullptr;
-}
-void destroyWebGPUPlatform(filament::backend::Platform* platform) {}
-#endif
 
 } // namespace filament::app

@@ -37,10 +37,6 @@ public:
             Variant variant, backend::ShaderStage stage, filaflat::ShaderContent& shader) noexcept;
     bool getDictionary(filaflat::BlobDictionary& dictionary) noexcept;
 
-    static utils::CString spirvToGLSL(backend::ShaderModel shaderModel, const uint32_t* data,
-            size_t wordCount);
-    static utils::CString spirvToText(const uint32_t* data, size_t wordCount);
-
 private:
     filaflat::ChunkContainer mChunkContainer;
     filaflat::MaterialChunk mMaterialChunk;

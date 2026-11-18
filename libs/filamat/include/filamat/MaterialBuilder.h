@@ -77,14 +77,8 @@ public:
      */
     enum class TargetApi : uint8_t {
         OPENGL      = 0x01u,
-        VULKAN      = 0x02u,
-        METAL       = 0x04u,
-        WEBGPU        = 0x08u,
-#ifdef FILAMENT_SUPPORTS_WEBGPU
-        ALL         = OPENGL | VULKAN | METAL | WEBGPU
-#else
-        ALL         = OPENGL | VULKAN | METAL
-#endif
+        METAL       = 0x02u,
+        ALL         = OPENGL | METAL
     };
 
     /*
@@ -172,9 +166,7 @@ inline constexpr MaterialBuilderBase::TargetApi targetApiFromBackend(
     switch (backend) {
         case Backend::DEFAULT: return TargetApi::ALL;
         case Backend::OPENGL:  return TargetApi::OPENGL;
-        case Backend::VULKAN:  return TargetApi::VULKAN;
-        case Backend::METAL:   return TargetApi::METAL;
-        case Backend::WEBGPU:  return TargetApi::WEBGPU;
+         case Backend::METAL:   return TargetApi::METAL;
         case Backend::NOOP:    return TargetApi::OPENGL;
     }
 }

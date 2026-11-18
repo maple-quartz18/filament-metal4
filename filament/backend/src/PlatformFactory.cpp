@@ -20,21 +20,6 @@
 
 #include <utils/debug.h>
 
-// We need to keep this up top for the linux (X11) name collisions.
-#if defined(FILAMENT_SUPPORTS_WEBGPU)
-    #if defined(__ANDROID__)
-        #include "backend/platforms/WebGPUPlatformAndroid.h"
-    #elif defined(__APPLE__)
-        #include "backend/platforms/WebGPUPlatformApple.h"
-    #elif defined(__linux__)
-        #include "backend/platforms/WebGPUPlatformLinux.h"
-    #elif defined(WIN32)
-        #include "backend/platforms/WebGPUPlatformWindows.h"
-    #elif defined(__EMSCRIPTEN__)
-        #include "backend/platforms/WebGPUPlatformWasm.h"
-    #endif
-#endif // FILAMENT_SUPPORTS_WEBGPU
-
 #if defined(__ANDROID__)
     #include <sys/system_properties.h>
 #endif
@@ -64,18 +49,6 @@
         #include "backend/platforms/PlatformWebGL.h"
     #endif
 #endif  // FILAMENT_SUPPORTS_OPENGL
-
-#if defined(FILAMENT_DRIVER_SUPPORTS_VULKAN)
-    #if defined(__ANDROID__)
-        #include "backend/platforms/VulkanPlatformAndroid.h"
-    #elif defined(__APPLE__)
-        #include "backend/platforms/VulkanPlatformApple.h"
-    #elif defined(__linux__)
-        #include "backend/platforms/VulkanPlatformLinux.h"
-    #elif defined(WIN32)
-        #include "backend/platforms/VulkanPlatformWindows.h"
-    #endif
-#endif // FILAMENT_DRIVER_SUPPORTS_VULKAN
 
 #if defined (FILAMENT_SUPPORTS_METAL)
 namespace filament::backend {
@@ -109,50 +82,12 @@ Platform* PlatformFactory::create(Backend* backend) noexcept {
         *backend = Backend::OPENGL;
 #elif defined(FILAMENT_IOS) || defined(__APPLE__)
         *backend = Backend::METAL;
-#elif defined(FILAMENT_DRIVER_SUPPORTS_VULKAN)
-        *backend = Backend::VULKAN;
 #else
         *backend = Backend::OPENGL;
 #endif
     }
     if (*backend == Backend::NOOP) {
         return new PlatformNoop();
-    }
-    if (*backend == Backend::VULKAN) {
-        #if defined(FILAMENT_DRIVER_SUPPORTS_VULKAN)
-            #if defined(__ANDROID__)
-                return new VulkanPlatformAndroid();
-            #elif defined(__APPLE__)
-                return new VulkanPlatformApple();
-            #elif defined(__linux__)
-                return new VulkanPlatformLinux();
-            #elif defined(WIN32)
-                return new VulkanPlatformWindows();
-            #else
-                return nullptr;
-            #endif
-        #else
-            return nullptr;
-        #endif
-    }
-    if (*backend == Backend::WEBGPU) {
-        #if defined(FILAMENT_SUPPORTS_WEBGPU)
-            #if defined(__ANDROID__)
-                return new WebGPUPlatformAndroid();
-            #elif defined(__APPLE__)
-                return new WebGPUPlatformApple();
-            #elif defined(__linux__)
-                return new WebGPUPlatformLinux();
-            #elif defined(WIN32)
-                return new WebGPUPlatformWindows();
-            #elif defined(__EMSCRIPTEN__)
-                return new WebGPUPlatformWasm();
-            #else
-                 return nullptr;
-            #endif
-        #else
-            return nullptr;
-        #endif
     }
     if (*backend == Backend::METAL) {
 #if defined(FILAMENT_SUPPORTS_METAL)

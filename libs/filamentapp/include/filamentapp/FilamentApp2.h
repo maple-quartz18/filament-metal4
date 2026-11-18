@@ -52,16 +52,7 @@ class FilamentAppGui;
 class IBL;
 class MeshAssimp;
 
-// For customizing the vulkan backend
 namespace filament::backend {
-#if defined(FILAMENT_DRIVER_SUPPORTS_VULKAN)
-class VulkanPlatform;
-#endif
-
-#if defined(FILAMENT_SUPPORTS_WEBGPU)
-class WebGPUPlatform;
-#endif
-
 } // namespace filament::backend
 
 namespace filament::app {
@@ -72,7 +63,6 @@ class AssetWriter;
 
 class UTILS_PUBLIC FilamentApp2 {
 public:
-    using WebGPUBackend = filament::Engine::Backend;
     enum class DisplayManager { SDL, WEB };
 public:
     using SetupCallback = std::function<void(filament::Engine*, filament::View*, filament::Scene*)>;
@@ -559,8 +549,6 @@ private:
     std::unique_ptr<filament::app::AssetWriter> mDefaultAssetWriter;
     filament::app::AssetWriter* const mAssetWriter;
 
-    filament::backend::Platform* mVulkanPlatform = nullptr;
-    filament::backend::Platform* mWebGPUPlatform = nullptr;
 
     filament::app::WindowHandle mWindow = nullptr;
     filament::Renderer* mRenderer = nullptr;

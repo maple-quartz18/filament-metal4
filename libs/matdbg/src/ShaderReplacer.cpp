@@ -136,14 +136,6 @@ ShaderReplacer::ShaderReplacer(Backend backend, ShaderLanguage language,
             mMaterialTag = ChunkType::MaterialMetal;
             mDictionaryTag = ChunkType::DictionaryText;
             break;
-        case backend::ShaderLanguage::WGSL:
-            mMaterialTag = ChunkType::MaterialWgsl;
-            mDictionaryTag = ChunkType::DictionaryText;
-            break;
-        case backend::ShaderLanguage::SPIRV:
-            mMaterialTag = ChunkType::MaterialSpirv;
-            mDictionaryTag = ChunkType::DictionarySpirv;
-            break;
         case backend::ShaderLanguage::METAL_LIBRARY:
             mMaterialTag = ChunkType::MaterialMetalLibrary;
             mDictionaryTag = ChunkType::DictionaryMetalLibrary;
@@ -167,10 +159,6 @@ bool ShaderReplacer::replaceShaderSource(ShaderModel shaderModel, Variant varian
     filaflat::ChunkContainer const& cc = mOriginalPackage;
     if (!cc.hasChunk(mMaterialTag) || !cc.hasChunk(mDictionaryTag)) {
         return false;
-    }
-
-    if (mDictionaryTag == ChunkType::DictionarySpirv) {
-        return replaceSpirv(shaderModel, variant, stage, sourceString, stringLength);
     }
 
     // Clone (almost) all chunks except Dictionary* and Material*.
