@@ -2,7 +2,6 @@ cmake_minimum_required(VERSION 3.19)
 project(utils)
 
 set(TARGET utils)
-set(TARGET_LINUX ${TARGET}/linux)
 set(TARGET_GENERIC ${TARGET}/generic)
 set(TARGET_DEBUG ${TARGET}/debug)
 set(PUBLIC_HDR_DIR include)

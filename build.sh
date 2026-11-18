@@ -6,7 +6,7 @@ if [[ "$(uname)" != "Darwin" ]]; then
     exit 1
 fi
 
-HOST_TOOLS="matc resgen cmgen filamesh uberz"
+HOST_TOOLS="matc resgen cmgen filamesh uberz mipgen"
 
 function print_help {
     local self_name=$(basename "$0")
