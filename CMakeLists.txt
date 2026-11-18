@@ -137,12 +137,8 @@ set(FILAMENT_OSMESA_PATH "" CACHE STRING
     "Path to the OSMesa header and lib"
 )
 
-# Enable exceptions by default in spirv-cross.
-set(SPIRV_CROSS_EXCEPTIONS_TO_ASSERTIONS OFF)
-
 if (NOT FILAMENT_ENABLE_EXCEPTIONS)
     add_compile_options(-fno-exceptions)
-    set(SPIRV_CROSS_EXCEPTIONS_TO_ASSERTIONS ON)
 endif()
 
 # With WASM, we disable RTTI because we pass emscripten::val back and forth
@@ -619,9 +615,8 @@ if (CMAKE_BUILD_TYPE STREQUAL "Debug" OR CMAKE_BUILD_TYPE STREQUAL "RelWithDebIn
     set(CMAKE_CXX_FLAGS "${CMAKE_CXX_FLAGS} -DTNT_DEV")
 endif()
 
-# By default, build with support for OpenGL on all platforms.
-set(FILAMENT_SUPPORTS_OPENGL ON CACHE BOOL "Include the OpenGL backend" FORCE)
-add_definitions(-DFILAMENT_SUPPORTS_OPENGL)
+# Metal4 is the only supported graphics backend.
+set(FILAMENT_SUPPORTS_OPENGL OFF CACHE BOOL "Legacy backend removed" FORCE)
 
 if (CMAKE_BUILD_TYPE STREQUAL "Release" OR CMAKE_BUILD_TYPE STREQUAL "MinSizeRel")
     option(FILAMENT_ENABLE_PERFETTO "Enable perfetto SDK on Android" OFF)
@@ -657,12 +652,8 @@ else()
     option(FILAMENT_BUILD_FILAMAT "Build filamat and JNI buildings" OFF)
 endif()
 
-# By default, link in matdbg for Desktop + Debug only since it pulls in filamat and a web server.
-if (CMAKE_BUILD_TYPE STREQUAL "Debug" AND IS_HOST_PLATFORM)
-    option(FILAMENT_ENABLE_MATDBG "Enable the material debugger" ON)
-else()
-    option(FILAMENT_ENABLE_MATDBG "Enable the material debugger" OFF)
-endif()
+# Legacy material debugger removed with the GLSL/SPIR-V shader pipeline.
+option(FILAMENT_ENABLE_MATDBG "Enable the material debugger" OFF)
 
 # Only optimize materials in Release mode (so error message lines match the source code)
 if (CMAKE_BUILD_TYPE MATCHES Release)
@@ -955,7 +946,6 @@ add_subdirectory(${LIBRARIES}/mathio)
 add_subdirectory(${LIBRARIES}/uberz)
 add_subdirectory(${LIBRARIES}/utils)
 add_subdirectory(${LIBRARIES}/viewer)
-add_subdirectory(${FILAMENT}/shaders)
 add_subdirectory(${EXTERNAL}/abseil/tnt)
 # Add zstd before basisu to force it to use the external zstd target,
 # preventing a duplicate symbol conflict with its bundled version.
@@ -985,17 +975,7 @@ add_subdirectory(${LIBRARIES}/imageio-lite)
 add_subdirectory(${LIBRARIES}/geometry)
 
 if (FILAMENT_BUILD_FILAMAT OR IS_HOST_PLATFORM)
-    # spirv-tools must come before filamat, as filamat relies on the presence of the
-    # spirv-tools_SOURCE_DIR variable.
-    add_subdirectory(${EXTERNAL}/spirv-tools)
-    add_subdirectory(${EXTERNAL}/glslang/tnt)
-    add_subdirectory(${EXTERNAL}/spirv-cross/tnt)
     add_subdirectory(${LIBRARIES}/filamat)
-
-    # the material debugger requires filamat
-    if (FILAMENT_ENABLE_MATDBG OR IS_HOST_PLATFORM)
-        add_subdirectory(${LIBRARIES}/matdbg)
-    endif()
 endif()
 
 if (FILAMENT_ENABLE_FGVIEWER)
@@ -1049,26 +1029,20 @@ if (IS_HOST_PLATFORM)
     add_subdirectory(${TOOLS}/cso-lut)
     add_subdirectory(${TOOLS}/diffimg)
     add_subdirectory(${TOOLS}/filamesh)
-    add_subdirectory(${TOOLS}/glslminifier)
     add_subdirectory(${TOOLS}/matc)
-    add_subdirectory(${TOOLS}/matinfo)
-    if (NOT WIN32)  # matedit not yet supported on Windows
-        add_subdirectory(${TOOLS}/matedit)
-    endif()
     add_subdirectory(${TOOLS}/mipgen)
     add_subdirectory(${TOOLS}/normal-blending)
     add_subdirectory(${TOOLS}/resgen)
     add_subdirectory(${TOOLS}/rgb-to-lmsr)
     add_subdirectory(${TOOLS}/roughness-prefilter)
     add_subdirectory(${TOOLS}/specular-color)
-    add_subdirectory(${TOOLS}/taa)
     add_subdirectory(${TOOLS}/uberz)
     add_subdirectory(${TOOLS}/specgen)
 endif()
 
 # Generate exported executables for cross-compiled builds (Android, WASM, and iOS)
 if ((NOT CMAKE_CROSSCOMPILING AND NOT FILAMENT_IMPORT_PREBUILT_EXECUTABLES) OR FILAMENT_EXPORT_PREBUILT_EXECUTABLES)
-    export(TARGETS matc cmgen filamesh mipgen resgen uberz glslminifier FILE ${IMPORT_EXECUTABLES})
+        export(TARGETS matc cmgen filamesh mipgen resgen uberz FILE ${IMPORT_EXECUTABLES})
 endif()
 
 # Builds libfilament-samples.a, which the sample-cpp-viewer Android app links against.

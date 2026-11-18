@@ -24,7 +24,7 @@
 using namespace filament;
 
 TEST(FrameRateTest, HeadlessSwapChain) {
-    Engine* engine = Engine::create(Engine::Backend::VULKAN);
+    Engine* engine = Engine::create(Engine::Backend::METAL);
     ASSERT_NE(engine, nullptr);
 
     SwapChain* swapChain = engine->createSwapChain(512, 512, 0);

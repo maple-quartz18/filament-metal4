@@ -28,12 +28,6 @@
 #include <utils/Log.h>
 #include <utils/Path.h>
 
-#include <GlslangToSpv.h>
-#include "glslang/Include/intermediate.h"
-
-#include "sca/builtinResource.h"
-
-#include <smolv.h>
 
 using namespace utils;
 using namespace filamat;
@@ -54,16 +48,9 @@ bool MaterialCompiler::run(const matp::Config& config) {
     assert(materialFilePath.isFile());
 
     if (config.rawShaderMode()) {
-        const std::string extension = materialFilePath.getExtension();
-        glslang::InitializeProcess();
-        bool const success =
-                compileRawShader(
-                        buffer.get(), size,
-                        config.isDebug(),
-                        config.getOutput(),
-                        extension.c_str());
-        glslang::FinalizeProcess();
-        return success;
+        std::cerr << "Raw GLSL shader compilation was removed; matc accepts .mat materials only."
+                  << std::endl;
+        return false;
     }
     auto [resolvedStatus, resolvedString] =
             mParser.resolveIncludes(buffer, size, materialFilePath,
@@ -151,67 +138,12 @@ bool MaterialCompiler::checkParameters(const matp::Config& config) {
 
 bool MaterialCompiler::compileRawShader(const char* glsl, size_t size, bool isDebug,
         matp::Config::Output* output, const char* ext) const noexcept {
-    using namespace glslang;
-    using namespace filament::backend;
-    using SpirvBlob = std::vector<uint32_t>;
-
-    const EShLanguage shLang = !strcmp(ext, "vs") ? EShLangVertex : EShLangFragment;
-
-    // Add a terminating null by making a copy of the GLSL string.
-    std::string const nullTerminated(glsl, size);
-    glsl = nullTerminated.c_str();
-
-    TShader tShader(shLang);
-    tShader.setStrings(&glsl, 1);
-
-    const int version = 110;
-    EShMessages msg = EShMessages::EShMsgDefault;
-    msg = (EShMessages) (EShMessages::EShMsgVulkanRules | EShMessages::EShMsgSpvRules);
-
-    tShader.setAutoMapBindings(true);
-
-    bool const parseOk = tShader.parse(&DefaultTBuiltInResource, version, false, msg);
-    if (!parseOk) {
-        std::cerr << "ERROR: Unable to parse " << ext << ":" << std::endl;
-        std::cerr << tShader.getInfoLog() << std::endl;
-        return false;
-    }
-
-    // Even though we only have a single shader stage, linking is still necessary to finalize
-    // SPIR-V types
-    TProgram program;
-    program.addShader(&tShader);
-    bool const linkOk = program.link(msg);
-    if (!linkOk) {
-        std::cerr << "ERROR: link failed " << std::endl << tShader.getInfoLog() << std::endl;
-        return false;
-    }
-
-    SpirvBlob spirv;
-    SpvOptions options;
-    GlslangToSpv(*tShader.getIntermediate(), spirv, &options);
-
-    if (spirv.empty()) {
-        std::cerr << "SPIRV blob is empty." << std::endl;
-        return false;
-    }
-
-    if (!output->open()) {
-        std::cerr << "Unable to create SPIRV file." << std::endl;
-        return false;
-    }
-
-    const uint32_t flags = isDebug ? 0 : smolv::kEncodeFlagStripDebugInfo;
-
-    smolv::ByteArray compressed;
-    if (!smolv::Encode(spirv.data(), spirv.size() * 4, compressed, flags)) {
-        utils::slog.e << "Error with SPIRV compression" << utils::io::endl;
-    }
-
-    output->write(compressed.data(), compressed.size());
-    output->close();
-
-    return true;
+    (void) glsl;
+    (void) size;
+    (void) isDebug;
+    (void) output;
+    (void) ext;
+    return false;
 }
 
 } // namespace matc

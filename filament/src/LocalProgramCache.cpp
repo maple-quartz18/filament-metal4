@@ -166,24 +166,6 @@ void LocalProgramCache::clear(FEngine& engine) {
             mMaterial->isDefaultMaterial());
 }
 
-void LocalProgramCache::filterForGetProgram(DynamicSpecConstKey& specKey) const noexcept {
-    if (UTILS_UNLIKELY(mMaterial->getEngine().features.material.enable_fog_as_postprocess)) {
-        // if the fog as post-process feature is enabled, we need to proceed "as-if" the material
-        // didn't have fog enabled.
-        if (mMaterial->getMaterialDomain() == MaterialDomain::SURFACE) {
-            BlendingMode const blendingMode = mMaterial->getBlendingMode();
-            bool const hasScreenSpaceRefraction =
-                    mMaterial->getRefractionMode() == RefractionMode::SCREEN_SPACE;
-            bool const isBlendingCommand =
-                    !hasScreenSpaceRefraction &&
-                    (blendingMode != BlendingMode::OPAQUE && blendingMode != BlendingMode::MASKED);
-            if (!isBlendingCommand) {
-                specKey.setFog(false);
-            }
-        }
-    }
-}
-
 Program::SpecializationConstant LocalProgramCache::getConstantImpl(uint32_t const id) const noexcept {
     return mSpecializationConstants.get()[id];
 }

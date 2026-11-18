@@ -649,7 +649,7 @@ python3 tools/apigen/wip/update.py
 ### 2026-09-09
 * **`View` Migration & Complete Beamsplitter Decoupling**:
   * Transitioned `View` to the automated APIGen pipeline as the 41st active target, eliminating handwritten Java and JNI C++ code for `View`.
-  * Implemented POJO struct archetype in `java_emitter.py` for 14 post-processing option structs defined in `Options.h`: `DynamicResolutionOptions`, `AmbientOcclusionOptions`, `BloomOptions`, `FogOptions`, `DepthOfFieldOptions`, `VignetteOptions`, `ColorGradingOptions`, `TemporalAntiAliasingOptions`, `ScreenSpaceReflectionsOptions`, `GuardBandOptions`, `StereoscopicOptions`, `VsmShadowOptions`, `SoftShadowOptions`, `MultiSampleAntiAliasingOptions`, and `RenderQuality`.
+  * Implemented POJO struct generation in `java_emitter.py` for the post-processing option structs in `Options.h`.
   * Added field default value desugaring in `type_resolver.py` for C++ vector initializers (`{0.5f, 0.5f}` $\rightarrow$ `0.5f`, `{0, -1, 0}` $\rightarrow$ `{0f, -1f, 0f}`), enums, pointers, and infinity.
   * Implemented sub-struct field flattening (`apigen:flatten`): recursively inlines `Ssct` and `Gtao` child fields into `AmbientOcclusionOptions` with prefixed names (`ssct*`, `gtao*`).
   * Implemented symmetrical option property caching: lazy-initializing pure Java getters (`get<Option>Options()`), unrolled scalar setter JNI calls, and stack reconstruction in `jni_emitter.py` (`View::<Option>Options optionsCpp;`).

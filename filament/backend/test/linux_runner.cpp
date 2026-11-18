@@ -35,10 +35,8 @@ test::NativeView getNativeView() {
 
 namespace {
 
-std::array<test::Backend, 3> const VALID_BACKENDS{
+std::array<test::Backend, 1> const VALID_BACKENDS{
     test::Backend::OPENGL,
-    test::Backend::VULKAN,
-    test::Backend::WEBGPU
 };
 
 }// namespace
@@ -51,7 +49,7 @@ int main(int argc, char* argv[]) {
 
     if (!std::any_of(VALID_BACKENDS.begin(), VALID_BACKENDS.end(),
                 [backend](test::Backend validBackend) { return backend == validBackend; })) {
-        std::cerr << "Specified an invalid backend. Only GL and Vulkan are available" << std::endl;
+        std::cerr << "Specified an invalid backend. Only OpenGL is available" << std::endl;
         return 1;
     }
 

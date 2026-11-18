@@ -149,6 +149,7 @@ struct MetalContext {
     // Once set, GPU retirement was not proven; deferred destruction and pool reuse are disabled.
     bool metal4Quarantined = false;
     id metal4TemporalScaler = nil;
+    uintptr_t metal4TemporalHistoryId = 0;
     uint32_t metal4TemporalInputWidth = 0;
     uint32_t metal4TemporalInputHeight = 0;
     uint32_t metal4TemporalOutputWidth = 0;
@@ -161,6 +162,7 @@ struct MetalContext {
     bool metal4TemporalFailed = false;
     // Optional MetalFX temporal denoised scaler, cached by input/output dimensions and formats.
     id metal4TemporalDenoisedScaler = nil;
+    uintptr_t metal4TemporalDenoisedHistoryId = 0;
     uint32_t metal4TemporalDenoisedInputWidth = 0;
     uint32_t metal4TemporalDenoisedInputHeight = 0;
     uint32_t metal4TemporalDenoisedOutputWidth = 0;

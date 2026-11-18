@@ -52,8 +52,6 @@ Shader createShader(DriverApi& api, Cleanup& cleanup, Backend backend) {
 }
 
 TEST_F(BackendTest, RenderExternalImage) {
-    SKIP_IF(Backend::VULKAN, "b/453777319");
-    SKIP_IF(Backend::WEBGPU, "External images aren't supported in WebGPU");
     SKIP_IF(Backend::OPENGL, "b//510158903");
     SKIP_IF(SkipEnvironment(OperatingSystem::CI, Backend::OPENGL), "b/453758594");
     auto& api = getDriverApi();
@@ -156,8 +154,6 @@ TEST_F(BackendTest, RenderExternalImage) {
 }
 
 TEST_F(BackendTest, RenderExternalImage420FullRange) {
-    SKIP_IF(Backend::VULKAN, "External CV images are not supported here");
-    SKIP_IF(Backend::WEBGPU, "External CV images are not supported here");
     SKIP_IF(Backend::OPENGL, "External CV images are not supported here");
     auto& api = getDriverApi();
     constexpr uint32_t size = 64;
@@ -249,8 +245,6 @@ TEST_F(BackendTest, RenderExternalImage420FullRange) {
 }
 
 TEST_F(BackendTest, RenderToCVPixelBufferSwapChain) {
-    SKIP_IF(Backend::VULKAN, "CVPixelBuffer swap chains are Metal-specific");
-    SKIP_IF(Backend::WEBGPU, "CVPixelBuffer swap chains are Metal-specific");
     SKIP_IF(Backend::OPENGL, "CVPixelBuffer swap chains are Metal-specific");
     constexpr uint32_t size = 32;
     CFDictionaryRef surfaceAttributes = CFDictionaryCreate(kCFAllocatorDefault, nullptr, nullptr, 0,
@@ -294,8 +288,6 @@ TEST_F(BackendTest, RenderToCVPixelBufferSwapChain) {
 }
 
 TEST_F(BackendTest, FenceSignalsAfterCVPixelBufferRender) {
-    SKIP_IF(Backend::VULKAN, "CVPixelBuffer swap chains are Metal-specific");
-    SKIP_IF(Backend::WEBGPU, "CVPixelBuffer swap chains are Metal-specific");
     SKIP_IF(Backend::OPENGL, "CVPixelBuffer swap chains are Metal-specific");
     constexpr uint32_t size = 32;
     CFDictionaryRef surfaceAttributes = CFDictionaryCreate(kCFAllocatorDefault, nullptr, nullptr, 0,
@@ -354,8 +346,6 @@ TEST_F(BackendTest, FenceSignalsAfterCVPixelBufferRender) {
 }
 
 TEST_F(BackendTest, Metal4ReadbackCompletesWithoutTrailingMetal3Commit) {
-    SKIP_IF(Backend::VULKAN, "External CV images are not supported here");
-    SKIP_IF(Backend::WEBGPU, "External CV images are not supported here");
     SKIP_IF(Backend::OPENGL, "External CV images are not supported here");
     const char* enabled = std::getenv("FILAMENT_METAL4_HYBRID");
     const char* pure = std::getenv("FILAMENT_METAL4_PURE");
@@ -439,8 +429,6 @@ TEST_F(BackendTest, Metal4ReadbackCompletesWithoutTrailingMetal3Commit) {
 }
 
 TEST_F(BackendTest, ReadExternal420PlanesAfterDestroy) {
-    SKIP_IF(Backend::VULKAN, "External CV images are not supported here");
-    SKIP_IF(Backend::WEBGPU, "External CV images are not supported here");
     SKIP_IF(Backend::OPENGL, "External CV images are not supported here");
     constexpr uint32_t width = 16;
     constexpr uint32_t height = 16;
@@ -523,8 +511,6 @@ TEST_F(BackendTest, ReadExternal420PlanesAfterDestroy) {
 }
 
 TEST_F(BackendTest, ExternalBGRAReflectsLaterCPUUpdate) {
-    SKIP_IF(Backend::VULKAN, "External CV images are not supported here");
-    SKIP_IF(Backend::WEBGPU, "External CV images are not supported here");
     SKIP_IF(Backend::OPENGL, "External CV images are not supported here");
     constexpr uint32_t size = 16;
     CFDictionaryRef surfaceAttributes = CFDictionaryCreate(kCFAllocatorDefault, nullptr, nullptr, 0,
@@ -585,8 +571,6 @@ TEST_F(BackendTest, ExternalBGRAReflectsLaterCPUUpdate) {
 }
 
 TEST_F(BackendTest, ReadConverted420AfterDestroy) {
-    SKIP_IF(Backend::VULKAN, "External CV images are not supported here");
-    SKIP_IF(Backend::WEBGPU, "External CV images are not supported here");
     SKIP_IF(Backend::OPENGL, "External CV images are not supported here");
     // Not divisible by the 16x16 conversion threadgroup; exercise bounds and padded CV rows.
     constexpr uint32_t size = 18;
@@ -656,8 +640,6 @@ TEST_F(BackendTest, ReadConverted420AfterDestroy) {
 }
 
 TEST_F(BackendTest, RenderExternalImageHandle) {
-    SKIP_IF(Backend::VULKAN, "b/453777319");
-    SKIP_IF(Backend::WEBGPU, "External images aren't supported in WebGPU");
     SKIP_IF(Backend::OPENGL, "b/510158903");
     SKIP_IF(SkipEnvironment(OperatingSystem::CI, Backend::OPENGL), "b/453758594");
     auto& api = getDriverApi();

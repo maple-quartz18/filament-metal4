@@ -90,19 +90,7 @@ struct DynamicResolutionOptions {
     bool homogeneousScaling = false;
 
     /**
-     * Upscaling quality
-     * <ul>
-     * <li>LOW:    bilinear filtered blit. Fastest, poor quality</li>
-     * <li>MEDIUM: Qualcomm Snapdragon Game Super Resolution (SGSR) 1.0</li>
-     * <li>HIGH:   AMD FidelityFX FSR1 w/ mobile optimizations</li>
-     * <li>ULTRA:  AMD FidelityFX FSR1</li>
-     * </ul>
-     *      FSR1 and SGSR require a well anti-aliased (MSAA or TAA), noise free scene.
-     *      Avoid FXAA and dithering.
-     *
-     * <p>The default upscaling quality is set to LOW.</p>
-     *
-     * <p>caveat: currently, <code>quality</code> is always set to LOW if the View is TRANSLUCENT.</p>
+     * Controls texture LOD bias for plain dynamic resolution. MetalFX uses its own bias.
      */
     QualityLevel quality = QualityLevel::LOW;
 };
@@ -196,136 +184,6 @@ struct BloomOptions {
     float haloRadius = 0.4f;
     /** hdr threshold for the halo */
     float haloThreshold = 10.0f;
-};
-
-/**
- * Options to control large-scale fog in the scene. Materials can enable the <code>linearFog</code> property,
- * which uses a simplified, linear equation for fog calculation; in this mode, the heightFalloff
- * is ignored as well as the mipmap selection in IBL or skyColor mode.
- */
-struct FogOptions {
-    /**
-     * Distance in world units [m] from the camera to where the fog starts ( >= 0.0 )
-     */
-    float distance = 0.0f;
-
-    /**
-     * Distance in world units [m] after which the fog calculation is disabled.
-     * This can be used to exclude the skybox, which is desirable if it already contains clouds or
-     * fog. The default value is +infinity which applies the fog to everything.
-     *
-     * <p>Note: The SkyBox is typically at a distance of 1e19 in world space (depending on the near
-     * plane distance and projection used though).</p>
-     */
-    float cutOffDistance = INFINITY;
-
-    /**
-     * fog's maximum opacity between 0 and 1. Ignored in <code>linearFog</code> mode.
-     */
-    float maximumOpacity = 1.0f;
-
-    /**
-     * Fog's floor in world units [m]. This sets the "sea level".
-     */
-    float height = 0.0f;
-
-    /**
-     * How fast the fog dissipates with the altitude. heightFalloff has a unit of [1/m].
-     * It can be expressed as 1/H, where H is the altitude change in world units [m] that causes a
-     * factor 2.78 (e) change in fog density.
-     *
-     * <p>A falloff of 0 means the fog density is constant everywhere and may result is slightly
-     * faster computations.</p>
-     *
-     * <p>In <code>linearFog</code> mode, only use to compute the slope of the linear equation. Completely
-     * ignored if set to 0.</p>
-     */
-    float heightFalloff = 1.0f;
-
-    /**
-     *  Fog's color is used for ambient light in-scattering, a good value is
-     *  to use the average of the ambient light, possibly tinted towards blue
-     *  for outdoors environments. Color component's values should be between 0 and 1, values
-     *  above one are allowed but could create a non energy-conservative fog (this is dependant
-     *  on the IBL's intensity as well).
-     *
-     *  <p>We assume that our fog has no absorption and therefore all the light it scatters out
-     *  becomes ambient light in-scattering and has lost all directionality, i.e.: scattering is
-     *  isotropic. This somewhat simulates Rayleigh scattering.</p>
-     *
-     *  <p>This value is used as a tint instead, when fogColorFromIbl is enabled.</p>
-     *
-     *  @see #fogColorFromIbl
-     */
-    LinearColor color = { 1.0f, 1.0f, 1.0f };
-
-    /**
-     * Extinction factor in [1/m] at an altitude 'height'. The extinction factor controls how much
-     * light is absorbed and out-scattered per unit of distance. Each unit of extinction reduces
-     * the incoming light to 37% of its original value.
-     *
-     * <p>Note: The extinction factor is related to the fog density, it's usually some constant K times
-     * the density at sea level (more specifically at fog height). The constant K depends on
-     * the composition of the fog/atmosphere.</p>
-     *
-     * <p>For historical reason this parameter is called <code>density</code>.</p>
-     *
-     * <p>In <code>linearFog</code> mode this is the slope of the linear equation if heightFalloff is set to 0.
-     * Otherwise, heightFalloff affects the slope calculation such that it matches the slope of
-     * the standard equation at the camera height.</p>
-     */
-    float density = 0.1f;
-
-    /**
-     * Distance in world units [m] from the camera where the Sun in-scattering starts.
-     * Ignored in <code>linearFog</code> mode.
-     */
-    float inScatteringStart = 0.0f;
-
-    /**
-     * Very inaccurately simulates the Sun's in-scattering. That is, the light from the sun that
-     * is scattered (by the fog) towards the camera.
-     * Size of the Sun in-scattering (>0 to activate). Good values are >> 1 (e.g. ~10 - 100).
-     * Smaller values result is a larger scattering size.
-     * Ignored in <code>linearFog</code> mode.
-     */
-    float inScatteringSize = -1.0f;
-
-    /**
-     * The fog color will be sampled from the IBL in the view direction and tinted by <code>color</code>.
-     * Depending on the scene this can produce very convincing results.
-     *
-     * <p>This simulates a more anisotropic phase-function.</p>
-     *
-     * <p><code>fogColorFromIbl</code> is ignored when skyTexture is specified.</p>
-     *
-     * @see #skyColor
-     */
-    bool fogColorFromIbl = false;
-
-    /**
-     * skyTexture must be a mipmapped cubemap. When provided, the fog color will be sampled from
-     * this texture, higher resolution mip levels will be used for objects at the far clip plane,
-     * and lower resolution mip levels for objects closer to the camera. The skyTexture should
-     * typically be heavily blurred; a typical way to produce this texture is to blur the base
-     * level with a strong gaussian filter or even an irradiance filter and then generate mip
-     * levels as usual. How blurred the base level is somewhat of an artistic decision.
-     *
-     * <p>This simulates a more anisotropic phase-function.</p>
-     *
-     * <p><code>fogColorFromIbl</code> is ignored when skyTexture is specified.</p>
-     *
-     * <p>In <code>linearFog</code> mode mipmap level 0 is always used.</p>
-     *
-     * @see Texture
-     * @see #fogColorFromIbl
-     */
-    Texture* skyColor = nullptr;    // %codegen_skip_json% %codegen_skip_javascript%
-
-    /**
-     * Enable or disable large-scale fog
-     */
-    bool enabled = false;
 };
 
 /**
@@ -556,126 +414,6 @@ struct MultiSampleAntiAliasingOptions {
 };
 
 /**
- * Options for Temporal Anti-aliasing (TAA)
- * Most TAA parameters are extremely costly to change, as they will trigger the TAA post-process
- * shaders to be recompiled. These options should be changed or set during initialization.
- * `filterWidth`, `feedback` and `jitterPattern`, however, can be changed at any time.
- *
- * <p><code>feedback</code> of 0.1 effectively accumulates a maximum of 19 samples in steady state.
- * see "A Survey of Temporal Antialiasing Techniques" by Lei Yang and all for more information.</p>
- *
- * @see #setTemporalAntiAliasingOptions
- */
-struct TemporalAntiAliasingOptions {
-    /** @deprecated has no effect. */
-    float filterWidth = 1.0f;
-
-    /** history feedback, between 0 (maximum temporal AA) and 1 (no temporal AA). */
-    float feedback = 0.12f;
-
-    /** texture lod bias (typically between -1.0 and 0.0) */
-    float lodBias = -1.0f;
-
-    /** post-TAA sharpen, especially useful when upscaling is true. */
-    float sharpness = 0.0f;
-
-    /** enables or disables temporal anti-aliasing */
-    bool enabled = false;
-
-    /** Upscaling factor. Disables Dynamic Resolution. [BETA] */
-    float upscaling = 1.0f;
-
-    enum class BoxType : uint8_t {
-        /** use an AABB neighborhood */
-        AABB,
-        /** use both AABB and variance */
-        AABB_VARIANCE
-    };
-
-    enum class BoxClipping : uint8_t {
-        /** Accurate box clipping */
-        ACCURATE,
-        /** clamping */
-        CLAMP,
-        /** no rejections (use for debugging) */
-        NONE
-    };
-
-    enum class JitterPattern : uint8_t {
-        /** 4-samples, rotated grid sampling */
-        RGSS_X4,
-        /** 4-samples, uniform grid in helix sequence */
-        UNIFORM_HELIX_X4,
-        /** 8-samples of halton 2,3 */
-        HALTON_23_X8,
-        /** 16-samples of halton 2,3 */
-        HALTON_23_X16,
-        /** 32-samples of halton 2,3 */
-        HALTON_23_X32
-    };
-
-    /** whether to filter the history buffer */
-    bool filterHistory = true;
-
-    /** whether to apply the reconstruction filter to the input */
-    bool filterInput = true;
-
-    /** whether to use the YcoCg color-space for history rejection */
-    bool useYCoCg = false;
-
-    /** set to true for HDR content */
-    bool hdr = true;
-
-    /** type of color gamut box */
-    BoxType boxType = BoxType::AABB;
-
-    /** clipping algorithm */
-    BoxClipping boxClipping = BoxClipping::ACCURATE;
-
-    /** Jitter Pattern */
-    JitterPattern jitterPattern = JitterPattern::HALTON_23_X16;
-
-    /** High values increases ghosting artefact, lower values increases jittering, range [0.6, 1.25] */
-    float varianceGamma = 0.7f;
-
-    /** adjust the feedback dynamically to reduce flickering */
-    bool preventFlickering = false;
-
-    /** whether to apply history reprojection (debug option) */
-    bool historyReprojection = true;
-
-    /** relaxes history rejection under low camera motion to reduce flickering on static content */
-    bool motionAdaptiveHistory = false;
-
-    /** camera motion threshold in texels above which history rejection is applied at full strength */
-    float motionDeltaThreshold = 1.0f;
-
-    /** minimum history clamping strength when the camera is static, in (0, 1] */
-    float minBoxStrength = 0.1f;
-
-    /** minimum history feedback scale when the camera is static, in (0, 1] */
-    float minAlphaStrength = 0.3f;
-
-    /** normalized depth threshold below which distant/sky pixels always use full history rejection */
-    float skyDepthThreshold = 0.001f;
-
-    /** number of frames to maintain full history rejection after camera motion stops (0 to disable) */
-    float motionHoldFrames = 12.0f;
-
-    /** enables depth-based disocclusion detection to reduce ghosting around moving objects */
-    bool depthDisocclusion = false;
-
-    /** depth difference threshold for disocclusion detection */
-    float disocclusionDepthThreshold = 0.001f;
-
-    /** reduces false disocclusions on thin static geometry at a higher GPU cost */
-    bool disocclusionHistoryNeighborhood = true;
-
-    /** uses a wider reconstruction filter kernel for higher sharpness at 1:1 resolution, at a higher GPU cost */
-    bool exactLanczosSupport = false;
-};
-
-/**
  * Options for Screen-space Reflections.
  * @see #setScreenSpaceReflectionsOptions
  */
@@ -709,7 +447,7 @@ struct GuardBandOptions {
  * They capture the rigid motion of renderables (TransformManager and InstanceBuffer transforms)
  * and of the camera. Skinning/morphing deformation and the VIEW/DEVICE vertex domains are not
  * captured.
- * TAA uses motion vectors automatically when they are enabled.
+ * MetalFX temporal reconstruction enables motion vectors for its own passes when supported.
  *
  * @see View::setMotionVectorsOptions
  */

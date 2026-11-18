@@ -209,9 +209,6 @@ ShaderLanguage getShaderLanguage(const Backend& backend) {
     switch (backend) {
         case Backend::METAL:
             return ShaderLanguage::MSL;
-        case Backend::WEBGPU:
-            return ShaderLanguage::WGSL;
-        case Backend::VULKAN:
         case Backend::NOOP:
         case Backend::OPENGL:
         default: {

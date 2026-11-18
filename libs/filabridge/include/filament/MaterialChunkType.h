@@ -41,11 +41,7 @@ enum UTILS_PUBLIC ChunkType : uint64_t {
     MaterialUib = charTo64bitNum("MAT_UIB "),
     MaterialSib = charTo64bitNum("MAT_SIB "),
     MaterialSubpass = charTo64bitNum("MAT_SUB "),
-    MaterialGlsl = charTo64bitNum("MAT_GLSL"),
-    MaterialEssl1 = charTo64bitNum("MAT_ESS1"),
-    MaterialSpirv = charTo64bitNum("MAT_SPIR"),
     MaterialMetal = charTo64bitNum("MAT_METL"),
-    MaterialWgsl = charTo64bitNum("MAT_WGSL"),
     MaterialMetalLibrary = charTo64bitNum("MAT_MLIB"),
     MaterialShaderModels = charTo64bitNum("MAT_SMDL"),
     MaterialBindingUniformInfo = charTo64bitNum("MAT_UFRM"),
@@ -99,7 +95,6 @@ enum UTILS_PUBLIC ChunkType : uint64_t {
     MaterialStereoscopicType = charTo64bitNum("MAT_STER"),
 
     DictionaryText = charTo64bitNum("DIC_TEXT"),
-    DictionarySpirv = charTo64bitNum("DIC_SPIR"),
     DictionaryMetalLibrary = charTo64bitNum("DIC_MLIB"),
 
     MaterialCrc32 = charTo64bitNum("MAT_CRC "),

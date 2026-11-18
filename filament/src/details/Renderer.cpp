@@ -341,31 +341,16 @@ void FRenderer::setVsyncTime(uint64_t const steadyClockTimeNano) noexcept {
     mVsyncSteadyClockTimeNano = steadyClockTimeNano;
 }
 
-std::pair<float, float2> FRenderer::prepareUpscaler(float2 const scale,
-        TemporalAntiAliasingOptions const& taaOptions,
+std::pair<float, float2> FRenderer::prepareUpscaler(float2 const scale, bool const metalFx,
         DynamicResolutionOptions const& dsrOptions) {
+    if (metalFx) {
+        return { std::log2(std::min(scale.x, scale.y)) - 1.0f, scale };
+    }
     float bias = 0.0f;
-    float2 derivativesScale{ 1.0f };
     if (dsrOptions.enabled && dsrOptions.quality >= QualityLevel::HIGH) {
         bias = std::log2(std::min(scale.x, scale.y));
     }
-    if (taaOptions.enabled) {
-        bias += taaOptions.lodBias;
-        if (taaOptions.upscaling > 1.0f) {
-            // Rasterization happens at render resolution while the frame is presented at
-            // `upscaling` times that, so the texture footprint per rasterized pixel is
-            // `upscaling` times the footprint per presented pixel -- one mip too blurry per
-            // doubling. This is the same term dynamic resolution applies above, for the same
-            // reason, and it is a correctness term rather than a sharpening one.
-            //
-            // derivativesScale below does NOT cover it: that scales the normal derivatives
-            // geometric specular antialiasing filters over (see normalFiltering() in
-            // surface_shading_lit.fs), which has nothing to do with mip selection.
-            bias -= std::log2(taaOptions.upscaling);
-            derivativesScale = 1.0f / taaOptions.upscaling;
-        }
-    }
-    return { bias, derivativesScale };
+    return { bias, float2{ 1.0f } };
 }
 
 void FRenderer::skipFrame(uint64_t const vsyncSteadyClockTimeNano) {
@@ -816,14 +801,12 @@ void FRenderer::renderJob(DriverApi& driver, LinearAllocatorArena& arena, FView&
     bool hasScreenSpaceRefraction = false;
     bool hasColorGrading = hasPostProcess;
     bool hasDithering = view.getDithering() == Dithering::TEMPORAL;
-    bool hasFXAA = view.getAntiAliasing() == AntiAliasing::FXAA;
     float2 scale = view.updateScale(engine, mFrameInfoManager.getLastFrameInfo(), mFrameRateOptions, mDisplayInfo);
     auto msaaOptions = view.getMultiSampleAntiAliasingOptions();
     auto dsrOptions = view.getDynamicResolutionOptions();
     auto bloomOptions = view.getBloomOptions();
     auto dofOptions = view.getDepthOfFieldOptions();
     auto aoOptions = view.getAmbientOcclusionOptions();
-    auto taaOptions = view.getTemporalAntiAliasingOptions();
     auto vignetteOptions = view.getVignetteOptions();
     auto colorGrading = view.getColorGrading();
     auto ssReflectionsOptions = view.getScreenSpaceReflectionsOptions();
@@ -832,7 +815,7 @@ void FRenderer::renderJob(DriverApi& driver, LinearAllocatorArena& arena, FView&
             engine.getConfig().stereoscopicType == StereoscopicType::MULTIVIEW;
     bool useMetal4TemporalDenoised = false;
     bool useMetal4Temporal = false;
-    if (hasPostProcess && !isRenderingMultiview &&
+    if (view.evaluateMotionVectorsActive(engine, true) &&
             view.getBlendMode() != BlendMode::TRANSLUCENT &&
             engine.getBackend() == Backend::METAL) {
         useMetal4TemporalDenoised = engine.debug.renderer.metal4_temporal_denoised &&
@@ -841,15 +824,12 @@ void FRenderer::renderJob(DriverApi& driver, LinearAllocatorArena& arena, FView&
                 engine.debug.renderer.metal4_temporal &&
                 driver.isMetal4TemporalSupported();
         if (useMetal4TemporalDenoised || useMetal4Temporal) {
-            // MetalFX supplies temporal anti-aliasing/upscaling for this opt-in path. Keep the
-            // existing TAA options as its jitter/history source, but force object vectors on and
-            // use single-sample scene attachments as the initial configuration.
-            taaOptions.enabled = true;
-            view.setMotionVectorsOptions({ .enabled = true });
+            // MetalFX takes single-sample scene inputs and cannot downscale.
             msaaOptions.enabled = false;
-            msaaOptions.sampleCount = 0;
+            scale = min(scale, float2{ 1.0f });
         }
     }
+    const bool useMetal4TemporalReconstruction = useMetal4TemporalDenoised || useMetal4Temporal;
     // FIXME: This is to override some settings that are not supported for multiview at the moment.
     // Remove this when all features are supported.
     if (isRenderingMultiview) {
@@ -866,23 +846,9 @@ void FRenderer::renderJob(DriverApi& driver, LinearAllocatorArena& arena, FView&
         dofOptions.enabled = false;
         bloomOptions.enabled = false;
         vignetteOptions.enabled = false;
-        taaOptions.enabled = false;
         hasColorGrading = false;
         hasDithering = false;
-        hasFXAA = false;
         scale = 1.0f;
-    } else {
-        // Note: the TAA material is configured after FView::prepare(), see below.
-        if (taaOptions.enabled) {
-            if (taaOptions.upscaling > 1.0f) {
-                // for now TAA upscaling is incompatible with regular dsr
-                dsrOptions.enabled = false;
-                // also, upscaling doesn't work well with quater-resolution SSAO
-                aoOptions.resolution = 1.0;
-                // Currently we only support a fixed TAA upscaling ratio
-                scale = 1.0f / taaOptions.upscaling;
-            }
-        }
     }
 
     const bool blendModeTranslucent = view.getBlendMode() == BlendMode::TRANSLUCENT;
@@ -898,13 +864,12 @@ void FRenderer::renderJob(DriverApi& driver, LinearAllocatorArena& arena, FView&
     const bool isSubpassPossible =
              msaaSampleCount <= 1 &&
              hasColorGrading &&
-             !bloomOptions.enabled && !dofOptions.enabled && !taaOptions.enabled;
+             !bloomOptions.enabled && !dofOptions.enabled && !useMetal4TemporalReconstruction;
 
     // whether we're scaled at all
     bool scaled = any(notEqual(scale, float2(1.0f)));
 
-    // asSubpass is disabled with TAA (although it's supported) because performance was degraded
-    // on qualcomm hardware -- we might need a backend dependent toggle at some point
+    // MetalFX reconstructs linear HDR color before color grading.
     const PostProcessManager::ColorGradingConfig colorGradingConfig{
             .asSubpass =
                     isSubpassPossible &&
@@ -917,9 +882,8 @@ void FRenderer::renderJob(DriverApi& driver, LinearAllocatorArena& arena, FView&
                     hasColorGrading &&
                     !engine.debug.renderer.disable_subpasses,
             .translucent = needsAlphaChannel,
-            .outputLuminance = hasFXAA || scaled, // ignored by translucent variants (false)
             .dithering = hasDithering,
-            .ldrFormat = (hasColorGrading && (hasFXAA || scaled)) ?
+            .ldrFormat = (hasColorGrading && scaled) ?
                     TextureFormat::RGBA8 : getLdrFormat(needsAlphaChannel)
     };
 
@@ -945,14 +909,9 @@ void FRenderer::renderJob(DriverApi& driver, LinearAllocatorArena& arena, FView&
 
     CameraInfo cameraInfo = view.computeCameraInfo(engine);
 
-    // If fxaa and scaling are not enabled, we're essentially in a very fast rendering path -- in
-    // this case, we would need an extra blit to "resolve" the buffer padding (because there are no
-    // other pass that can do it as a side effect). In this case, it is better to skip the padding,
-    // which won't be helping much.
-    const bool useMetal4TemporalReconstruction =
-            useMetal4TemporalDenoised || useMetal4Temporal;
-    const bool noBufferPadding = useMetal4TemporalReconstruction || (isSubpassPossible &&
-            !hasFXAA && !scaled) || engine.debug.renderer.disable_buffer_padding;
+    // Without scaling, the subpass path would need an extra blit to remove buffer padding.
+    const bool noBufferPadding = useMetal4TemporalReconstruction ||
+            (isSubpassPossible && !scaled) || engine.debug.renderer.disable_buffer_padding;
 
     // guardBand must be a multiple of 16 to guarantee the same exact rendering up to 4 mip levels.
     float const guardBand = useMetal4TemporalReconstruction ? 0.0f :
@@ -1013,14 +972,16 @@ void FRenderer::renderJob(DriverApi& driver, LinearAllocatorArena& arena, FView&
         xvp.bottom = int32_t(guardBand);
     }
 
-    // The taaCameraInfo is the taa-jittered cameraInfo. It must be used for the color pass.
-    // TODO: what's unclear is whether it should be used for other passes (e.g. SSR, DoF,
-    //       structure). For now it's only used for the color pass, but should revisit.
-    auto taaCameraInfo = cameraInfo;
-    if (UTILS_UNLIKELY(taaOptions.enabled)) {
-        // Apply the TAA jitter to everything after the structure pass, starting with the color pass.
-        ppm.TaaJitterCamera(svp, taaOptions, view.getFrameHistory(),
-                &FrameHistoryEntry::taa, &taaCameraInfo);
+    auto jitteredCameraInfo = cameraInfo;
+    float2 metalFxJitter{};
+    if (useMetal4TemporalReconstruction) {
+        using Mode = FrameHistoryEntry::MetalFxTemporal::Mode;
+        auto& history = view.getFrameHistory();
+        auto const& previous = history.getPrevious().metalFx;
+        auto& current = history.getCurrent().metalFx;
+        current.mode = useMetal4TemporalDenoised ? Mode::DENOISED : Mode::TEMPORAL;
+        current.frameIndex = previous.mode == current.mode ? previous.frameIndex + 1 : 0;
+        metalFxJitter = ppm.prepareMetalFxJitter(svp, current.frameIndex, jitteredCameraInfo);
     }
 
     /*
@@ -1048,8 +1009,10 @@ void FRenderer::renderJob(DriverApi& driver, LinearAllocatorArena& arena, FView&
      * updated again during the frame.
      */
 
-    auto [bias, derivativeScale] = prepareUpscaler(scale, taaOptions, dsrOptions);
-    view.prepare(engine, driver, arena, svp, taaCameraInfo, getShaderUserTime(), needsAlphaChannel);
+    auto [bias, derivativeScale] = prepareUpscaler(scale, useMetal4TemporalReconstruction,
+            dsrOptions);
+    view.prepare(engine, driver, arena, svp, jitteredCameraInfo, getShaderUserTime(),
+            needsAlphaChannel, useMetal4TemporalReconstruction);
     view.prepareLodBias(bias, derivativeScale);
     view.prepareSSAO(aoOptions);
     view.prepareSSR(engine, cameraInfo, ssrConfig.lodOffset, ssReflectionsOptions);
@@ -1083,13 +1046,6 @@ void FRenderer::renderJob(DriverApi& driver, LinearAllocatorArena& arena, FView&
         ds.prepareMaterialGlobals(view.getMaterialGlobals());
     }
 
-    // This configures post-process materials by setting constant parameters. This must happen
-    // after FView::prepare(), which latches the motion vectors state for this frame.
-    if (taaOptions.enabled) {
-        ppm.configureTemporalAntiAliasingMaterial(driver, taaOptions,
-                view.isMotionVectorsActive());
-    }
-
     /*
      * Motion vectors: record this render's camera, and update the PER_VIEW UBO of the object
      * motion vectors pass. It's never updated again after this point.
@@ -1100,7 +1056,7 @@ void FRenderer::renderJob(DriverApi& driver, LinearAllocatorArena& arena, FView&
         FrameHistory& frameHistory = view.getFrameHistory();
         auto const& previous = frameHistory.getPrevious().motionVectors;
 
-        // The unjittered clip-from-user-world matrix, which is also TAA's projection.
+        // Store the unjittered clip-from-user-world matrix for the next frame.
         frameHistory.getCurrent().motionVectors = {
                 .projection = cameraInfo.projection * cameraInfo.getUserViewMatrix(),
                 .clipTransform = cameraInfo.clipTransform,
@@ -1108,13 +1064,13 @@ void FRenderer::renderJob(DriverApi& driver, LinearAllocatorArena& arena, FView&
 
         // Without a previous render, or when nothing moved, the object motion vectors are all
         // zero, so the pass is skipped.
-        hasObjectMotionVectorsPass = (useMetal4TemporalDenoised || useMetal4Temporal) ||
+        hasObjectMotionVectorsPass = useMetal4TemporalReconstruction ||
                 (previous.valid && view.hasMovingRenderables());
         if (hasObjectMotionVectorsPass) {
             MotionVectorsDescriptorSet& ds = ppm.getMotionVectorsDescriptorSet();
-            // The coverage must match the color pass's depth buffer, which TAA samples, so this
+            // The coverage must match the color pass's depth buffer, which MetalFX samples, so this
             // uses the jittered camera and the same viewport as the color pass.
-            ds.prepareCamera(engine, taaCameraInfo);
+            ds.prepareCamera(engine, jitteredCameraInfo);
             ds.prepareTime(engine, getShaderUserTime());
             ds.prepareViewport(svp, xvp);
             ds.prepareLodBias(bias, derivativeScale);
@@ -1142,10 +1098,6 @@ void FRenderer::renderJob(DriverApi& driver, LinearAllocatorArena& arena, FView&
     RenderPass::RenderFlags renderFlags = 0;
     if (view.hasShadowing())                renderFlags |= RenderPass::HAS_SHADOWING;
     if (view.isFrontFaceWindingInverted())  renderFlags |= RenderPass::HAS_INVERSE_FRONT_FACES;
-    if (UTILS_UNLIKELY(view.hasFog() && engine.features.material.enable_fog_as_postprocess)) {
-        renderFlags |= RenderPass::HAS_FOG_AS_POSTPROCESS;
-    }
-
     RenderPassBuilder passBuilder(commandArena);
     passBuilder.renderFlags(renderFlags);
 
@@ -1153,7 +1105,6 @@ void FRenderer::renderJob(DriverApi& driver, LinearAllocatorArena& arena, FView&
     specKey.setDynamicLighting(view.hasDynamicLighting());
     specKey.setExtraDirectionalLights(view.hasExtraDirectionalLights());
     specKey.setDirectionalLighting(view.hasDirectionalLighting());
-    specKey.setFog(view.hasFog());
     passBuilder.dynamicSpecConstKey(specKey);
 
     Variant variant;
@@ -1247,7 +1198,6 @@ void FRenderer::renderJob(DriverApi& driver, LinearAllocatorArena& arena, FView&
             .enabledStencilBuffer = view.isStencilBufferEnabled(),
             .featureLevel = mFeatureLevel,
             .isAutoDepthResolveSupported = mIsAutoDepthResolveSupported,
-            .fogAsPostProcess = view.hasFog() && engine.features.material.enable_fog_as_postprocess,
     };
 
     /*
@@ -1406,9 +1356,9 @@ void FRenderer::renderJob(DriverApi& driver, LinearAllocatorArena& arena, FView&
             RenderPass::Pass::DEPTH,
             RenderPass::CustomCommand::PROLOGUE,
             0, [&ppm, &driver, &view, isRenderingMultiview] {
-                // set the per-view descriptor set (always unlit, no ssr, no fog, no vsm)
+                // set the per-view descriptor set (always unlit, no ssr, no vsm)
                 auto const& ds = view.getColorPassDescriptorSet(ShadowType::PCF)[
-                        ColorPassDescriptorSet::getIndex(false, false, false)];
+                        ColorPassDescriptorSet::getIndex(false, false)];
                 ds.bind(driver, DescriptorSetBindingPoints::PER_VIEW);
 
                 Variant::type_t variant = isRenderingMultiview ? Variant::STE : 0;
@@ -1419,9 +1369,9 @@ void FRenderer::renderJob(DriverApi& driver, LinearAllocatorArena& arena, FView&
                 RenderPass::Pass::DEPTH,
                 RenderPass::CustomCommand::PROLOGUE,
                 0, [&ppm, &driver, &view] {
-                    // set the per-view descriptor set (always unlit, no ssr, no fog, no vsm)
+                    // set the per-view descriptor set (always unlit, no ssr, no vsm)
                     auto const& ds = view.getColorPassDescriptorSet(ShadowType::PCF)[
-                            ColorPassDescriptorSet::getIndex(false, false, false)];
+                            ColorPassDescriptorSet::getIndex(false, false)];
                     ds.bind(driver, DescriptorSetBindingPoints::PER_VIEW);
 
                     ppm.clearAncillaryBuffers(driver, TargetBufferFlags::DEPTH, 0);
@@ -1432,32 +1382,13 @@ void FRenderer::renderJob(DriverApi& driver, LinearAllocatorArena& arena, FView&
         }
     });
 
-    // color-grading as subpass is done either by the color pass or the TAA pass if any
-    auto colorGradingConfigForColor = colorGradingConfig;
-    colorGradingConfigForColor.asSubpass = colorGradingConfigForColor.asSubpass && !taaOptions.enabled;
-
-    if (config.fogAsPostProcess) {
-        // append for command at the end of the opaque pass
-
-        passBuilder.customCommand(CONFIG_RENDERPASS_CHANNEL_COUNT - 1, // should be user defined
-                RenderPass::Pass::COLOR,
-                RenderPass::CustomCommand::EPILOGUE,
-                0, [&ppm, &driver, &view]() {
-                    // set the per-view descriptor set (always unlit, no ssr, no fog, no vsm)
-                    auto const& ds = view.getColorPassDescriptorSet(ShadowType::PCF)[
-                            ColorPassDescriptorSet::getIndex(false, false, false)];
-                    ds.bind(driver, DescriptorSetBindingPoints::PER_VIEW);
-                    ppm.fog(driver);
-                });
-    }
-
-    if (colorGradingConfigForColor.asSubpass) {
+    if (colorGradingConfig.asSubpass) {
         // append color grading subpass after all other passes
         passBuilder.customCommand(CONFIG_RENDERPASS_CHANNEL_COUNT - 1,
                 RenderPass::Pass::BLENDED,
                 RenderPass::CustomCommand::EPILOGUE,
-                0, [&ppm, &driver, colorGradingConfigForColor] {
-                    ppm.colorGradingSubpass(driver, colorGradingConfigForColor);
+                0, [&ppm, &driver, colorGradingConfig] {
+                    ppm.colorGradingSubpass(driver, colorGradingConfig);
                 });
     } else if (colorGradingConfig.customResolve) {
         // append custom resolve subpass after all other passes
@@ -1516,7 +1447,7 @@ void FRenderer::renderJob(DriverApi& driver, LinearAllocatorArena& arena, FView&
                 .ssr = ssrConfig.ssr,
                 .structure = structure
             },
-            colorBufferDesc, config, colorGradingConfigForColor, pass.getExecutor());
+            colorBufferDesc, config, colorGradingConfig, pass.getExecutor());
 
     if (UTILS_UNLIKELY(hasScreenSpaceRefraction)) {
         // This cancels the colorPass() call above if refraction is active.
@@ -1526,14 +1457,14 @@ void FRenderer::renderJob(DriverApi& driver, LinearAllocatorArena& arena, FView&
                         .ssao = blackboard.get<FrameGraphTexture>("ssao"),
                         .ssr = ssrConfig.ssr,
                 .structure = structure
-            }, config, ssrConfig, colorGradingConfigForColor,
+            }, config, ssrConfig, colorGradingConfig,
              pass, firstRefractionCommand);
     }
 
     if (colorGradingConfig.customResolve) {
         assert_invariant(fg.getDescriptor(colorPassOutput.linearColor).samples <= 1);
         // TODO: we have to "uncompress" (i.e. detonemap) the color buffer here because it's used
-        //       by many other passes (Bloom, TAA, DoF, etc...). We could make this more
+        //       by many other passes (Bloom, DoF, etc.). We could make this more
         //       efficient by using ARM_shader_framebuffer_fetch. We use a load/store (i.e.
         //       subpass) here because it's more convenient.
         colorPassOutput.linearColor =
@@ -1545,7 +1476,6 @@ void FRenderer::renderJob(DriverApi& driver, LinearAllocatorArena& arena, FView&
         struct ExportSSRHistoryData {
             FrameGraphId<FrameGraphTexture> history;
         };
-        // FIXME: should we use the TAA-modified cameraInfo here or not? (we are).
         mat4 const projection = cameraInfo.projection * cameraInfo.getUserViewMatrix();
         fg.addPass<ExportSSRHistoryData>("Export SSR history",
                 [&](FrameGraph::Builder& builder, auto& data) {
@@ -1573,14 +1503,14 @@ void FRenderer::renderJob(DriverApi& driver, LinearAllocatorArena& arena, FView&
     // input can change below
     FrameGraphId<FrameGraphTexture> input = postProcessInput;
 
-    // Resolve depth -- which might be needed because of TAA or DoF. This pass will be culled
+    // Resolve depth if needed for post-processing. This pass will be culled
     // if the depth is not used below or if the depth is not MS (e.g. it could have been
     // auto-resolved).
     // In practice, this is used on Vulkan and older Metal devices.
     auto depth = ppm.resolve(fg, "Resolved Depth Buffer", colorPassOutput.depth, { .levels = 1 });
 
     // The depth and object motion vectors have the layout of the color pass's buffers (for the
-    // debug view, before TAA's upscaling changes svp and xvp).
+    // debug view, before MetalFX changes svp and xvp).
     filament::Viewport const motionVectorsSvp = svp;
     filament::Viewport const motionVectorsXvp = xvp;
 
@@ -1624,23 +1554,17 @@ void FRenderer::renderJob(DriverApi& driver, LinearAllocatorArena& arena, FView&
         input = ppm.debugShadowCascades(fg, view.getShadowMapManager(), input, depth);
     }
 
-    // TODO: DoF should be applied here, before TAA -- but if we do this it'll result in a lot of
-    //       fireflies due to the instability of the highlights. This can be fixed with a
-    //       dedicated TAA pass for the DoF, as explained in
-    //       "Life of a Bokeh" by Guillaume Abadie, SIGGRAPH 2018
-
     // Temporal reconstruction for color pass.
-    if (useMetal4TemporalDenoised || useMetal4Temporal) {
+    if (useMetal4TemporalReconstruction) {
         auto const objectMotionVectors = blackboard.get<FrameGraphTexture>("objectMotionVectors");
         if (useMetal4TemporalDenoised) {
             input = ppm.metal4TemporalDenoised(fg, materialSemanticPassBuilder, renderFlags,
                     variant.hasStereo(), colorPassOutput.linearColor, depth,
-                    objectMotionVectors, xvp, vp, cameraInfo, view.getFrameHistory(),
-                    !view.getFrameHistory().getPrevious().taa.color.handle);
+                    objectMotionVectors, xvp, vp, cameraInfo, metalFxJitter,
+                    view.getFrameHistory());
         } else {
             input = ppm.metal4Temporal(fg, colorPassOutput.linearColor, depth,
-                    objectMotionVectors, xvp, vp, cameraInfo, view.getFrameHistory(),
-                    !view.getFrameHistory().getPrevious().taa.color.handle);
+                    objectMotionVectors, vp, cameraInfo, metalFxJitter, view.getFrameHistory());
         }
         scale = 1.0f;
         scaled = false;
@@ -1648,33 +1572,7 @@ void FRenderer::renderJob(DriverApi& driver, LinearAllocatorArena& arena, FView&
         svp.width = metalFxInputDesc.width;
         svp.height = metalFxInputDesc.height;
         xvp = { 0, 0, metalFxInputDesc.width, metalFxInputDesc.height };
-    } else if (taaOptions.enabled) {
-            // null unless a visible renderable moved while motion vectors are active
-            auto const objectMotionVectors = hasObjectMotionVectorsPass ?
-                blackboard.get<FrameGraphTexture>("objectMotionVectors") :
-                FrameGraphId<FrameGraphTexture>{};
-            input = ppm.taa(fg, input, depth, objectMotionVectors, xvp, vp,
-                 view.getFrameHistory(), &FrameHistoryEntry::taa,
-                  taaOptions, colorGradingConfig);
-            if (taaOptions.upscaling > 1.0f) {
-                scale = 1.0f;
-                scaled = false;
-
-                // xvp = vp;
-                // xvp.left = xvp.bottom = 0;
-                // svp = xvp;
-
-                UTILS_UNUSED_IN_RELEASE auto const& inputDesc = fg.getDescriptor(input);
-                svp.width = inputDesc.width;
-                svp.height = inputDesc.height;
-                // FIXME: this rounds xvp incorrectly
-
-                xvp.left   *= taaOptions.upscaling;
-                xvp.bottom *= taaOptions.upscaling;
-                xvp.width  *= taaOptions.upscaling;
-                xvp.height *= taaOptions.upscaling;
-            }
-        }
+    }
 
     // --------------------------------------------------------------------------------------------
     // Post Processing...
@@ -1703,7 +1601,7 @@ void FRenderer::renderJob(DriverApi& driver, LinearAllocatorArena& arena, FView&
             // Generate the bloom buffer, which is stored in the blackboard as "bloom". This is
             // consumed by the colorGrading pass and will be culled if colorGrading is disabled.
             auto [bloom_, flare_] = ppm.bloom(fg, input, TextureFormat::R11F_G11F_B10F,
-                    bloomOptions, taaOptions, scale);
+                    bloomOptions, scale);
             bloom = bloom_;
             flare = flare_;
         }
@@ -1720,28 +1618,14 @@ void FRenderer::renderJob(DriverApi& driver, LinearAllocatorArena& arena, FView&
             }
         }
 
-        if (hasFXAA) {
-            bool const preserveAlphaChannel =
-                    // we're transparent -- alpha channel has user data
-                    needsAlphaChannel ||
-                    // the color-grading pass outputted the luminance channel, and we have an upscaling pass
-                    (hasColorGrading && colorGradingConfig.outputLuminance && scaled);
-            input = ppm.fxaa(fg, input, xvp, colorGradingConfig.ldrFormat, preserveAlphaChannel);
-            // the padded buffer is resolved now
-            xvp.left = xvp.bottom = 0;
-            svp = xvp;
-        }
-
         if (scaled) {
-            // upscale() below always performs the final blending if needed (View in `TRANSLUCENT`
-            // mode). So we can set `mightNeedFinalBlit` to `false` to avoid an extra copy.
+            // The scaling blit also blends translucent views, so no extra copy is needed.
             mightNeedFinalBlit = false;
             auto viewport = DEBUG_DYNAMIC_SCALING ? xvp : vp;
-            bool const sourceHasLuminance = !needsAlphaChannel &&
-                    (hasColorGrading && colorGradingConfig.outputLuminance);
-            input = ppm.upscale(fg, needsAlphaChannel, sourceHasLuminance, dsrOptions, input, xvp, {
-                .width = viewport.width, .height = viewport.height,
-                .format = colorGradingConfig.ldrFormat }, SamplerMagFilter::LINEAR);
+            input = ppm.blit(fg, needsAlphaChannel, input, xvp, {
+                    .width = viewport.width, .height = viewport.height,
+                    .format = colorGradingConfig.ldrFormat },
+                    SamplerMagFilter::LINEAR, SamplerMinFilter::LINEAR);
             // scaling has been applied, and offset removed
             xvp = viewport;
             xvp.left = xvp.bottom = 0;

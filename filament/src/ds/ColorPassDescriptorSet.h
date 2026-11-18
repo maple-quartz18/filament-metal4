@@ -47,10 +47,8 @@ class HwDescriptorSetLayoutFactory;
 
 struct AmbientOcclusionOptions;
 struct DynamicResolutionOptions;
-struct FogOptions;
 struct ScreenSpaceReflectionsOptions;
 struct SoftShadowOptions;
-struct TemporalAntiAliasingOptions;
 struct VsmShadowOptions;
 
 struct CameraInfo;
@@ -68,7 +66,7 @@ class ColorPassDescriptorSet {
 
 public:
 
-    static uint8_t getIndex(bool lit, bool ssr, bool fog)  noexcept;
+    static uint8_t getIndex(bool lit, bool ssr)  noexcept;
 
     ColorPassDescriptorSet(FEngine& engine, bool vsm,
             TypedUniformBuffer<PerViewUib>& uniforms) noexcept;
@@ -96,11 +94,7 @@ public:
             const Viewport& logicalViewport) noexcept;
 
     void prepareTime(FEngine& engine, math::float4 const& userTime) noexcept;
-    void prepareTemporalNoise(FEngine& engine, TemporalAntiAliasingOptions const& options) noexcept;
     void prepareExposure(float ev100) noexcept;
-    void prepareFog(FEngine& engine, const CameraInfo& cameraInfo,
-            math::mat4 const& fogTransform, FogOptions const& options,
-            FIndirectLight const* ibl) noexcept;
     void prepareStructure(TextureHandle structure) noexcept;
     void prepareSSAO(TextureHandle ssao, AmbientOcclusionOptions const& options) noexcept;
     void prepareBlending(bool needsAlphaChannel) noexcept;
@@ -150,7 +144,7 @@ public:
     bool isVSM() const noexcept { return mIsVsm; }
 
 private:
-    static constexpr size_t DESCRIPTOR_LAYOUT_COUNT = 8;
+    static constexpr size_t DESCRIPTOR_LAYOUT_COUNT = 4;
 
     void setSampler(backend::descriptor_binding_t binding,
             backend::TextureHandle th, backend::SamplerParams params) noexcept;

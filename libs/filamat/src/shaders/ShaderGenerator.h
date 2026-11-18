@@ -20,12 +20,12 @@
 
 #include "MaterialInfo.h"
 
+#include <filamat/MaterialBuilder.h>
+
 #include <private/filament/EngineEnums.h>
 #include <private/filament/Variant.h>
 
 #include <filament/MaterialEnums.h>
-
-#include <filamat/MaterialBuilder.h>
 
 #include <backend/DriverEnums.h>
 
@@ -35,8 +35,6 @@
 #include <string>
 
 namespace filamat {
-
-class CodeGenerator;
 
 class ShaderGenerator {
 public:
@@ -53,73 +51,24 @@ public:
             size_t vertexLineOffset,
             MaterialBuilder::MaterialDomain materialDomain) noexcept;
 
-    std::string createSurfaceVertexProgram(filament::backend::ShaderModel shaderModel,
-            MaterialBuilder::TargetApi targetApi, MaterialBuilder::TargetLanguage targetLanguage,
-            MaterialBuilder::FeatureLevel featureLevel,
-            MaterialInfo const& material, filament::Variant variant,
-            filament::Interpolation interpolation,
-            filament::VertexDomain vertexDomain, uint32_t apiLevel) const noexcept;
-
-    std::string createSurfaceFragmentProgram(filament::backend::ShaderModel shaderModel,
-            MaterialBuilder::TargetApi targetApi, MaterialBuilder::TargetLanguage targetLanguage,
-            MaterialBuilder::FeatureLevel featureLevel,
-            MaterialInfo const& material, filament::Variant variant,
-            filament::Interpolation interpolation,
-            filament::UserVariantFilterMask variantFilter, uint32_t apiLevel) const noexcept;
-
-    std::string createSurfaceComputeProgram(filament::backend::ShaderModel shaderModel,
-            MaterialBuilder::TargetApi targetApi, MaterialBuilder::TargetLanguage targetLanguage,
-            MaterialBuilder::FeatureLevel featureLevel,
+    // Direct Metal source generation emits native-MSL stage interfaces, descriptor bindings,
+    // motion-vector transforms, and the initial unlit material parameter path.
+    std::string createSurfaceVertexMslProgram(
+            filament::Variant variant, filament::backend::FeatureLevel featureLevel,
             MaterialInfo const& material, uint32_t apiLevel) const noexcept;
 
-    /**
-     * When a GLSL shader is optimized we run it through an intermediate SPIR-V
-     * representation. Unfortunately external samplers cannot be used with SPIR-V
-     * at this time, so we must transform them into regular 2D samplers. This
-     * fixup step can be used to turn the samplers back into external samplers after
-     * the optimizations have been applied.
-     */
-    static void fixupExternalSamplers(filament::backend::ShaderModel sm, std::string& shader,
-            MaterialBuilder::FeatureLevel featureLevel,
-            MaterialInfo const& material) noexcept;
+    std::string createSurfaceFragmentMslProgram(
+            filament::Variant variant, filament::backend::FeatureLevel featureLevel,
+            MaterialInfo const& material, uint32_t apiLevel) const noexcept;
+
+    static std::string createFullscreenVertexMslProgram(
+            MaterialInfo const& material, bool applyViewport);
+    static std::string createColorGradingFragmentMslProgram(
+            MaterialInfo const& material, bool subpass, bool translucent);
+    static std::string createBlitFragmentMslProgram(MaterialInfo const& material);
+    static std::string createDebugMotionVectorsFragmentMslProgram(MaterialInfo const& material);
 
 private:
-    static void generateVertexDomainDefines(utils::io::sstream& out,
-            filament::VertexDomain domain) noexcept;
-
-    static void generateSurfaceMaterialVariantProperties(utils::io::sstream& out,
-            MaterialBuilder::PropertyList const properties,
-            const MaterialBuilder::PreprocessorDefineList& defines) noexcept;
-
-    static void generateSurfaceMaterialVariantDefines(utils::io::sstream& out,
-            filament::backend::ShaderStage stage,
-            MaterialBuilder::FeatureLevel featureLevel,
-            MaterialInfo const& material, filament::Variant variant) noexcept;
-
-    static void generatePostProcessMaterialVariantDefines(utils::io::sstream& out,
-            filament::backend::ShaderStage stage,
-            MaterialBuilder::FeatureLevel featureLevel,
-            MaterialInfo const& material, filament::PostProcessVariant variant) noexcept;
-
-    static void generateUserSpecConstants(
-            const CodeGenerator& cg, utils::io::sstream& fs,
-            MaterialBuilder::ConstantList const& constants);
-
-    std::string createPostProcessVertexProgram(filament::backend::ShaderModel sm,
-            MaterialBuilder::TargetApi targetApi, MaterialBuilder::TargetLanguage targetLanguage,
-            MaterialBuilder::FeatureLevel featureLevel,
-            MaterialInfo const& material, filament::Variant::type_t variantKey,
-            uint32_t apiLevel) const noexcept;
-
-    std::string createPostProcessFragmentProgram(filament::backend::ShaderModel sm,
-            MaterialBuilder::TargetApi targetApi, MaterialBuilder::TargetLanguage targetLanguage,
-            MaterialBuilder::FeatureLevel featureLevel,
-            MaterialInfo const& material, filament::Variant::type_t variantKey,
-            uint32_t apiLevel) const noexcept;
-
-    static void appendShader(utils::io::sstream& ss,
-            const utils::CString& shader, size_t lineOffset) noexcept;
-
     static bool hasSkinningOrMorphing(
             filament::Variant variant,
             MaterialBuilder::FeatureLevel featureLevel) noexcept;
@@ -132,6 +81,7 @@ private:
 
     MaterialBuilder::PropertyList mProperties;
     MaterialBuilder::VariableList mVariables;
+    uint32_t mPositionVaryingMask = 0;
     MaterialBuilder::OutputList mOutputs;
     MaterialBuilder::MaterialDomain mMaterialDomain;
     MaterialBuilder::PreprocessorDefineList mDefines;

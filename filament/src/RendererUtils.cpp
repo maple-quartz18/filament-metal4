@@ -93,7 +93,7 @@ RendererUtils::ColorPassOutput RendererUtils::colorPass(
                     }
                 }
 
-                if (config.hasContactShadows || config.fogAsPostProcess) {
+                if (config.hasContactShadows) {
                     data.structure = colorPassInput.structure;
                     assert_invariant(data.structure);
                     data.structure = builder.sample(data.structure);
@@ -235,10 +235,6 @@ RendererUtils::ColorPassOutput RendererUtils::colorPass(
 
                 // set shadow sampler
                 view.prepareShadowMapping(engine, shadows);
-
-                if (config.fogAsPostProcess) {
-                    engine.getPostProcessManager().fogPrepare(driver);
-                }
 
                 view.commitDescriptorSet(driver);
 

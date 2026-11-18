@@ -84,12 +84,12 @@ FILAMENT_METAL4_PURE=1
 FILAMENT_METAL4_TEMPORAL_DENOISED=1
 ```
 
-It reuses Filament's existing TAA `FrameHistory`, camera jitter, unjittered matrices and object
-motion-vector pass. Each scaler is cached and encoded through `Metal4CommandBatch`; all input/output
-allocations are resident on the existing Metal 4 timeline, with an `MTLFence` retained by the
-batch. The first configuration forces `MSAA=0x` (`enabled=false`, `sampleCount=0`); removing both
-environment variables restores the
-existing TAA/MSAA fallback.
+Both modes use a MetalFX-specific jitter sequence and the shared object motion-vector pass.
+The scaler owns the temporal history; the driver resets it when the input configuration or
+the source View changes. Each scaler is encoded through `Metal4CommandBatch`, which makes
+its input/output allocations resident and retains its `MTLFence`. Scene inputs are
+single-sampled while MetalFX is active. Disabling both modes draws without temporal
+reconstruction and allows the View's regular MSAA settings.
 
 The Denoised path now builds a real material semantic MRT using internal `GBUF` and
 `GBUF_OVERLAY` variants. Opaque/masked draws write normal, diffuse albedo, specular albedo and
@@ -99,12 +99,11 @@ The normal is world-space encoded to `[0,1]` and the roughness is the material's
 packages without the optional variants retain the clear fallback for their pixels. A
 `TRANSLUCENT` view still uses the existing fallback.
 
-The macOS viewer UI no longer exposes the implementation name `TAA`: its View panel exposes
-`TEMPORAL` and `DENOISED`. The two controls are mutually exclusive and toggle the registered
+The macOS viewer's View panel exposes `MetalFX Temporal` and `MetalFX Denoised`.
+The two controls are mutually exclusive and toggle the registered
 `d.renderer.metal4_temporal` / `d.renderer.metal4_temporal_denoised` properties at runtime; they
 are effective only on pure Metal 4 with a supported scaler. The UI disables the `MSAA 4x` control
-while either MetalFX mode is active, while turning both modes off restores the normal TAA/MSAA
-fallback settings.
+while either MetalFX mode is active.
 
 ## CoreVideo external images
 

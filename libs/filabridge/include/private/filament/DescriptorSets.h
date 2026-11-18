@@ -35,13 +35,13 @@ backend::DescriptorSetLayout const& getPerRenderableLayout() noexcept;
 
 backend::DescriptorSetLayout getPerViewDescriptorSetLayout(
         MaterialDomain domain,
-        bool isLit, bool isSSR, bool hasFog,
+        bool isLit, bool isSSR,
         bool isShadowSampler2D) noexcept;
 
 backend::DescriptorSetLayout getPerViewDescriptorSetLayoutWithVariant(
         Variant variant,
         MaterialDomain domain,
-        bool isLit, bool isSSR, bool hasFog) noexcept;
+        bool isLit, bool isSSR) noexcept;
 
 utils::CString getDescriptorName(
         DescriptorSetBindingPoints set,

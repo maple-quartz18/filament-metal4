@@ -56,7 +56,6 @@ static const char* DEFAULT_AUTOMATION = R"TXT([
         },
         "permute": {
             "view.msaa.enabled": [false, true],
-            "view.taa.enabled": [false, true],
             "view.antiAliasing": ["NONE", "FXAA"],
             "view.ssao.enabled": [false, true],
             "view.screenSpaceReflections.enabled": [false, true],

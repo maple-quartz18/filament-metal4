@@ -250,7 +250,6 @@ TEST_F(BlitTest, Metal4CopyBetweenNativeSwapChains) {
 
 TEST_F(BlitTest, ColorMagnify) {
     // b/453757697: MESA glBlitFramebuffer linear interpolation fallback precision slightly mismatches.
-    SKIP_IF(SkipEnvironment(OperatingSystem::CI, Backend::VULKAN), "b/453777397");
 
     auto& api = getDriverApi();
     mCleanup.addPostCall([&]() { executeCommands(); });

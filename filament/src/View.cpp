@@ -139,14 +139,6 @@ View::AntiAliasing View::getAntiAliasing() const noexcept {
     return downcast(this)->getAntiAliasing();
 }
 
-void View::setTemporalAntiAliasingOptions(TemporalAntiAliasingOptions options) noexcept {
-    downcast(this)->setTemporalAntiAliasingOptions(options);
-}
-
-const View::TemporalAntiAliasingOptions& View::getTemporalAntiAliasingOptions() const noexcept {
-    return downcast(this)->getTemporalAntiAliasingOptions();
-}
-
 void View::setMultiSampleAntiAliasingOptions(MultiSampleAntiAliasingOptions const options) noexcept {
     downcast(this)->setMultiSampleAntiAliasingOptions(options);
 }
@@ -291,14 +283,6 @@ View::BloomOptions View::getBloomOptions() const noexcept {
     return downcast(this)->getBloomOptions();
 }
 
-void View::setFogOptions(FogOptions options) noexcept {
-    downcast(this)->setFogOptions(options);
-}
-
-View::FogOptions View::getFogOptions() const noexcept {
-    return downcast(this)->getFogOptions();
-}
-
 void View::setDepthOfFieldOptions(DepthOfFieldOptions options) noexcept {
     downcast(this)->setDepthOfFieldOptions(options);
 }
@@ -370,10 +354,6 @@ void View::setMaterialGlobal(uint32_t const index, math::float4 const& value) {
 
 math::float4 View::getMaterialGlobal(uint32_t const index) const {
     return downcast(this)->getMaterialGlobal(index);
-}
-
-utils::Entity View::getFogEntity() const noexcept {
-    return downcast(this)->getFogEntity();
 }
 
 int32_t View::getVisibleRenderableCount() const noexcept {

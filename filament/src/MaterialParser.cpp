@@ -62,16 +62,11 @@ namespace filament {
 
 constexpr std::pair<ChunkType, ChunkType> shaderLanguageToTags(ShaderLanguage const language) {
     switch (language) {
-        case ShaderLanguage::ESSL3:
-            return { MaterialGlsl, DictionaryText };
         case ShaderLanguage::ESSL1:
-            return { MaterialEssl1, DictionaryText };
+        case ShaderLanguage::ESSL3:
+            return {};
         case ShaderLanguage::MSL:
             return { MaterialMetal, DictionaryText };
-        case ShaderLanguage::WGSL:
-            return { MaterialWgsl, DictionaryText };
-        case ShaderLanguage::SPIRV:
-            return { MaterialSpirv, DictionarySpirv };
         case ShaderLanguage::METAL_LIBRARY:
             return { MaterialMetalLibrary, DictionaryMetalLibrary };
         case ShaderLanguage::UNSPECIFIED:

@@ -43,7 +43,6 @@
 #include <utils/debug.h>
 #include <utils/Logger.h>
 
-#include <math/mat3.h>
 #include <math/mat4.h>
 #include <math/scalar.h>
 #include <math/vec2.h>
@@ -55,8 +54,6 @@
 #include <cmath>
 #include <cstddef>
 #include <cstring>
-#include <limits>
-#include <random>
 
 #include <stdint.h>
 
@@ -66,7 +63,7 @@ using namespace backend;
 using namespace math;
 
 uint8_t ColorPassDescriptorSet::getIndex(
-        bool const lit, bool const ssr, bool const fog) noexcept {
+        bool const lit, bool const ssr) noexcept {
 
     uint8_t index = 0;
 
@@ -80,11 +77,6 @@ uint8_t ColorPassDescriptorSet::getIndex(
         index |= 0x2;
     }
 
-    if (fog) {
-        // this will remove samplers needed for fog
-        index |= 0x4;
-    }
-
     assert_invariant(index < DESCRIPTOR_LAYOUT_COUNT);
     return index;
 }
@@ -94,17 +86,15 @@ ColorPassDescriptorSet::ColorPassDescriptorSet(FEngine& engine, bool const vsm,
     : mUniforms(uniforms), mIsVsm(vsm) {
     for (bool const lit: { false, true }) {
         for (bool const ssr: { false, true }) {
-            for (bool const fog: { false, true }) {
-                auto const index = getIndex(lit, ssr, fog);
-                mDescriptorSetLayout[index] = {
-                        engine.getDescriptorSetLayoutFactory(),
-                        engine.getDriverApi(),
-                        descriptor_sets::getPerViewDescriptorSetLayout(
-                                MaterialDomain::SURFACE, lit, ssr, fog, vsm)
-                };
-                mDescriptorSet[index] = DescriptorSet{
-                        "ColorPassDescriptorSet", mDescriptorSetLayout[index] };
-            }
+            auto const index = getIndex(lit, ssr);
+            mDescriptorSetLayout[index] = {
+                    engine.getDescriptorSetLayoutFactory(),
+                    engine.getDriverApi(),
+                    descriptor_sets::getPerViewDescriptorSetLayout(
+                            MaterialDomain::SURFACE, lit, ssr, vsm)
+            };
+            mDescriptorSet[index] = DescriptorSet{
+                    "ColorPassDescriptorSet", mDescriptorSetLayout[index] };
         }
     }
 
@@ -167,107 +157,6 @@ void ColorPassDescriptorSet::prepareViewport(
 
 void ColorPassDescriptorSet::prepareTime(FEngine& engine, float4 const& userTime) noexcept {
     PerViewDescriptorSetUtils::prepareTime(mUniforms.edit(), engine, userTime);
-}
-
-void ColorPassDescriptorSet::prepareTemporalNoise(FEngine& engine,
-        TemporalAntiAliasingOptions const& options) noexcept {
-    std::uniform_real_distribution<float> uniformDistribution{ 0.0f, 1.0f };
-    auto& s = mUniforms.edit();
-    const float temporalNoise = uniformDistribution(engine.getRandomEngine());
-    s.temporalNoise = options.enabled ? temporalNoise : 0.0f;
-}
-
-void ColorPassDescriptorSet::prepareFog(FEngine& engine, const CameraInfo& cameraInfo,
-        mat4 const& userWorldFromFog, FogOptions const& options, FIndirectLight const* ibl) noexcept {
-
-    auto packHalf2x16 = [](half2 v) -> uint32_t {
-        short2 s;
-        memcpy(&s[0], &v[0], sizeof(s));
-        return s.y << 16 | s.x;
-    };
-
-    // Fog should be calculated in the "user's world coordinates" so that it's not
-    // affected by the IBL rotation.
-    // fogFromWorldMatrix below is only used to transform the view vector in the shader, which is
-    // why we store the cofactor matrix.
-
-    mat4f const viewFromWorld       = cameraInfo.view;
-    mat4 const worldFromUserWorld   = cameraInfo.worldTransform;
-    mat4 const worldFromFog         = worldFromUserWorld * userWorldFromFog;
-    mat4 const viewFromFog          = viewFromWorld * worldFromFog;
-
-    mat4 const fogFromView          = inverse(viewFromFog);
-    mat3 const fogFromWorld         = inverse(worldFromFog.upperLeft());
-
-    // camera position relative to the fog's origin
-    auto const userCameraPosition = fogFromView[3].xyz;
-
-    const float heightFalloff = std::max(0.0f, options.heightFalloff);
-
-    // precalculate the constant part of density integral
-    const float density = -float(heightFalloff * (userCameraPosition.y - options.height));
-
-    auto& s = mUniforms.edit();
-
-    // note: this code is written so that near/far/minLod/maxLod could be user settable
-    //       currently they're inferred.
-    Handle<HwTexture> fogColorTextureHandle;
-    if (options.skyColor) {
-        fogColorTextureHandle = downcast(options.skyColor)->getHwHandleForSampling();
-        half2 const minMaxMip{ 0.0f, float(options.skyColor->getLevels()) - 1.0f };
-        s.fogMinMaxMip = packHalf2x16(minMaxMip);
-        s.fogOneOverFarMinusNear = 1.0f / (cameraInfo.zf - cameraInfo.zn);
-        s.fogNearOverFarMinusNear = cameraInfo.zn / (cameraInfo.zf - cameraInfo.zn);
-    }
-    if (!fogColorTextureHandle && options.fogColorFromIbl) {
-        if (ibl) {
-            // When using the IBL, because we don't have mip levels, we don't have a mop to
-            // select based on the distance. However, we can cheat a little and use
-            // mip_roughnessOne-1 as the horizon base color and mip_roughnessOne as the near
-            // camera base color. This will give a distant fog that's a bit too sharp, but it
-            // improves the effect overall.
-            fogColorTextureHandle = ibl->getReflectionHwHandle();
-            float const levelCount = float(ibl->getLevelCount());
-            half2 const minMaxMip{ levelCount - 2.0f, levelCount - 1.0f };
-            s.fogMinMaxMip = packHalf2x16(minMaxMip);
-            s.fogOneOverFarMinusNear = 1.0f / (cameraInfo.zf - cameraInfo.zn);
-            s.fogNearOverFarMinusNear = cameraInfo.zn / (cameraInfo.zf - cameraInfo.zn);
-        }
-    }
-
-    setSampler(+PerViewBindingPoints::FOG,
-            fogColorTextureHandle ?
-                    fogColorTextureHandle : engine.getDummyCubemap()->getHwHandleForSampling(), SamplerParams{
-                    .filterMag = SamplerMagFilter::LINEAR,
-                    .filterMin = SamplerMinFilter::LINEAR_MIPMAP_LINEAR
-            });
-
-    // Fog calculation details:
-    // Optical path: (
-    //   f = heightFalloff
-    //   Te(y, z) = z * density * (exp(-f * eye_y) - exp(-f * eye_y - f * y)) / (f * y)
-    // Transmittance:
-    //   t(y , z) = exp(-Te(y, z))
-
-    // In Linear Mode, formally the slope of the linear equation is: dt(y,z)/dz(0, eye_y)
-    // (the derivative of the transmittance at distance 0 and camera height). When the height
-    // falloff is disabled, the density parameter exactly represents this value.
-    constexpr double EPSILON = std::numeric_limits<float>::epsilon();
-    double const f = heightFalloff;
-    double const eye = userCameraPosition.y - options.height;
-    double const dt = options.density * (f <= EPSILON ? 1.0 : (std::exp(-f * eye) - std::exp(-2.0 * f * eye)) / (f * eye));
-
-    s.fogStart             = options.distance;
-    s.fogMaxOpacity        = options.maximumOpacity;
-    s.fogHeightFalloff     = heightFalloff;
-    s.fogCutOffDistance    = options.cutOffDistance;
-    s.fogColor             = options.color;
-    s.fogDensity           = { options.density, density, options.density * std::exp(density) };
-    s.fogInscatteringStart = options.inScatteringStart;
-    s.fogInscatteringSize  = options.inScatteringSize;
-    s.fogColorFromIbl      = fogColorTextureHandle ? 1.0f : 0.0f;
-    s.fogFromWorldMatrix   = mat3f{ cof(fogFromWorld) };
-    s.fogLinearParams       = { dt, -dt * options.distance };
 }
 
 void ColorPassDescriptorSet::prepareSSAO(Handle<HwTexture> ssao,

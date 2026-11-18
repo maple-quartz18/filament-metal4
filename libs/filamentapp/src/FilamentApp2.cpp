@@ -49,9 +49,6 @@
 
 #include <backend/PixelBufferDescriptor.h>
 #include <backend/Platform.h>
-#if defined(FILAMENT_DRIVER_SUPPORTS_VULKAN)
-#include <backend/platforms/VulkanPlatform.h>
-#endif
 
 #include <utils/debug.h>
 #include <utils/EntityManager.h>
@@ -104,8 +101,6 @@ FilamentApp2::FilamentApp2(const Builder& builder)
           mResizeable(builder.mResizeable),
           mHeadless(builder.mDisplayManager->isHeadless()),
           mStereoscopicEyeCount(builder.mStereoscopicEyeCount),
-          mVulkanGPUHint(builder.mVulkanGPUHint),
-          mForcedWebGPUBackend(builder.mForcedWebGPUBackend),
           mAsynchronousMode(builder.mAsynchronousMode),
           mDisplayManager(builder.mDisplayManager),
           mDefaultAssetLoader(builder.mAssetLoader
@@ -145,11 +140,6 @@ void FilamentApp2::init() {
     Engine::Backend backend = mBackend;
 
     backend::Platform* platform = nullptr;
-    if (backend == Engine::Backend::VULKAN) {
-        platform = mVulkanPlatform = filament::app::createVulkanPlatform(mVulkanGPUHint.c_str());
-    } else if (backend == Engine::Backend::WEBGPU) {
-        platform = mWebGPUPlatform = filament::app::createWebGPUPlatform(mForcedWebGPUBackend);
-    }
 
     Engine::Config engineConfig = {
 #if defined(FILAMENT_SAMPLES_STEREO_TYPE_INSTANCED)
@@ -786,14 +776,6 @@ void FilamentApp2::shutdown() {
         mEngine = nullptr;
     }
 
-    if (mVulkanPlatform) {
-        filament::app::destroyVulkanPlatform(mVulkanPlatform);
-        mVulkanPlatform = nullptr;
-    }
-    if (mWebGPUPlatform) {
-        filament::app::destroyWebGPUPlatform(mWebGPUPlatform);
-        mWebGPUPlatform = nullptr;
-    }
 
     mInitialized = false;
 }

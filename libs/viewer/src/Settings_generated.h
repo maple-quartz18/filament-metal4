@@ -51,8 +51,6 @@ std::ostream& operator<<(std::ostream& out, BloomOptions::BlendMode in);
 int parse(jsmntok_t const* tokens, int i, const char* jsonChunk, BloomOptions* out);
 std::ostream& operator<<(std::ostream& out, const BloomOptions& in);
 
-int parse(jsmntok_t const* tokens, int i, const char* jsonChunk, FogOptions* out);
-std::ostream& operator<<(std::ostream& out, const FogOptions& in);
 
 int parse(jsmntok_t const* tokens, int i, const char* jsonChunk, DepthOfFieldOptions::Filter* out);
 std::ostream& operator<<(std::ostream& out, DepthOfFieldOptions::Filter in);
@@ -80,18 +78,6 @@ std::ostream& operator<<(std::ostream& out, const AmbientOcclusionOptions& in);
 
 int parse(jsmntok_t const* tokens, int i, const char* jsonChunk, MultiSampleAntiAliasingOptions* out);
 std::ostream& operator<<(std::ostream& out, const MultiSampleAntiAliasingOptions& in);
-
-int parse(jsmntok_t const* tokens, int i, const char* jsonChunk, TemporalAntiAliasingOptions::BoxType* out);
-std::ostream& operator<<(std::ostream& out, TemporalAntiAliasingOptions::BoxType in);
-
-int parse(jsmntok_t const* tokens, int i, const char* jsonChunk, TemporalAntiAliasingOptions::BoxClipping* out);
-std::ostream& operator<<(std::ostream& out, TemporalAntiAliasingOptions::BoxClipping in);
-
-int parse(jsmntok_t const* tokens, int i, const char* jsonChunk, TemporalAntiAliasingOptions::JitterPattern* out);
-std::ostream& operator<<(std::ostream& out, TemporalAntiAliasingOptions::JitterPattern in);
-
-int parse(jsmntok_t const* tokens, int i, const char* jsonChunk, TemporalAntiAliasingOptions* out);
-std::ostream& operator<<(std::ostream& out, const TemporalAntiAliasingOptions& in);
 
 int parse(jsmntok_t const* tokens, int i, const char* jsonChunk, ScreenSpaceReflectionsOptions* out);
 std::ostream& operator<<(std::ostream& out, const ScreenSpaceReflectionsOptions& in);

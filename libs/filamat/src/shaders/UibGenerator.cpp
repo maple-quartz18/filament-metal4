@@ -187,24 +187,8 @@ BufferInterfaceBlock const& UibGenerator::getPerViewUib() noexcept  {
             { "vsmLightBleedReduction",  0, Type::FLOAT                  },
             { "shadowSamplingType",      0, Type::UINT                   },
 
-            // ------------------------------------------------------------------------------------
-            // Fog [specialization constant: RUNTIME_CONFIG_HAS_FOG]
-            // ------------------------------------------------------------------------------------
-            { "fogDensity",              0, Type::FLOAT3,Precision::HIGH },
-            { "fogStart",                0, Type::FLOAT, Precision::HIGH, FeatureLevel::FEATURE_LEVEL_0 },
-            { "fogMaxOpacity",           0, Type::FLOAT, Precision::DEFAULT },
-            { "fogMinMaxMip",            0, Type::UINT,  Precision::HIGH },
-            { "fogHeightFalloff",        0, Type::FLOAT, Precision::HIGH },
-            { "fogCutOffDistance",       0, Type::FLOAT, Precision::HIGH, FeatureLevel::FEATURE_LEVEL_0 },
-            { "fogColor",                0, Type::FLOAT3, Precision::DEFAULT, FeatureLevel::FEATURE_LEVEL_0 },
-            { "fogColorFromIbl",         0, Type::FLOAT, Precision::DEFAULT },
-            { "fogInscatteringStart",    0, Type::FLOAT, Precision::HIGH },
-            { "fogInscatteringSize",     0, Type::FLOAT, Precision::DEFAULT },
-            { "fogOneOverFarMinusNear",  0, Type::FLOAT, Precision::HIGH },
-            { "fogNearOverFarMinusNear", 0, Type::FLOAT, Precision::HIGH },
-            { "fogFromWorldMatrix",      0, Type::MAT3, Precision::HIGH, FeatureLevel::FEATURE_LEVEL_0 },
-            { "fogLinearParams",         0, Type::FLOAT2, Precision::HIGH, FeatureLevel::FEATURE_LEVEL_0 },
-            { "fogReserved0",            0, Type::FLOAT2, Precision::HIGH },
+            { "reservedFrameUniforms", sizeof(PerViewUib::reservedFrameUniforms) / 16,
+                    Type::FLOAT4 },
 
             // ------------------------------------------------------------------------------------
             // Screen-space reflections [variant: SSR (i.e.: MNT | PCK | DEP | STE)]

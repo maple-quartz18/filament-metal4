@@ -751,8 +751,8 @@ FrameGraphId<FrameGraphTexture> ShadowMapManager::gaussianBlurSeparatedPass(
             ppm.bindPerRenderableDescriptorSet(driver);
 
             // get the material
-            auto const& separableGaussianBlur = ppm.getPostProcessMaterial("gaussian");
-            auto const ma = separableGaussianBlur.getMaterial(engine);
+            auto const& evsmGaussian = ppm.getPostProcessMaterial("gaussian");
+            auto const ma = evsmGaussian.getMaterial(engine);
 
             // Generates half of a Gaussian kernel (center + one side)
             auto generateGaussianWeights = [](std::array<float, 32>& weights,
@@ -1256,9 +1256,7 @@ ShadowMapManager::ShadowTechnique ShadowMapManager::updateCascadeShadowMaps(FEng
             .atlasDimension      = mTextureAtlasRequirements.size,
             .textureDimension    = uint16_t(options.mapSize),
             .shadowDimension     = uint16_t(options.mapSize - 2u),
-            .textureSpaceFlipped = engine.getBackend() == Backend::METAL ||
-                                   engine.getBackend() == Backend::VULKAN ||
-                                   engine.getBackend() == Backend::WEBGPU,
+            .textureSpaceFlipped = engine.getBackend() == Backend::METAL,
             .vsm                 = view.hasVSM() || view.hasPCSS()
     };
 
@@ -1420,9 +1418,7 @@ void ShadowMapManager::prepareSpotShadowMap(ShadowMap& shadowMap, FEngine& engin
             .atlasDimension      = mTextureAtlasRequirements.size,
             .textureDimension    = uint16_t(options.mapSize),
             .shadowDimension     = uint16_t(options.mapSize - 2u),
-            .textureSpaceFlipped = engine.getBackend() == Backend::METAL ||
-                                   engine.getBackend() == Backend::VULKAN ||
-                                   engine.getBackend() == Backend::WEBGPU,
+            .textureSpaceFlipped = engine.getBackend() == Backend::METAL,
             .vsm                 = view.hasVSM() || view.hasPCSS()
     };
 
@@ -1499,9 +1495,7 @@ void ShadowMapManager::preparePointShadowMap(ShadowMap& shadowMap,
             .atlasDimension      = mTextureAtlasRequirements.size,
             .textureDimension    = uint16_t(options.mapSize),
             .shadowDimension     = uint16_t(options.mapSize), // point-lights don't have a border
-            .textureSpaceFlipped = engine.getBackend() == Backend::METAL ||
-                                   engine.getBackend() == Backend::VULKAN ||
-                                   engine.getBackend() == Backend::WEBGPU,
+            .textureSpaceFlipped = engine.getBackend() == Backend::METAL,
             .vsm                 = view.hasVSM() || view.hasPCSS()
     };
 

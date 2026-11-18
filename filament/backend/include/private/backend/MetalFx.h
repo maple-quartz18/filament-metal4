@@ -46,6 +46,7 @@ struct Metal4TemporalConfig {
     uint32_t inputHeight = 0;
     uint32_t outputWidth = 0;
     uint32_t outputHeight = 0;
+    uintptr_t historyId = 0; // Opaque identity of the View's history; never dereferenced.
 
     float jitterOffsetX = 0.0f;
     float jitterOffsetY = 0.0f;

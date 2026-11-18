@@ -536,7 +536,6 @@ std::unique_ptr<FilamentApp2> createSampleApp(SampleConfig config,
 
             // and then, everything else at low priority, except STE, which is very uncommon.
             ma->compile(Material::CompilerPriorityQueue::LOW,
-                    UserVariantFilterBit::FOG |
                     UserVariantFilterBit::SKINNING |
                     UserVariantFilterBit::SSR |
                     UserVariantFilterBit::VSM);
@@ -552,7 +551,6 @@ std::unique_ptr<FilamentApp2> createSampleApp(SampleConfig config,
         auto ibl = app->filamentApp->getIBL();
         if (ibl) {
             app->viewer->setIndirectLight(ibl->getIndirectLight(), ibl->getSphericalHarmonics());
-            app->viewer->getSettings().view.fogSettings.fogColorTexture = ibl->getFogTexture();
         }
     };
 
@@ -649,7 +647,6 @@ std::unique_ptr<FilamentApp2> createSampleApp(SampleConfig config,
         auto& tcm = engine->getTransformManager();
         app->rootTransformEntity = engine->getEntityManager().create();
         tcm.create(app->rootTransformEntity);
-        tcm.create(view->getFogEntity());
 
         const bool batchMode = !app->batchFile.empty();
 
@@ -1129,7 +1126,7 @@ std::unique_ptr<FilamentApp2> createSampleApp(SampleConfig config,
         // showing the last stepped frame instead of cycling stale swap chain buffers. ImGui is
         // still updated every iteration (it runs before this), so the UI stays interactive even
         // while frozen; only its display is held. A step lets exactly one frame through, which
-        // is also what advances TAA's history by exactly one iteration.
+        // is also what advances MetalFX history by exactly one frame when enabled.
         auto const& debugSettings = app->viewer->getSettings().debug;
         if (debugSettings.frameStep) {
             if (app->frameStepRenderPending) {
@@ -1223,7 +1220,6 @@ std::unique_ptr<FilamentApp2> createSampleApp(SampleConfig config,
         TransformManager::Instance const& root = tcm.getInstance(app->rootTransformEntity);
         tcm.setParent(tcm.getInstance(camera.getEntity()), root);
         tcm.setParent(tcm.getInstance(app->asset->getRoot()), root);
-        tcm.setParent(tcm.getInstance(view->getFogEntity()), root);
 
         // these values represent a point somewhere on Earth's surface
         float const d = app->originIsFarAway ? app->originDistance : 0.0f;

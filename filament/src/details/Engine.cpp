@@ -423,8 +423,7 @@ void FEngine::init() {
 
     // Compute a clip-space [-1 to 1] to texture space [0 to 1] matrix, taking into account
     // backend differences.
-    const bool textureSpaceYFlipped = mBackend == Backend::METAL || mBackend == Backend::VULKAN ||
-                                      mBackend == Backend::WEBGPU;
+    const bool textureSpaceYFlipped = mBackend == Backend::METAL;
     if (textureSpaceYFlipped) {
         mUvFromClipMatrix = mat4f(mat4f::row_major_init{
                 0.5f,  0.0f,   0.0f, 0.5f,
@@ -1880,9 +1879,6 @@ FixedCapacityVector<DynamicSpecConstKey> FEngine::getMaterialCompileDynamicSpecC
     baseKey.setDynamicLighting(isMaterialLit && view->hasDynamicLighting());
     baseKey.setExtraDirectionalLights(isMaterialLit && view->hasExtraDirectionalLights());
     baseKey.setDirectionalLighting(isMaterialLit && view->hasDirectionalLighting());
-    // Note: fog can also be disabled per renderable (RenderableManager::setFogEnabled()); like
-    // the variant-based precompile before it, we only precompile the view-level choice here.
-    baseKey.setFog(view->hasFog());
 
     keys.push_back(baseKey);
 

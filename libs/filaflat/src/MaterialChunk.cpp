@@ -77,11 +77,7 @@ bool MaterialChunk::initialize(filamat::ChunkType const materialTag) {
     mMaterialTag = materialTag;
     mBase = unflattener.getCursor();
 
-    bool const isTextChunk = (
-            mMaterialTag == filamat::ChunkType::MaterialGlsl ||
-            mMaterialTag == filamat::ChunkType::MaterialEssl1 ||
-            mMaterialTag == filamat::ChunkType::MaterialWgsl ||
-            mMaterialTag == filamat::ChunkType::MaterialMetal);
+    bool const isTextChunk = mMaterialTag == filamat::ChunkType::MaterialMetal;
 
     if (isTextChunk) {
         if (!unflattener.read(&mSharedStrings)) return false;
@@ -323,12 +319,8 @@ bool MaterialChunk::hasShader(ShaderModel const model, Variant const variant, Sh
 bool MaterialChunk::getShader(ShaderContent& shaderContent, BlobDictionary const& dictionary,
         ShaderModel const shaderModel, filament::Variant const variant, ShaderStage const stage) const {
     switch (mMaterialTag) {
-        case filamat::ChunkType::MaterialGlsl:
-        case filamat::ChunkType::MaterialEssl1:
-        case filamat::ChunkType::MaterialWgsl:
         case filamat::ChunkType::MaterialMetal:
             return getTextShader(mUnflattener, dictionary, shaderContent, shaderModel, variant, stage);
-        case filamat::ChunkType::MaterialSpirv:
         case filamat::ChunkType::MaterialMetalLibrary:
             return getBinaryShader(dictionary, shaderContent, shaderModel, variant, stage);
         default:
@@ -374,11 +366,7 @@ void MaterialChunk::visitShaders(
 size_t MaterialChunk::getDictionaryOccurrences(std::vector<uint32_t>& outOccurrences) const {
     size_t totalIndicesSize = 0;
 
-    if (mBase == nullptr || (
-        mMaterialTag != filamat::ChunkType::MaterialGlsl &&
-        mMaterialTag != filamat::ChunkType::MaterialEssl1 &&
-        mMaterialTag != filamat::ChunkType::MaterialWgsl &&
-        mMaterialTag != filamat::ChunkType::MaterialMetal)) {
+    if (mBase == nullptr || mMaterialTag != filamat::ChunkType::MaterialMetal) {
         return 0;
     }
 

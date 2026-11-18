@@ -25,7 +25,6 @@
 #include "PostProcessManager.h"
 
 #include "FrameHistory.h"
-#include "fsr.h"
 #include "RenderPass.h"
 #include "ShadowMapManager.h"
 
@@ -48,17 +47,12 @@
 
 #include "generated/resources/materials.h"
 
-#include "materials/antiAliasing/fxaa/fxaa.h"
-#include "materials/antiAliasing/taa/taa.h"
 #include "materials/bloom/bloom.h"
 #include "materials/colorGrading/colorGrading.h"
 #include "materials/dof/dof.h"
 #include "materials/evsm/evsm.h"
 #include "materials/flare/flare.h"
-#include "materials/fog/fog.h"
-#include "materials/fsr/fsr.h"
 #include "materials/motionVectors/motionVectors.h"
-#include "materials/sgsr/sgsr.h"
 #include "materials/ssao/ssao.h"
 
 #include <private/filament/EngineEnums.h>
@@ -180,7 +174,7 @@ void PostProcessManager::PostProcessMaterial::loadMaterial(FEngine& engine) cons
     builder.package(mData, mSize);
     // PostProcessMaterials are lazily loaded on first use during FrameGraph execution, after
     // UboManager::beginFrame() has already run in FRenderer::beginFrame(). Any SURFACE-domain
-    // material here (e.g. clearDepth, fog) must disable UBO batching so its default instance can
+    // material here (e.g. clearDepth) must disable UBO batching so its default instance can
     // commit its descriptor set immediately without waiting for the next frame's UboManager slot
     // allocation.
     builder.uboBatching(Material::UboBatchingMode::DISABLED);
@@ -203,37 +197,8 @@ FMaterial* PostProcessManager::PostProcessMaterial::getMaterial(FEngine& engine)
 
 // ------------------------------------------------------------------------------------------------
 
-const PostProcessManager::JitterSequence<4> PostProcessManager::sRGSS4 = {{{
-        { 0.625f, 0.125f },
-        { 0.125f, 0.375f },
-        { 0.875f, 0.625f },
-        { 0.375f, 0.875f }
-}}};
-
-const PostProcessManager::JitterSequence<4> PostProcessManager::sUniformHelix4 = {{{
-        { 0.25f, 0.25f },
-        { 0.75f, 0.75f },
-        { 0.25f, 0.75f },
-        { 0.75f, 0.25f },
-}}};
-
-template<size_t COUNT>
-static constexpr auto halton() {
-    std::array<float2, COUNT> h;
-    for (size_t i = 0; i < COUNT; i++) {
-        h[i] = {
-                halton(i, 2),
-                halton(i, 3) };
-    }
-    return h;
-}
-
-const PostProcessManager::JitterSequence<32>
-        PostProcessManager::sHaltonSamples = { halton<32>() };
-
 PostProcessManager::PostProcessManager(FEngine& engine) noexcept
         : mEngine(engine),
-          mWorkaroundSplitEasu(false),
           mWorkaroundAllowReadOnlyAncillaryFeedbackLoop(false) {
     // don't use Engine here, it's not fully initialized yet
 }
@@ -306,22 +271,6 @@ static const PostProcessManager::StaticMaterialInfo sMaterialList[] = {
         { "blitArray",                  MATERIAL(MATERIALS, BLITARRAY) },
         { "blitDepth",                  MATERIAL(MATERIALS, BLITDEPTH) },
         { "clearDepth",                 MATERIAL(MATERIALS, CLEARDEPTH) },
-        { "separableGaussianBlur1",     MATERIAL(MATERIALS, SEPARABLEGAUSSIANBLUR),
-                { {"arraySampler", false}, {"componentCount", 1} } },
-        { "separableGaussianBlur1L",    MATERIAL(MATERIALS, SEPARABLEGAUSSIANBLUR),
-                { {"arraySampler", true }, {"componentCount", 1} } },
-        { "separableGaussianBlur2",     MATERIAL(MATERIALS, SEPARABLEGAUSSIANBLUR),
-                { {"arraySampler", false}, {"componentCount", 2} } },
-        { "separableGaussianBlur2L",    MATERIAL(MATERIALS, SEPARABLEGAUSSIANBLUR),
-                { {"arraySampler", true }, {"componentCount", 2} } },
-        { "separableGaussianBlur3",     MATERIAL(MATERIALS, SEPARABLEGAUSSIANBLUR),
-                { {"arraySampler", false}, {"componentCount", 3} } },
-        { "separableGaussianBlur3L",    MATERIAL(MATERIALS, SEPARABLEGAUSSIANBLUR),
-                { {"arraySampler", true }, {"componentCount", 3} } },
-        { "separableGaussianBlur4",     MATERIAL(MATERIALS, SEPARABLEGAUSSIANBLUR),
-                { {"arraySampler", false}, {"componentCount", 4} } },
-        { "separableGaussianBlur4L",    MATERIAL(MATERIALS, SEPARABLEGAUSSIANBLUR),
-                { {"arraySampler", true }, {"componentCount", 4} } },
         { "debugShadowCascades",        MATERIAL(MATERIALS, DEBUGSHADOWCASCADES) },
         { "resolveDepth",               MATERIAL(MATERIALS, RESOLVEDEPTH) },
         { "shadowmap",                  MATERIAL(MATERIALS, SHADOWMAP) },
@@ -330,14 +279,6 @@ static const PostProcessManager::StaticMaterialInfo sMaterialList[] = {
 void PostProcessManager::init() noexcept {
     auto& engine = mEngine;
     DriverApi& driver = engine.getDriverApi();
-
-    //debugRegistry.registerProperty("d.ssao.sampleCount", &engine.debug.ssao.sampleCount);
-    //debugRegistry.registerProperty("d.ssao.spiralTurns", &engine.debug.ssao.spiralTurns);
-    //debugRegistry.registerProperty("d.ssao.kernelSize", &engine.debug.ssao.kernelSize);
-    //debugRegistry.registerProperty("d.ssao.stddev", &engine.debug.ssao.stddev);
-    FDebugRegistry& debugRegistry = engine.getDebugRegistry();
-    debugRegistry.registerProperty("d.taa.visualize_disocclusion",
-            &engine.debug.taa.visualize_disocclusion);
 
     mFullScreenQuadRph = engine.getFullScreenRenderPrimitive();
     mFullScreenQuadVbih = engine.getFullScreenVertexBuffer()->getVertexBufferInfoHandle();
@@ -374,8 +315,6 @@ void PostProcessManager::init() noexcept {
     mStructureDescriptorSet.init(engine);
     mMotionVectorsDescriptorSet.init(engine);
 
-    mWorkaroundSplitEasu =
-            driver.isWorkaroundNeeded(Workaround::SPLIT_EASU);
     mWorkaroundAllowReadOnlyAncillaryFeedbackLoop =
             driver.isWorkaroundNeeded(Workaround::ALLOW_READ_ONLY_ANCILLARY_FEEDBACK_LOOP);
 
@@ -385,9 +324,6 @@ void PostProcessManager::init() noexcept {
 
     UTILS_NOUNROLL
     for (auto const& info: sMaterialListFeatureLevel0) {
-        registerPostProcessMaterial(info.name, info);
-    }
-    for (auto const& info: getFogMaterialList()) {
         registerPostProcessMaterial(info.name, info);
     }
 
@@ -409,18 +345,6 @@ void PostProcessManager::init() noexcept {
             registerPostProcessMaterial(info.name, info);
         }
         for (auto const& info: getColorGradingMaterialList()) {
-            registerPostProcessMaterial(info.name, info);
-        }
-        for (auto const& info: getFsrMaterialList()) {
-            registerPostProcessMaterial(info.name, info);
-        }
-        for (auto const& info: getSgsrMaterialList()) {
-            registerPostProcessMaterial(info.name, info);
-        }
-        for (auto const& info: getFxaaMaterialList()) {
-            registerPostProcessMaterial(info.name, info);
-        }
-        for (auto const& info: getTaaMaterialList()) {
             registerPostProcessMaterial(info.name, info);
         }
         for (auto const& info: getSsaoMaterialList()) {
@@ -1378,345 +1302,14 @@ FrameGraphId<FrameGraphTexture> PostProcessManager::bilateralBlurPass(FrameGraph
     return blurPass->blurred;
 }
 
-FrameGraphId<FrameGraphTexture> PostProcessManager::generateGaussianMipmap(FrameGraph& fg,
-        const FrameGraphId<FrameGraphTexture> input, size_t const levels,
-        bool reinhard, size_t const kernelWidth, float const sigma) noexcept {
-
-    auto const subResourceDesc = fg.getSubResourceDescriptor(input);
-
-    // Create one subresource per level to be generated from the input. These will be our
-    // destinations.
-    struct MipmapPassData {
-        FixedCapacityVector<FrameGraphId<FrameGraphTexture>> out;
-    };
-    auto const& mipmapPass = fg.addPass<MipmapPassData>("Mipmap Pass",
-            [&](FrameGraph::Builder& builder, auto& data) {
-                data.out.reserve(levels - 1);
-                for (size_t i = 1; i < levels; i++) {
-                    data.out.push_back(builder.createSubresource(input,
-                            "Mipmap output", {
-                                    .level = uint8_t(subResourceDesc.level + i),
-                                    .layer = subResourceDesc.layer }));
-                }
-            });
-
-
-    // Then generate a blur pass for each level, using the previous level as source
-    auto from = input;
-    for (size_t i = 0; i < levels - 1; i++) {
-        auto const output = mipmapPass->out[i];
-        from = gaussianBlurPass(fg, from, output, reinhard, kernelWidth, sigma);
-        reinhard = false; // only do the reinhard filtering on the first level
-    }
-
-    // return our original input (we only wrote into sub resources)
-    return input;
-}
-
-FrameGraphId<FrameGraphTexture> PostProcessManager::gaussianBlurPass(FrameGraph& fg,
-        FrameGraphId<FrameGraphTexture> const input,
-        FrameGraphId<FrameGraphTexture> output,
-        bool const reinhard, size_t kernelWidth, const float sigma,
-        std::optional<backend::Viewport> scissor) noexcept {
-
-    auto computeGaussianCoefficients =
-            [kernelWidth, sigma](float2* kernel, size_t const size) -> size_t {
-        const float alpha = 1.0f / (2.0f * sigma * sigma);
-
-        // number of positive-side samples needed, using linear sampling
-        size_t m = (kernelWidth - 1) / 4 + 1;
-        // clamp to what we have
-        m = std::min(size, m);
-
-        // How the kernel samples are stored:
-        //  *===*---+---+---+---+---+---+
-        //  | 0 | 1 | 2 | 3 | 4 | 5 | 6 |       Gaussian coefficients (right size)
-        //  *===*-------+-------+-------+
-        //  | 0 |   1   |   2   |   3   |       stored coefficients (right side)
-
-        kernel[0].x = 1.0;
-        kernel[0].y = 0.0;
-        float totalWeight = kernel[0].x;
-
-        for (size_t i = 1; i < m; i++) {
-            float const x0 = float(i * 2 - 1);
-            float const x1 = float(i * 2);
-            float const k0 = std::exp(-alpha * x0 * x0);
-            float const k1 = std::exp(-alpha * x1 * x1);
-
-            // k * textureLod(..., o) with bilinear sampling is equivalent to:
-            //      k * (s[0] * (1 - o) + s[1] * o)
-            // solve:
-            //      k0 = k * (1 - o)
-            //      k1 = k * o
-
-            float const k = k0 + k1;
-            float const o = k1 / k;
-            kernel[i].x = k;
-            kernel[i].y = o;
-            totalWeight += (k0 + k1) * 2.0f;
-        }
-        for (size_t i = 0; i < m; i++) {
-            kernel[i].x *= 1.0f / totalWeight;
-        }
-        return m;
-    };
-
-    struct BlurPassData {
-        FrameGraphId<FrameGraphTexture> in;
-        FrameGraphId<FrameGraphTexture> out;
-        FrameGraphId<FrameGraphTexture> temp;
-    };
-
-    // The effective kernel size is (kMaxPositiveKernelSize - 1) * 4 + 1.
-    // e.g.: 5 positive-side samples, give 4+1+4=9 samples both sides
-    // taking advantage of linear filtering produces an effective kernel of 8+1+8=17 samples
-    // and because it's a separable filter, the effective 2D filter kernel size is 17*17
-    // The total number of samples needed over the two passes is 18.
-
-    auto const& blurPass = fg.addPass<BlurPassData>("Gaussian Blur Pass (separable)",
-            [&](FrameGraph::Builder& builder, auto& data) {
-                auto const inDesc = builder.getDescriptor(input);
-
-                if (!output) {
-                    output = builder.createTexture("Blurred texture", inDesc);
-                }
-
-                auto const outDesc = builder.getDescriptor(output);
-                auto tempDesc = inDesc;
-                tempDesc.width = outDesc.width; // width of the destination level (b/c we're blurring horizontally)
-                tempDesc.levels = 1;
-                tempDesc.depth = 1;
-                // note: we don't systematically use a Sampler2D for the temp buffer because
-                // this could force us to use two different programs below
-
-                builder.reserveRenderTargets(2);
-                data.in = builder.sample(input);
-                data.temp = builder.createTexture("Horizontal temporary buffer", tempDesc);
-                data.temp = builder.sample(data.temp);
-                data.temp = builder.declareRenderPass(data.temp);
-                data.out = builder.declareRenderPass(output);
-            },
-            [=, this](FrameGraphResources const& resources,
-                    auto const& data, DriverApi& driver) {
-                bindPostProcessDescriptorSet(driver);
-                bindPerRenderableDescriptorSet(driver);
-
-                // don't use auto for those, b/c the ide can't resolve them
-                using FGTD = FrameGraphTexture::Descriptor;
-                using FGTSD = FrameGraphTexture::SubResourceDescriptor;
-
-                auto hwTempRT = resources.getRenderPassInfo(0);
-                auto hwOutRT = resources.getRenderPassInfo(1);
-                auto hwTemp = resources.getTexture(data.temp);
-                auto hwIn = resources.getTexture(data.in);
-                FGTD const& inDesc = resources.getDescriptor(data.in);
-                FGTSD const& inSubDesc = resources.getSubResourceDescriptor(data.in);
-                FGTD const& outDesc = resources.getDescriptor(data.out);
-                FGTD const& tempDesc = resources.getDescriptor(data.temp);
-
-                using namespace std::literals;
-                std::string_view materialName;
-                const bool is2dArray = inDesc.type == SamplerType::SAMPLER_2D_ARRAY;
-                switch (getFormatComponentCount(outDesc.format)) {
-                    case 1: materialName  = is2dArray ?
-                            "separableGaussianBlur1L"sv : "separableGaussianBlur1"sv;   break;
-                    case 2: materialName  = is2dArray ?
-                            "separableGaussianBlur2L"sv : "separableGaussianBlur2"sv;   break;
-                    case 3: materialName  = is2dArray ?
-                            "separableGaussianBlur3L"sv : "separableGaussianBlur3"sv;   break;
-                    default: materialName = is2dArray ?
-                            "separableGaussianBlur4L"sv : "separableGaussianBlur4"sv;   break;
-                }
-                auto const& separableGaussianBlur = getPostProcessMaterial(materialName);
-                auto ma = separableGaussianBlur.getMaterial(mEngine);
-
-                const size_t kernelStorageSize = ma->reflect("kernel")->size;
-                float2 kernel[64];
-                size_t const m = computeGaussianCoefficients(kernel,
-                        std::min(std::size(kernel), kernelStorageSize));
-                std::string_view const sourceParameterName = is2dArray ? "sourceArray"sv : "source"sv;
-
-                auto setCommonParams = [&](FMaterialInstance* const mi) {
-                    // Initialize the samplers with dummy textures because vulkan requires a sampler to
-                    // be bound to a texture even if sampler might be unused.
-                    mi->setParameter("sourceArray"sv, getZeroTextureArray(), SamplerParams{
-                        .filterMag = SamplerMagFilter::LINEAR,
-                        .filterMin = SamplerMinFilter::LINEAR_MIPMAP_NEAREST
-                    });
-                    mi->setParameter("source"sv, getZeroTexture(), SamplerParams{
-                        .filterMag = SamplerMagFilter::LINEAR,
-                        .filterMin = SamplerMinFilter::LINEAR_MIPMAP_NEAREST
-                    });
-                    mi->setParameter("reinhard", reinhard ? uint32_t(1) : uint32_t(0));
-                    mi->setParameter("count", int32_t(m));
-                    mi->setParameter("kernel", kernel, m);
-                };
-
-                {
-                    // horizontal pass
-                    auto mi = getMaterialInstance(mEngine, driver, separableGaussianBlur);
-                    if (scissor.has_value()) {
-                        mi->setScissor(scissor.value());
-                    }
-
-                    setCommonParams(mi);
-                    mi->setParameter(sourceParameterName, hwIn, SamplerParams{
-                                .filterMag = SamplerMagFilter::LINEAR,
-                                .filterMin = SamplerMinFilter::LINEAR_MIPMAP_NEAREST,
-                            });
-                    mi->setParameter("level", float(inSubDesc.level));
-                    mi->setParameter("layer", float(inSubDesc.layer));
-                    mi->setParameter("axis", float2{ 1.0f / inDesc.width, 0 });
-
-                    // The framegraph only computes discard flags at FrameGraphPass boundaries
-                    hwTempRT.params.flags.discardEnd = TargetBufferFlags::NONE;
-
-                    commitAndRenderFullScreenQuad(driver, hwTempRT, mi);
-                }
-
-                {
-                    // vertical pass
-                    auto mi = getMaterialInstance(mEngine, driver, separableGaussianBlur);
-                    if (scissor.has_value()) {
-                        mi->setScissor(scissor.value());
-                    }
-                    setCommonParams(mi);
-                    UTILS_UNUSED_IN_RELEASE auto width = outDesc.width;
-                    UTILS_UNUSED_IN_RELEASE auto height = outDesc.height;
-                    assert_invariant(width == hwOutRT.params.viewport.width);
-                    assert_invariant(height == hwOutRT.params.viewport.height);
-
-                    mi->setParameter(sourceParameterName, hwTemp, SamplerParams{
-                                .filterMag = SamplerMagFilter::LINEAR,
-                                .filterMin = SamplerMinFilter::LINEAR, /* level is always 0 */
-                            });
-                    mi->setParameter("level", 0.0f);
-                    mi->setParameter("layer", 0.0f);
-                    mi->setParameter("axis", float2{ 0, 1.0f / tempDesc.height });
-
-                    commitAndRenderFullScreenQuad(driver, hwOutRT, mi);
-                }
-                unbindAllDescriptorSets(driver);
-            });
-
-    return blurPass->out;
-}
-
 PostProcessManager::ScreenSpaceRefConfig PostProcessManager::prepareMipmapSSR(FrameGraph& fg,
         uint32_t const width, uint32_t const height, TextureFormat const format,
         float const verticalFieldOfView, float2 const scale) noexcept {
 
-    // The kernel-size was determined empirically so that we don't get too many artifacts
-    // due to the down-sampling with a box filter (which happens implicitly).
-    // Requires only 6 stored coefficients and 11 tap/pass
-    // e.g.: size of 13 (4 stored coefficients)
-    //      +-------+-------+-------*===*-------+-------+-------+
-    //  ... | 6 | 5 | 4 | 3 | 2 | 1 | 0 | 1 | 2 | 3 | 4 | 5 | 6 | ...
-    //      +-------+-------+-------*===*-------+-------+-------+
-    constexpr size_t kernelSize = 21u;
-
-    // The relation between the kernel size N and sigma (standard deviation) is 6*sigma - 1 = N
-    // and is designed so the filter keeps its "gaussian-ness".
-    // The standard deviation sigma0 is expressed in texels.
-    constexpr float sigma0 = (kernelSize + 1u) / 6.0f;
-
-    static_assert(kernelSize & 1u,
-            "kernel size must be odd");
-
-    static_assert((((kernelSize - 1u) / 2u) & 1u) == 0,
-            "kernel positive side size must be even");
-
-    // texel size of the reflection buffer in world units at 1 meter
-    constexpr float d = 1.0f; // 1m
-    const float texelSizeAtOneMeter = d * std::tan(verticalFieldOfView) / float(height);
-
-    /*
-     * 1. Relation between standard deviation and LOD
-     * ----------------------------------------------
-     *
-     * The standard deviation doubles at each level (i.e. variance quadruples), however,
-     * the mip-chain is constructed by successively blurring each level, which causes the
-     * variance of a given level to increase by the variance of the previous level (i.e. variances
-     * add under convolution). This results in a scaling of 2.23 (instead of 2) of the standard
-     * deviation for each level: sqrt( 1^2 + 2^2 ) = sqrt(5) = 2.23;
-     *
-     *  The standard deviation is scaled by 2.23 each time we go one mip down,
-     *  and our mipmap chain is built such that lod 0 is not blurred and lod 1 is blurred with
-     *  sigma0 * 2 (because of the smaller resolution of lod 1). To simplify things a bit, we
-     *  replace this factor by 2.23 (i.e. we pretend that lod 0 is blurred by sigma0).
-     *  We then get:
-     *      sigma = sigma0 * 2.23^lod
-     *      lod   = log2(sigma / sigma0) / log2(2.23)
-     *
-     *      +------------------------------------------------+
-     *      |  lod = [ log2(sigma) - log2(sigma0) ] * 0.8614 |
-     *      +------------------------------------------------+
-     *
-     * 2. Relation between standard deviation and roughness
-     * ----------------------------------------------------
-     *
-     *  The spherical gaussian approximation of the GGX distribution is given by:
-     *
-     *           1         2(cos(theta)-1)
-     *         ------ exp(  --------------- )
-     *         pi*a^2           a^2
-     *
-     *
-     *  Which is equivalent to:
-     *
-     *      sqrt(2)
-     *      ------- Gaussian(2 * sqrt(1 - cos(theta)), a)
-     *       pi*a
-     *
-     *  But when we filter a frame, we're actually calculating:
-     *
-     *      Gaussian(d * tan(theta), sigma)
-     *
-     *  With d the distance from the eye to the center sample, theta the angle, and it turns out
-     *  that sqrt(2) * tan(theta) is very close to 2 * sqrt(1 - cos(theta)) for small angles, we
-     *  can make that assumption because our filter is not wide.
-     *  The above can be rewritten as:
-     *
-     *      Gaussian(d * tan(theta), a * d / sqrt(2))
-     *    = Gaussian(    tan(theta), a     / sqrt(2))
-     *
-     *  Which now matches the SG approximation (we don't mind the scale factor because it's
-     *  calculated automatically in the shader).
-     *
-     *  We finally get that:
-     *
-     *      +---------------------+
-     *      | sigma = a / sqrt(2) |
-     *      +---------------------+
-     *
-     *
-     * 3. Taking the resolution into account
-     * -------------------------------------
-     *
-     *  sigma0 above is expressed in texels, but we're interested in world units. The texel
-     *  size in world unit is given by:
-     *
-     *      +--------------------------------+
-     *      |  s = d * tan(fov) / resolution |      with d distance to camera plane
-     *      +--------------------------------+
-     *
-     * 4. Roughness to lod mapping
-     * ---------------------------
-     *
-     *  Putting it all together we get:
-     *
-     *      lod   = [ log2(sigma)       - log2(           sigma0 * s ) ] * 0.8614
-     *      lod   = [ log2(a / sqrt(2)) - log2(           sigma0 * s ) ] * 0.8614
-     *      lod   = [ log2(a)           - log2( sqrt(2) * sigma0 * s ) ] * 0.8614
-     *
-     *   +-------------------------------------------------------------------------------------+
-     *   | lod   = [ log2(a / d) - log2(sqrt(2) * sigma0 * (tan(fov) / resolution)) ] * 0.8614 |
-     *   +-------------------------------------------------------------------------------------+
-     */
-
-    const float refractionLodOffset =
-            -std::log2(f::SQRT2 * sigma0 * texelSizeAtOneMeter);
+    // A 2:1 linear downsample averages two source texels per axis, with a
+    // standard deviation of half a texel. Convert that scale to world units.
+    const float texelSizeAtOneMeter = std::tan(verticalFieldOfView) / float(height);
+    const float refractionLodOffset = -std::log2(f::SQRT2 * 0.5f * texelSizeAtOneMeter);
 
     // LOD count, we don't go lower than 16 texel in one dimension
     uint8_t roughnessLodCount = FTexture::maxLevelCount(width, height);
@@ -1761,9 +1354,7 @@ PostProcessManager::ScreenSpaceRefConfig PostProcessManager::prepareMipmapSSR(Fr
             .refraction = pass->refraction,
             .reflection = pass->reflection,
             .lodOffset = refractionLodOffset,
-            .roughnessLodCount = roughnessLodCount,
-            .kernelSize = kernelSize,
-            .sigma0 = sigma0
+            .roughnessLodCount = roughnessLodCount
     };
 }
 
@@ -1816,8 +1407,32 @@ FrameGraphId<FrameGraphTexture> PostProcessManager::generateMipmapSSR(
      * Generate mipmap chain
      */
 
-    return ppm.generateGaussianMipmap(fg, output, config.roughnessLodCount,
-            true, config.kernelSize, config.sigma0);
+    struct MipTargets {
+        FixedCapacityVector<FrameGraphId<FrameGraphTexture>> levels;
+    };
+    auto const layer = fg.getSubResourceDescriptor(output).layer;
+    auto const& targets = fg.addPass<MipTargets>("Create SSR mip targets",
+            [&](FrameGraph::Builder& builder, auto& data) {
+                data.levels.reserve(config.roughnessLodCount - 1);
+                for (uint8_t level = 1; level < config.roughnessLodCount; ++level) {
+                    data.levels.push_back(builder.createSubresource(config.ssr, "SSR mip",
+                            { .level = level, .layer = layer }));
+                }
+            });
+    auto previous = output;
+    for (auto const mip : targets->levels) {
+        auto const source = fg.getDescriptor(previous);
+        auto const mipDesc = fg.getDescriptor(mip);
+        auto scratchDesc = mipDesc;
+        scratchDesc.type = SamplerType::SAMPLER_2D;
+        scratchDesc.depth = 1;
+        // Don't sample the SSR array while rendering to one of its subresources.
+        previous = ppm.blit(fg, false, previous, { 0, 0, source.width, source.height },
+                scratchDesc, SamplerMagFilter::LINEAR, SamplerMinFilter::LINEAR);
+        ppm.blit(fg, false, previous, { 0, 0, mipDesc.width, mipDesc.height }, mipDesc,
+                SamplerMagFilter::NEAREST, SamplerMinFilter::NEAREST, mip);
+    }
+    return output;
 }
 
 FrameGraphId<FrameGraphTexture> PostProcessManager::dof(FrameGraph& fg,
@@ -2407,9 +2022,7 @@ FrameGraphId<FrameGraphTexture> PostProcessManager::downscalePass(FrameGraph& fg
 
 PostProcessManager::BloomPassOutput PostProcessManager::bloom(FrameGraph& fg,
         FrameGraphId<FrameGraphTexture> input, TextureFormat const outFormat,
-        BloomOptions& inoutBloomOptions,
-        TemporalAntiAliasingOptions const& taaOptions,
-        float2 const scale) noexcept {
+        BloomOptions& inoutBloomOptions, float2 const scale) noexcept {
 
     // Figure out a good size for the bloom buffer. We must use a fixed bloom buffer size so
     // that the size/strength of the bloom doesn't vary much with the resolution, otherwise
@@ -2463,8 +2076,7 @@ PostProcessManager::BloomPassOutput PostProcessManager::bloom(FrameGraph& fg,
 
     bool threshold = inoutBloomOptions.threshold;
 
-    // we don't need to do the fireflies reduction if we have TAA (it already does it)
-    bool fireflies = threshold && !taaOptions.enabled;
+    bool fireflies = threshold;
 
     assert_invariant(bloomWidth && bloomHeight);
 
@@ -2681,10 +2293,7 @@ FrameGraphId<FrameGraphTexture> PostProcessManager::flarePass(FrameGraph& fg,
                 unbindAllDescriptorSets(driver);
             });
 
-    constexpr float kernelWidth = 9;
-    constexpr float sigma = (kernelWidth + 1.0f) / 6.0f;
-    auto const flare = gaussianBlurPass(fg, flarePass->out, {}, false, kernelWidth, sigma);
-    return flare;
+    return flarePass->out;
 }
 
 UTILS_NOINLINE
@@ -2833,29 +2442,6 @@ void PostProcessManager::clearAncillaryBuffers(DriverApi& driver,
     driver.draw(pipeline, mFullScreenQuadRph, 0, 3, 1);
 }
 
-void PostProcessManager::fogPrepare(DriverApi& driver) noexcept {
-    // ensures the material is loaded and material instance created
-    auto const& material = getPostProcessMaterial("fog");
-    FMaterial* const ma = material.getMaterial(mEngine);
-    FMaterialInstance const* mi = ma->getDefaultInstance();
-    mi->commit(driver, getUboManager());
-}
-
-void PostProcessManager::fog(DriverApi& driver) noexcept {
-    // note the per-view descriptor set is assumed to be already set
-
-    bindPerRenderableDescriptorSet(driver);
-
-    auto const& material = getPostProcessMaterial("fog");
-    FMaterial* const ma = material.getMaterial(mEngine);
-    FMaterialInstance const* mi = ma->getDefaultInstance();
-    mi->use(driver);
-
-    auto pipeline = getPipelineState(mi, Variant::NO_VARIANT);
-    driver.scissor(mi->getScissor());
-    driver.draw(pipeline, mFullScreenQuadRph, 0, 3, 1);
-}
-
 FrameGraphId<FrameGraphTexture> PostProcessManager::colorGrading(FrameGraph& fg,
         FrameGraphId<FrameGraphTexture> const input, filament::Viewport const& vp,
         FrameGraphId<FrameGraphTexture> const bloom,
@@ -2998,167 +2584,18 @@ FrameGraphId<FrameGraphTexture> PostProcessManager::colorGrading(FrameGraph& fg,
     return ppColorGrading->output;
 }
 
-FrameGraphId<FrameGraphTexture> PostProcessManager::fxaa(FrameGraph& fg,
-        FrameGraphId<FrameGraphTexture> const input, filament::Viewport const& vp,
-        TextureFormat const outFormat, bool const preserveAlphaChannel) noexcept {
+float2 PostProcessManager::prepareMetalFxJitter(filament::Viewport const& viewport,
+        uint32_t const frameIndex, CameraInfo& cameraInfo) noexcept {
+    constexpr uint32_t phaseCount = 16;
+    const uint32_t phase = frameIndex % phaseCount;
+    const float2 jitter = float2{ halton(phase, 2), halton(phase, 3) } - 0.5f;
+    const float2 clipJitter = float2{ jitter.x, -jitter.y } *
+            (2.0f / float2{ viewport.width, viewport.height });
 
-    struct PostProcessFXAA {
-        FrameGraphId<FrameGraphTexture> input;
-        FrameGraphId<FrameGraphTexture> output;
-    };
-
-    auto const& ppFXAA = fg.addPass<PostProcessFXAA>("fxaa",
-            [&](FrameGraph::Builder& builder, auto& data) {
-                data.input = builder.sample(input);
-                data.output = builder.createTexture("fxaa output", {
-                        .width = vp.width,
-                        .height = vp.height,
-                        .format = outFormat
-                });
-                data.output = builder.declareRenderPass(data.output);
-            },
-            [=, this](FrameGraphResources const& resources, auto const& data, DriverApi& driver) {
-                bindPostProcessDescriptorSet(driver);
-                bindPerRenderableDescriptorSet(driver);
-                auto const& inDesc = resources.getDescriptor(data.input);
-                auto const& texture = resources.getTexture(data.input);
-                auto const& out = resources.getRenderPassInfo();
-
-                auto const& material = getPostProcessMaterial("fxaa");
-
-                PostProcessVariant const variant = preserveAlphaChannel ?
-                        PostProcessVariant::TRANSLUCENT : PostProcessVariant::OPAQUE;
-
-                FMaterialInstance* const mi =
-                        getMaterialInstance(mEngine, driver, material, variant);
-
-                mi->setParameter("colorBuffer", texture, SamplerParams{
-                        .filterMag = SamplerMagFilter::LINEAR,
-                        .filterMin = SamplerMinFilter::LINEAR
-                });
-                mi->setParameter("viewport", float4{
-                        float(vp.left)   / inDesc.width,
-                        float(vp.bottom) / inDesc.height,
-                        float(vp.width)  / inDesc.width,
-                        float(vp.height) / inDesc.height
-                });
-                mi->setParameter("texelSize", 1.0f / float2{ inDesc.width, inDesc.height });
-
-                commitAndRenderFullScreenQuad(driver, out, mi, variant);
-                unbindAllDescriptorSets(driver);
-            });
-
-    return ppFXAA->output;
-}
-
-void PostProcessManager::TaaJitterCamera(
-        filament::Viewport const& svp,
-        TemporalAntiAliasingOptions const& taaOptions,
-        FrameHistory& frameHistory,
-        FrameHistoryEntry::TemporalAA FrameHistoryEntry::*pTaa,
-        CameraInfo* inoutCameraInfo) const noexcept {
-    auto const& previous = frameHistory.getPrevious().*pTaa;
-    auto& current = frameHistory.getCurrent().*pTaa;
-
-    // compute projection
-    current.projection = inoutCameraInfo->projection * inoutCameraInfo->getUserViewMatrix();
-    current.frameId = previous.frameId + 1;
-
-    // motionAdaptiveHistory's global hold-off (motionHoldFrames): did the camera itself move
-    // this frame? current.projection is computed above, before jitter is folded in below, so a
-    // truly static camera reproduces a bit-identical projection*view matrix every frame -- any
-    // real difference here is actual camera motion, not jitter. On a real difference (or when
-    // history is empty/reset, so a freshly-seeded single-sample history converges at full rate
-    // before relaxation begins), (re)start the countdown at motionHoldFrames; otherwise let it
-    // decay by one frame, floored at 0.
-    //
-    // motionHoldFrames' own value is not arbitrary -- it is sized to outlast history's
-    // exponential-moving-average recovery from a disocclusion, (1-feedback)^n of the original
-    // error after n frames, which bounds recovery to n = ln(threshold)/ln(1-alpha) frames
-    // (~10.8 at feedback's default 0.12 and taa_harness's own 25% recovery threshold; up to
-    // ~37.8 at the fully-relaxed rate this hold exists to avoid skipping). See
-    // TemporalAntiAliasingOptions::motionHoldFrames in Options.h for the full derivation and
-    // measured numbers -- it changes with `feedback`, so re-derive rather than assume it holds
-    // if that ever moves off its default.
-    constexpr double kCameraStaticThreshold = 1e-6;
-    bool cameraMoved = !previous.color.handle;
-    if (UTILS_LIKELY(!cameraMoved)) {
-        double const* const a = current.projection.asArray();
-        double const* const b = previous.projection.asArray();
-        #pragma nounroll
-        for (size_t i = 0; i < 16; i++) {
-            if (std::abs(a[i] - b[i]) > kCameraStaticThreshold) {
-                cameraMoved = true;
-                break;
-            }
-        }
-    }
-    current.motionHoldRemaining = cameraMoved
-            ? taaOptions.motionHoldFrames
-            : std::max(0.0f, previous.motionHoldRemaining - 1.0f);
-
-    auto jitterPosition = [pattern = taaOptions.jitterPattern](size_t const frameIndex) -> float2 {
-        using JitterPattern = TemporalAntiAliasingOptions::JitterPattern;
-        switch (pattern) {
-            case JitterPattern::RGSS_X4:
-                return sRGSS4(frameIndex);
-            case JitterPattern::UNIFORM_HELIX_X4:
-                return sUniformHelix4(frameIndex);
-            case JitterPattern::HALTON_23_X8:
-                return sHaltonSamples(frameIndex % 8);
-            case JitterPattern::HALTON_23_X16:
-                return sHaltonSamples(frameIndex % 16);
-            case JitterPattern::HALTON_23_X32:
-                return sHaltonSamples(frameIndex);
-        }
-        return { 0.0f, 0.0f };
-    };
-
-    // sample position within a pixel [-0.5, 0.5]
-    // for metal/vulkan we need to reverse the y-offset
-    current.jitter = jitterPosition(previous.frameId);
-    float2 jitter = current.jitter;
-    switch (mEngine.getBackend()) {
-        case Backend::METAL:
-        case Backend::VULKAN:
-        case Backend::WEBGPU:
-            jitter.y = -jitter.y;
-            UTILS_FALLTHROUGH;
-        case Backend::OPENGL:
-        default:
-            break;
-    }
-
-    float2 const jitterInClipSpace = jitter * (2.0f / float2{ svp.width, svp.height });
-
-    // update projection matrix
-    inoutCameraInfo->projection[2].xy -= jitterInClipSpace;
-    // VERTEX_DOMAIN_DEVICE doesn't apply the projection, but it still needs this
-    // clip transform, so we apply it separately (see surface_main.vs)
-    inoutCameraInfo->clipTransform.zw -= jitterInClipSpace;
-}
-
-void PostProcessManager::configureTemporalAntiAliasingMaterial(backend::DriverApi& driver,
-        TemporalAntiAliasingOptions const& taaOptions, bool const hasMotionVectors) noexcept {
-
-    FMaterial* const ma = getPostProcessMaterial("taa").getMaterial(mEngine);
-    ma->getPrograms().setConstants({
-        { "upscaling", taaOptions.upscaling > 1.0f },
-        { "historyReprojection", taaOptions.historyReprojection },
-        { "filterHistory", taaOptions.filterHistory },
-        { "filterInput", taaOptions.filterInput },
-        { "useYCoCg", taaOptions.useYCoCg },
-        { "hdr", taaOptions.hdr },
-        { "preventFlickering", taaOptions.preventFlickering },
-        { "boxType", int32_t(taaOptions.boxType) },
-        { "boxClipping", int32_t(taaOptions.boxClipping) },
-        { "motionAdaptiveHistory", taaOptions.motionAdaptiveHistory },
-        { "depthDisocclusion", taaOptions.depthDisocclusion },
-        { "disocclusionHistoryNeighborhood", taaOptions.disocclusionHistoryNeighborhood },
-        { "exactLanczosSupport", taaOptions.exactLanczosSupport },
-        { "debugVisualizeDisocclusion", mEngine.debug.taa.visualize_disocclusion },
-        { "hasMotionVectors", hasMotionVectors },
-    });
+    // Device-domain materials also need the clip transform because they skip projection.
+    cameraInfo.projection[2].xy -= clipJitter;
+    cameraInfo.clipTransform.zw -= clipJitter;
+    return jitter;
 }
 
 FMaterialInstance* PostProcessManager::configureColorGradingMaterial(backend::DriverApi& driver,
@@ -3200,286 +2637,26 @@ FMaterialInstance* PostProcessManager::configureColorGradingMaterial(backend::Dr
     mi->setParameter("vignette", vignetteParameters);
     mi->setParameter("vignetteColor", vignetteOptions.color);
     mi->setParameter("dithering", colorGradingConfig.dithering);
-    mi->setParameter("outputLuminance", colorGradingConfig.outputLuminance);
+    mi->setParameter("outputLuminance", 0);
     mi->setParameter("temporalNoise", temporalNoise);
 
     return mi;
 }
 
-FrameGraphId<FrameGraphTexture> PostProcessManager::taa(FrameGraph& fg,
-        FrameGraphId<FrameGraphTexture> input,
-        FrameGraphId<FrameGraphTexture> const depth,
-        FrameGraphId<FrameGraphTexture> const objectMotionVectors,
-        filament::Viewport const& xvp,
-        filament::Viewport const& vp,
-        FrameHistory& frameHistory,
-        FrameHistoryEntry::TemporalAA FrameHistoryEntry::*pTaa,
-        TemporalAntiAliasingOptions const& taaOptions,
-        ColorGradingConfig const& colorGradingConfig) noexcept {
-    assert_invariant(depth);
-
-    auto const& previous = frameHistory.getPrevious().*pTaa;
-    auto& current = frameHistory.getCurrent().*pTaa;
-
-    // TaaJitterCamera (above) only sees camera motion; if objectMotionVectors is non-null a
-    // visible renderable moved this frame, so also hold motionAdaptiveHistory at full strength
-    // during object motion and for motionHoldFrames after it stops (covering background pixels
-    // newly uncovered by the moving object, which have v == 0).
-    if (objectMotionVectors) {
-        current.motionHoldRemaining = taaOptions.motionHoldFrames;
-    }
-
-    // if we don't have a history yet, just use the current color buffer as history
-    FrameGraphId<FrameGraphTexture> colorHistory = input;
-    if (UTILS_LIKELY(previous.color.handle)) {
-        colorHistory = fg.import("TAA history", previous.desc,
-                FrameGraphTexture::Usage::SAMPLEABLE, previous.color);
-    }
-
-    // Same fallback for the depth history: with no history yet -- either the first frame, or
-    // the first frame after depthDisocclusion was turned on -- comparing the current depth
-    // against itself (below, in the material) is a no-op disocclusion test, which is what we
-    // want when there's nothing to disocclude from.
-    //
-    // Keeping the depth history is only free when it isn't kept: detaching a texture takes it
-    // out of the frame graph's pool, so it can't be recycled and the depth buffer is
-    // effectively double-buffered for as long as this is on. Skip all of it when the feature
-    // is off, which is the default.
-    FrameGraphId<FrameGraphTexture> depthHistory = depth;
-    if (taaOptions.depthDisocclusion && UTILS_LIKELY(previous.depth.handle)) {
-        depthHistory = fg.import("TAA depth history", previous.depthDesc,
-                FrameGraphTexture::Usage::SAMPLEABLE, previous.depth);
-    }
-
-    mat4 const& historyProjection = previous.color.handle ?
-            previous.projection : current.projection;
-
-    struct TAAData {
-        FrameGraphId<FrameGraphTexture> color;
-        FrameGraphId<FrameGraphTexture> depth;
-        FrameGraphId<FrameGraphTexture> objectMotionVectors;
-        FrameGraphId<FrameGraphTexture> history;
-        FrameGraphId<FrameGraphTexture> depthHistory;
-        FrameGraphId<FrameGraphTexture> output;
-        FrameGraphId<FrameGraphTexture> tonemappedOutput;
-    };
-    auto const& taaPass = fg.addPass<TAAData>("TAA",
-            [&](FrameGraph::Builder& builder, auto& data) {
-                auto desc = fg.getDescriptor(input);
-                if (taaOptions.upscaling > 1.0f) {
-                    desc.width  *= taaOptions.upscaling;
-                    desc.height *= taaOptions.upscaling;
-                }
-                data.color = builder.sample(input);
-                data.depth = builder.sample(depth);
-                // The object motion vectors are built against the previous frame's projection,
-                // which is historyProjection only when we have a history; otherwise the zero
-                // texture is used (which also lets the motion vectors pass be culled).
-                if (objectMotionVectors && previous.color.handle) {
-                    data.objectMotionVectors = builder.sample(objectMotionVectors);
-                }
-                data.history = builder.sample(colorHistory);
-                data.depthHistory = builder.sample(depthHistory);
-                data.output = builder.createTexture("TAA output", desc);
-                data.output = builder.write(data.output);
-                if (colorGradingConfig.asSubpass) {
-                    data.tonemappedOutput = builder.createTexture("Tonemapped Buffer", {
-                            .width = desc.width,
-                            .height = desc.height,
-                            .format = colorGradingConfig.ldrFormat
-                    });
-                    data.tonemappedOutput = builder.write(data.tonemappedOutput, FrameGraphTexture::Usage::COLOR_ATTACHMENT);
-                    data.output = builder.read(data.output, FrameGraphTexture::Usage::SUBPASS_INPUT);
-                }
-                data.output = builder.write(data.output, FrameGraphTexture::Usage::COLOR_ATTACHMENT);
-                builder.declareRenderPass("TAA target", {
-                        .attachments = { .color = { data.output, data.tonemappedOutput }}
-                });
-            },
-            [=, this, &current](FrameGraphResources const& resources, auto const& data, DriverApi& driver) {
-                bindPostProcessDescriptorSet(driver);
-                bindPerRenderableDescriptorSet(driver);
-
-                constexpr mat4f normalizedToClip{mat4f::row_major_init{
-                        2, 0, 0, -1,
-                        0, 2, 0, -1,
-                        0, 0, 1,  0,
-                        0, 0, 0,  1
-                }};
-
-                auto out = resources.getRenderPassInfo();
-
-                auto const color = resources.getTexture(data.color);
-                auto const depth = resources.getTexture(data.depth);
-                auto const history = resources.getTexture(data.history);
-                auto const depthHistory = resources.getTexture(data.depthHistory);
-
-                // The sampler is part of the material even when hasMotionVectors is false, so
-                // it's always set. The zero texture means "no object motion".
-                auto const objectMotionVectorsTexture = data.objectMotionVectors ?
-                        resources.getTexture(data.objectMotionVectors) : getZeroTexture();
-
-                auto const& colorDesc = resources.getDescriptor(data.color);
-                auto const& historyDesc = resources.getDescriptor(data.history);
-
-                auto const& material = getPostProcessMaterial("taa");
-
-                PostProcessVariant const variant = colorGradingConfig.translucent ?
-                        PostProcessVariant::TRANSLUCENT : PostProcessVariant::OPAQUE;
-
-                FMaterial const* const ma = material.getMaterial(mEngine);
-
-                FMaterialInstance* mi = getMaterialInstance(driver, ma, variant);
-                mi->setParameter("color",  color, SamplerParams{});  // nearest
-                mi->setParameter("depth",  depth, SamplerParams{});  // nearest
-                mi->setParameter("objectMotionVectors",
-                        objectMotionVectorsTexture, SamplerParams{});  // nearest
-                mi->setParameter("history", history, SamplerParams{
-                        .filterMag = SamplerMagFilter::LINEAR,
-                        .filterMin = SamplerMinFilter::LINEAR
-                });
-                mi->setParameter("depthHistory", depthHistory, SamplerParams{});  // nearest
-                mi->setParameter("alpha", taaOptions.feedback);
-
-                // jitter is negated here because the material wants the sample jitter offset
-                // not the projection matrix offset
-                mi->setParameter("jitter",  -current.jitter);
-                mi->setParameter("scale",  taaOptions.upscaling);
-
-                mi->setParameter("reprojection",
-                        mat4f{ historyProjection * inverse(current.projection) } *
-                        normalizedToClip);
-
-                mi->setParameter("colorViewport",
-                        float4{
-                            float(xvp.left)     / colorDesc.width,
-                            float(xvp.bottom)   / colorDesc.height,
-                            float(xvp.width)    / colorDesc.width,
-                            float(xvp.height)   / colorDesc.height,
-                        });
-
-                mi->setParameter("colorResolution",
-                        float4{ colorDesc.width, colorDesc.height,
-                        1.0f / colorDesc.width, 1.0f / colorDesc.height });
-
-                mi->setParameter("historyResolution",
-                        float4{ historyDesc.width, historyDesc.height,
-                        1.0f / historyDesc.width, 1.0f / historyDesc.height });
-
-                mi->setParameter("motionDeltaThreshold", taaOptions.motionDeltaThreshold);
-                mi->setParameter("minBoxStrength", taaOptions.minBoxStrength);
-                mi->setParameter("minAlphaStrength", taaOptions.minAlphaStrength);
-                mi->setParameter("skyDepthThreshold", taaOptions.skyDepthThreshold);
-                // Ramp: 1.0 right after the camera stopped, 0.0 once the hold has fully expired.
-                float const motionHoldAmount = taaOptions.motionHoldFrames > 0.0f
-                        ? std::clamp(current.motionHoldRemaining / taaOptions.motionHoldFrames,
-                                0.0f, 1.0f)
-                        : 0.0f;
-                mi->setParameter("motionHoldAmount", motionHoldAmount);
-                mi->setParameter("disocclusionDepthThreshold", taaOptions.disocclusionDepthThreshold);
-                // Same sign convention as "jitter" above. With no depth history yet we compare
-                // the current depth buffer against itself, so the delta must be zero.
-                mi->setParameter("previousJitter",
-                        -(previous.depth.handle ? previous.jitter : current.jitter));
-                // AABB_VARIANCE's mean/stdDev statistic is computed in the shader from 9 RENDER-
-                // texel samples around p, but under upscaling p is shared by every output pixel
-                // in the same render texel (see p's own comment in taa.mat) -- so without this
-                // scaling, every one of those output pixels would get clamped to the same
-                // render-texel-granularity statistic, discarding whatever finer, output-
-                // resolution detail history had built up between them via temporal jitter
-                // accumulation. Same "fixed support in OUTPUT-pixel space" question the
-                // reconstruction filter answers by scaling its own kernel argument by this same
-                // taaOptions.upscaling factor (see lanczos2()'s scale parameter) -- the analogous
-                // fix here is widening the statistic's tolerance by that factor, since a render-
-                // texel-granularity stdDev systematically understates the plausible variation at
-                // output resolution by roughly that much. Scaled once here rather than per pixel
-                // in the shader, since it's the same value for the whole frame.
-                //
-                // Measured (taa_harness, DamagedHelmet.glb, 2:1, static -- i.e. no motion to
-                // mask it): unscaled, sharpness_mean drops from AABB's own 0.96 to 0.81 and
-                // edge_rmse_mean rises 44% -- visually, a loss of resolution, gone at 1:1 (where
-                // this scale factor is 1, a no-op) or with plain AABB (no statistic to mis-
-                // scale). Scaled, sharpness_mean recovers to 0.96, matching AABB almost exactly,
-                // while the camera regime (real motion) keeps most of VARIANCE's intended
-                // benefit over AABB (edge_rmse_mean 0.069 vs AABB's 0.072 at 2:1; unscaled had
-                // over-corrected that to 0.062, tighter than intended).
-                float const varianceGamma = taaOptions.varianceGamma *
-                        (taaOptions.upscaling > 1.0f ? taaOptions.upscaling : 1.0f);
-                mi->setParameter("varianceGamma", varianceGamma);
-
-                mi->commit(driver, getUboManager());
-                mi->use(driver);
-
-                if (colorGradingConfig.asSubpass) {
-                    out.params.subpassMask = 1;
-                }
-                auto const pipeline = getPipelineState(mi, variant);
-
-                driver.beginRenderPass(out.target, out.params);
-                driver.draw(pipeline, mFullScreenQuadRph, 0, 3, 1);
-                if (colorGradingConfig.asSubpass) {
-                    colorGradingSubpass(driver, colorGradingConfig);
-                }
-                driver.endRenderPass();
-                unbindAllDescriptorSets(driver);
-            });
-
-    input = colorGradingConfig.asSubpass ? taaPass->tonemappedOutput : taaPass->output;
-    auto const history = input;
-
-    // optional sharpen pass from FSR1
-    if (taaOptions.sharpness > 0.0f) {
-        input = rcas(fg, taaOptions.sharpness,
-                input, fg.getDescriptor(input),
-                colorGradingConfig.translucent ? RcasMode::ALPHA_PASSTHROUGH : RcasMode::OPAQUE);
-    }
-
-    struct ExportHistoryData {
-        FrameGraphId<FrameGraphTexture> color;
-        FrameGraphId<FrameGraphTexture> depth;
-    };
-    fg.addPass<ExportHistoryData>("Export TAA history",
-            [&](FrameGraph::Builder& builder, auto& data) {
-                // We need to use sideEffect here to ensure this pass won't be culled.
-                // The "output" of this pass is going to be used during the next frame as
-                // an "import".
-                builder.sideEffect();
-                data.color = builder.sample(history); // FIXME: an access must be declared for detach(), why?
-                // Export this frame's depth the same way, so next frame's disocclusion test (see the taa
-                // material) has something to compare its reprojected depth against. Note this is the
-                // current frame's own depth buffer (the "depth" parameter above, at render resolution),
-                // not the TAA output -- unlike color, there's no post-TAA "depth" to export.
-                //
-                // Only while depthDisocclusion is on: the detach() below costs a depth buffer's
-                // worth of memory that the frame graph can no longer recycle. When the feature is
-                // turned off, current.depth stays null and the last exported texture is released
-                // as it rolls off the history.
-                if (taaOptions.depthDisocclusion) {
-                    data.depth = builder.sample(depth);
-                }
-            }, [&current](FrameGraphResources const& resources, auto const& data) {
-                resources.detach(data.color, &current.color, &current.desc);
-                if (data.depth) {
-                    resources.detach(data.depth, &current.depth, &current.depthDesc);
-                }
-            });
-
-    return input;
-}
-
 FrameGraphId<FrameGraphTexture> PostProcessManager::metal4Temporal(
         FrameGraph& fg, FrameGraphId<FrameGraphTexture> input,
         FrameGraphId<FrameGraphTexture> depth, FrameGraphId<FrameGraphTexture> motion,
-        filament::Viewport const& xvp, filament::Viewport const& vp,
-        CameraInfo const& cameraInfo, FrameHistory& frameHistory,
-        bool resetHistory) noexcept {
+        filament::Viewport const& vp, CameraInfo const& cameraInfo,
+        float2 const jitter, FrameHistory const& frameHistory) noexcept {
     struct MetalFxData {
         FrameGraphId<FrameGraphTexture> color;
         FrameGraphId<FrameGraphTexture> depth;
         FrameGraphId<FrameGraphTexture> motion;
         FrameGraphId<FrameGraphTexture> output;
     };
-    auto const& current = frameHistory.getCurrent().taa;
+    auto const historyId = reinterpret_cast<uintptr_t>(&frameHistory);
+    bool const resetHistory = frameHistory.getPrevious().metalFx.mode !=
+            frameHistory.getCurrent().metalFx.mode;
     auto const& inputDesc = fg.getDescriptor(input);
     auto const& pass = fg.addPass<MetalFxData>("MetalFX Temporal",
             [&](FrameGraph::Builder& builder, MetalFxData& data) {
@@ -3495,7 +2672,7 @@ FrameGraphId<FrameGraphTexture> PostProcessManager::metal4Temporal(
                 data.output = builder.write(data.output,
                         TextureUsage::SAMPLEABLE | TextureUsage::BLIT_DST);
             },
-            [=, &cameraInfo, &frameHistory](FrameGraphResources const& resources,
+            [=, &cameraInfo](FrameGraphResources const& resources,
                     MetalFxData const& data, DriverApi& driver) {
                 Metal4TemporalConfig config;
                 config.color = resources.getTexture(data.color);
@@ -3508,16 +2685,15 @@ FrameGraphId<FrameGraphTexture> PostProcessManager::metal4Temporal(
                 config.outputHeight = resources.getDescriptor(data.output).height;
                 config.worldToView = mat4f{ cameraInfo.getUserViewMatrix() };
                 config.viewToClip = cameraInfo.projection;
-                config.jitterOffsetX = current.jitter.x;
-                config.jitterOffsetY = current.jitter.y;
+                config.jitterOffsetX = jitter.x;
+                config.jitterOffsetY = jitter.y;
                 config.motionVectorScaleX = -float(config.inputWidth);
                 config.motionVectorScaleY = -float(config.inputHeight);
                 config.depthReversed = true;
-                config.shouldResetHistory = resetHistory ||
-                        !frameHistory.getPrevious().taa.color.handle;
+                config.historyId = historyId;
+                config.shouldResetHistory = resetHistory;
                 driver.metal4Temporal(std::move(config));
             });
-    (void) xvp;
     return pass->output;
 }
 
@@ -3527,9 +2703,11 @@ FrameGraphId<FrameGraphTexture> PostProcessManager::metal4TemporalDenoised(
         FrameGraphId<FrameGraphTexture> input,
         FrameGraphId<FrameGraphTexture> depth, FrameGraphId<FrameGraphTexture> motion,
         filament::Viewport const& xvp, filament::Viewport const& vp,
-        CameraInfo const& cameraInfo,
-        FrameHistory& frameHistory, bool resetHistory) noexcept {
-    auto const& current = frameHistory.getCurrent().taa;
+        CameraInfo const& cameraInfo, float2 const jitter,
+        FrameHistory const& frameHistory) noexcept {
+    auto const historyId = reinterpret_cast<uintptr_t>(&frameHistory);
+    bool const resetHistory = frameHistory.getPrevious().metalFx.mode !=
+            frameHistory.getCurrent().metalFx.mode;
     auto const& inputDesc = fg.getDescriptor(input);
 
     struct ClearData {
@@ -3732,7 +2910,7 @@ FrameGraphId<FrameGraphTexture> PostProcessManager::metal4TemporalDenoised(
                 data.output = builder.write(data.output,
                         TextureUsage::SAMPLEABLE | TextureUsage::BLIT_DST);
             },
-            [=, &cameraInfo, &frameHistory](FrameGraphResources const& resources,
+            [=, &cameraInfo](FrameGraphResources const& resources,
                     MetalFxData const& data, DriverApi& driver) {
                 Metal4TemporalDenoisedConfig config;
                 config.color = resources.getTexture(data.color);
@@ -3751,402 +2929,29 @@ FrameGraphId<FrameGraphTexture> PostProcessManager::metal4TemporalDenoised(
                 config.outputHeight = resources.getDescriptor(data.output).height;
                 config.worldToView = mat4f{ cameraInfo.getUserViewMatrix() };
                 config.viewToClip = cameraInfo.projection;
-                config.jitterOffsetX = current.jitter.x;
-                config.jitterOffsetY = current.jitter.y;
+                config.jitterOffsetX = jitter.x;
+                config.jitterOffsetY = jitter.y;
                 // Filament's object vectors are uvCurr - uvPrev; MetalFX expects a vector pointing
                 // to the previous pixel. The Y sign is validated by the dedicated motion tests.
                 config.motionVectorScaleX = -float(config.inputWidth);
                 config.motionVectorScaleY = -float(config.inputHeight);
                 config.depthReversed = true;
-                config.shouldResetHistory = resetHistory || !frameHistory.getPrevious().taa.color.handle;
+                config.historyId = historyId;
+                config.shouldResetHistory = resetHistory;
                 driver.metal4TemporalDenoised(std::move(config));
             });
-    (void) xvp;
     return pass->output;
-}
-
-FrameGraphId<FrameGraphTexture> PostProcessManager::rcas(
-        FrameGraph& fg,
-        float const sharpness,
-        FrameGraphId<FrameGraphTexture> const input,
-        FrameGraphTexture::Descriptor const& outDesc,
-        RcasMode const mode) {
-
-    struct QuadBlitData {
-        FrameGraphId<FrameGraphTexture> input;
-        FrameGraphId<FrameGraphTexture> output;
-    };
-
-    auto const& ppFsrRcas = fg.addPass<QuadBlitData>("FidelityFX FSR1 Rcas",
-            [&](FrameGraph::Builder& builder, auto& data) {
-                data.input = builder.sample(input);
-                data.output = builder.createTexture("FFX FSR1 Rcas output", outDesc);
-                data.output = builder.declareRenderPass(data.output);
-            },
-            [=, this](FrameGraphResources const& resources,
-                    auto const& data, DriverApi& driver) {
-                bindPostProcessDescriptorSet(driver);
-                bindPerRenderableDescriptorSet(driver);
-
-                auto const input = resources.getTexture(data.input);
-                auto const out = resources.getRenderPassInfo();
-                auto const& outputDesc = resources.getDescriptor(data.input);
-
-                PostProcessVariant const variant = mode == RcasMode::OPAQUE ?
-                        PostProcessVariant::OPAQUE : PostProcessVariant::TRANSLUCENT;
-
-                auto const& material = getPostProcessMaterial("fsr_rcas");
-                FMaterialInstance* const mi =
-                        getMaterialInstance(mEngine, driver, material, variant);
-
-                FSRUniforms uniforms;
-                FSR_SharpeningSetup(&uniforms, { .sharpness = 2.0f - 2.0f * sharpness });
-                mi->setParameter("RcasCon", uniforms.RcasCon);
-                mi->setParameter("color", input, SamplerParams{}); // uses texelFetch
-                mi->setParameter("resolution", float4{
-                        outputDesc.width, outputDesc.height,
-                        1.0f / outputDesc.width, 1.0f / outputDesc.height });
-                mi->commit(driver, getUboManager());
-                mi->use(driver);
-
-                auto pipeline = getPipelineState(mi, variant);
-                if (mode == RcasMode::BLENDED) {
-                    pipeline.rasterState.blendFunctionSrcRGB = BlendFunction::ONE;
-                    pipeline.rasterState.blendFunctionSrcAlpha = BlendFunction::ONE;
-                    pipeline.rasterState.blendFunctionDstRGB = BlendFunction::ONE_MINUS_SRC_ALPHA;
-                    pipeline.rasterState.blendFunctionDstAlpha = BlendFunction::ONE_MINUS_SRC_ALPHA;
-                }
-                renderFullScreenQuad(out, pipeline, driver);
-                unbindAllDescriptorSets(driver);
-            });
-
-    return ppFsrRcas->output;
-}
-
-FrameGraphId<FrameGraphTexture> PostProcessManager::upscale(FrameGraph& fg, bool const translucent,
-    bool sourceHasLuminance, DynamicResolutionOptions dsrOptions,
-    FrameGraphId<FrameGraphTexture> const input, filament::Viewport const& vp,
-    FrameGraphTexture::Descriptor const& outDesc, SamplerMagFilter filter) noexcept {
-    // The code below cannot handle sub-resources
-    assert_invariant(fg.getSubResourceDescriptor(input).layer == 0);
-    assert_invariant(fg.getSubResourceDescriptor(input).level == 0);
-
-    if (const bool lowQualityFallback = translucent; lowQualityFallback) {
-        // FidelityFX-FSR nor SGSR support the source alpha channel currently
-        dsrOptions.quality = QualityLevel::LOW;
-    }
-
-    if (dsrOptions.quality == QualityLevel::LOW) {
-        return upscaleBilinear(fg, translucent, dsrOptions, input, vp, outDesc, filter);
-    }
-    if (dsrOptions.quality == QualityLevel::MEDIUM) {
-        return upscaleSGSR1(fg, sourceHasLuminance, dsrOptions, input, vp, outDesc);
-    }
-    return upscaleFSR1(fg, dsrOptions, input, vp, outDesc);
-}
-
-FrameGraphId<FrameGraphTexture> PostProcessManager::upscaleBilinear(FrameGraph& fg,
-        bool const translucent,
-        DynamicResolutionOptions dsrOptions, FrameGraphId<FrameGraphTexture> const input,
-        filament::Viewport const& vp, FrameGraphTexture::Descriptor const& outDesc,
-        SamplerMagFilter filter) noexcept {
-
-    struct QuadBlitData {
-        FrameGraphId<FrameGraphTexture> input;
-        FrameGraphId<FrameGraphTexture> output;
-    };
-
-    // upscaleBilinear is responsible for upscaling AND blending the result (so we don't
-    // have to do it with an extra pass). Blending must then happen either during the upsacling
-    // or during the RCAS pass, whichever is last
-
-    bool const blended = translucent && (dsrOptions.sharpness == 0.0f);
-
-    auto const& ppQuadBlit = fg.addPass<QuadBlitData>(dsrOptions.enabled ? "upscaling" : "compositing",
-            [&](FrameGraph::Builder& builder, auto& data) {
-                data.input = builder.sample(input);
-                data.output = builder.createTexture("upscaled output", outDesc);
-                data.output = builder.write(data.output, FrameGraphTexture::Usage::COLOR_ATTACHMENT);
-                builder.declareRenderPass(builder.getName(data.output), {
-                        .attachments = { .color = { data.output } },
-                        .clearFlags = TargetBufferFlags::DEPTH });
-            },
-            [this, blended, vp, filter](FrameGraphResources const& resources,
-                    auto const& data, DriverApi& driver) {
-                bindPostProcessDescriptorSet(driver);
-                bindPerRenderableDescriptorSet(driver);
-
-                auto color = resources.getTexture(data.input);
-                auto const& inputDesc = resources.getDescriptor(data.input);
-
-                // --------------------------------------------------------------------------------
-                // set uniforms
-
-                auto& material = getPostProcessMaterial("blitLow");
-                FMaterialInstance* const mi =
-                        getMaterialInstance(mEngine, driver, material);
-                mi->setParameter("color", color, SamplerParams{
-                    .filterMag = filter
-                });
-
-                mi->setParameter("levelOfDetail", 0.0f);
-
-                mi->setParameter("viewport", float4{
-                        float(vp.left)   / inputDesc.width,
-                        float(vp.bottom) / inputDesc.height,
-                        float(vp.width)  / inputDesc.width,
-                        float(vp.height) / inputDesc.height
-                });
-                mi->commit(driver, getUboManager());
-                mi->use(driver);
-
-                auto out = resources.getRenderPassInfo();
-
-                auto pipeline = getPipelineState(mi);
-                if (blended) {
-                    pipeline.rasterState.blendFunctionSrcRGB = BlendFunction::ONE;
-                    pipeline.rasterState.blendFunctionSrcAlpha = BlendFunction::ONE;
-                    pipeline.rasterState.blendFunctionDstRGB = BlendFunction::ONE_MINUS_SRC_ALPHA;
-                    pipeline.rasterState.blendFunctionDstAlpha = BlendFunction::ONE_MINUS_SRC_ALPHA;
-                }
-
-                renderFullScreenQuad(out, pipeline, driver);
-                unbindAllDescriptorSets(driver);
-            });
-
-    auto output = ppQuadBlit->output;
-
-    // if we had to take the low quality fallback, we still do the "sharpen pass"
-    if (dsrOptions.sharpness > 0.0f) {
-        output = rcas(fg, dsrOptions.sharpness, output, outDesc,
-                translucent ? RcasMode::BLENDED : RcasMode::OPAQUE);
-    }
-
-    // we rely on automatic culling of unused render passes
-    return output;
-}
-
-FrameGraphId<FrameGraphTexture> PostProcessManager::upscaleSGSR1(FrameGraph& fg, bool sourceHasLuminance,
-    DynamicResolutionOptions dsrOptions, FrameGraphId<FrameGraphTexture> const input,
-    filament::Viewport const& vp, FrameGraphTexture::Descriptor const& outDesc) noexcept {
-
-    struct QuadBlitData {
-        FrameGraphId<FrameGraphTexture> input;
-        FrameGraphId<FrameGraphTexture> output;
-    };
-
-    auto const& ppQuadBlit = fg.addPass<QuadBlitData>(dsrOptions.enabled ? "upscaling" : "compositing",
-            [&](FrameGraph::Builder& builder, auto& data) {
-                data.input = builder.sample(input);
-                data.output = builder.createTexture("upscaled output", outDesc);
-                data.output = builder.write(data.output, FrameGraphTexture::Usage::COLOR_ATTACHMENT);
-                builder.declareRenderPass(builder.getName(data.output), {
-                        .attachments = { .color = { data.output } },
-                        .clearFlags = TargetBufferFlags::DEPTH });
-            },
-            [this, vp, sourceHasLuminance](FrameGraphResources const& resources,
-                    auto const& data, DriverApi& driver) {
-                bindPostProcessDescriptorSet(driver);
-                bindPerRenderableDescriptorSet(driver);
-
-                auto color = resources.getTexture(data.input);
-                auto const& inputDesc = resources.getDescriptor(data.input);
-
-                // --------------------------------------------------------------------------------
-                // set uniforms
-
-                auto const& material = getPostProcessMaterial("sgsr1");
-
-                PostProcessVariant const variant = sourceHasLuminance ?
-                        PostProcessVariant::TRANSLUCENT : PostProcessVariant::OPAQUE;
-
-                FMaterialInstance* const mi =
-                        getMaterialInstance(mEngine, driver, material, variant);
-
-                mi->setParameter("color", color, SamplerParams{
-                    // The SGSR documentation doesn't clarify if LINEAR or NEAREST should be used. The
-                    // sample code uses NEAREST, but that doesn't seem right, since it would mean the
-                    // LERP mode would not be a LERP, and the non-edges would be sampled as NEAREST.
-                    .filterMag = SamplerMagFilter::LINEAR
-                });
-
-                mi->setParameter("viewport", float4{
-                        float(vp.left)   / inputDesc.width,
-                        float(vp.bottom) / inputDesc.height,
-                        float(vp.width)  / inputDesc.width,
-                        float(vp.height) / inputDesc.height
-                });
-
-                mi->setParameter("viewportInfo", float4{
-                        1.0f / inputDesc.width,
-                        1.0f / inputDesc.height,
-                        float(inputDesc.width),
-                        float(inputDesc.height)
-                });
-
-                mi->commit(driver, getUboManager());
-                mi->use(driver);
-
-                auto const out = resources.getRenderPassInfo();
-                commitAndRenderFullScreenQuad(driver, out, mi, variant);
-                unbindAllDescriptorSets(driver);
-            });
-
-    auto output = ppQuadBlit->output;
-
-    // we rely on automatic culling of unused render passes
-    return output;
-}
-
-FrameGraphId<FrameGraphTexture> PostProcessManager::upscaleFSR1(FrameGraph& fg,
-    DynamicResolutionOptions dsrOptions, FrameGraphId<FrameGraphTexture> const input,
-    filament::Viewport const& vp, FrameGraphTexture::Descriptor const& outDesc) noexcept {
-
-    const bool twoPassesEASU = mWorkaroundSplitEasu &&
-            (dsrOptions.quality == QualityLevel::MEDIUM
-                || dsrOptions.quality == QualityLevel::HIGH);
-
-    struct QuadBlitData {
-        FrameGraphId<FrameGraphTexture> input;
-        FrameGraphId<FrameGraphTexture> output;
-        FrameGraphId<FrameGraphTexture> depth;
-    };
-
-    auto const& ppQuadBlit = fg.addPass<QuadBlitData>(dsrOptions.enabled ? "upscaling" : "compositing",
-            [&](FrameGraph::Builder& builder, auto& data) {
-                data.input = builder.sample(input);
-                data.output = builder.createTexture("upscaled output", outDesc);
-
-                if (twoPassesEASU) {
-                    // FIXME: it would be better to use the stencil buffer in this case (less bandwidth)
-                    data.depth = builder.createTexture("upscaled output depth", {
-                        .width = outDesc.width,
-                        .height = outDesc.height,
-                        .format = TextureFormat::DEPTH16
-                    });
-                    data.depth = builder.write(data.depth, FrameGraphTexture::Usage::DEPTH_ATTACHMENT);
-                }
-
-                data.output = builder.write(data.output, FrameGraphTexture::Usage::COLOR_ATTACHMENT);
-                builder.declareRenderPass(builder.getName(data.output), {
-                        .attachments = { .color = { data.output }, .depth = { data.depth }},
-                        .clearFlags = TargetBufferFlags::DEPTH });
-            },
-            [this, twoPassesEASU, dsrOptions, vp](FrameGraphResources const& resources,
-                    auto const& data, DriverApi& driver) {
-                bindPostProcessDescriptorSet(driver);
-                bindPerRenderableDescriptorSet(driver);
-
-                // helper to set the EASU uniforms
-                auto setEasuUniforms = [vp, backend = mEngine.getBackend()](FMaterialInstance* mi,
-                        FrameGraphTexture::Descriptor const& inputDesc,
-                        FrameGraphTexture::Descriptor const& outputDesc) {
-                    FSRUniforms uniforms{};
-                    FSR_ScalingSetup(&uniforms, {
-                            .backend = backend,
-                            .input = vp,
-                            .inputWidth = inputDesc.width,
-                            .inputHeight = inputDesc.height,
-                            .outputWidth = outputDesc.width,
-                            .outputHeight = outputDesc.height,
-                    });
-                    mi->setParameter("EasuCon0", uniforms.EasuCon0);
-                    mi->setParameter("EasuCon1", uniforms.EasuCon1);
-                    mi->setParameter("EasuCon2", uniforms.EasuCon2);
-                    mi->setParameter("EasuCon3", uniforms.EasuCon3);
-                    mi->setParameter("textureSize",
-                            float2{ inputDesc.width, inputDesc.height });
-                };
-
-                auto color = resources.getTexture(data.input);
-                auto const& inputDesc = resources.getDescriptor(data.input);
-                auto const& outputDesc = resources.getDescriptor(data.output);
-
-                // --------------------------------------------------------------------------------
-                // set uniforms
-
-                PostProcessMaterial const* splitEasuMaterial = nullptr;
-                PostProcessMaterial const* easuMaterial = nullptr;
-
-                if (twoPassesEASU) {
-                    splitEasuMaterial = &getPostProcessMaterial("fsr_easu_mobileF");
-                    FMaterialInstance* const mi =
-                            getMaterialInstance(mEngine, driver, *splitEasuMaterial);
-                    setEasuUniforms(mi, inputDesc, outputDesc);
-                    mi->setParameter("color", color, SamplerParams{
-                        .filterMag = SamplerMagFilter::LINEAR
-                    });
-                    mi->setParameter("resolution",
-                            float4{ outputDesc.width, outputDesc.height,
-                                    1.0f / outputDesc.width, 1.0f / outputDesc.height });
-                    mi->commit(driver, getUboManager());
-                    mi->use(driver);
-                }
-
-                { // just a scope to not leak local variables
-                    const std::string_view blitterNames[2] = { "fsr_easu_mobile", "fsr_easu" };
-                    unsigned const index = std::min(1u, unsigned(dsrOptions.quality) - 2);
-                    easuMaterial = &getPostProcessMaterial(blitterNames[index]);
-                    FMaterialInstance* const mi =
-                            getMaterialInstance(mEngine, driver, *easuMaterial);
-
-                    setEasuUniforms(mi, inputDesc, outputDesc);
-
-                    mi->setParameter("color", color, SamplerParams{
-                        .filterMag = SamplerMagFilter::LINEAR
-                    });
-
-                    mi->setParameter("resolution",
-                            float4{outputDesc.width, outputDesc.height, 1.0f / outputDesc.width,
-                                1.0f / outputDesc.height});
-
-                    mi->setParameter("viewport", float4{
-                            float(vp.left)   / inputDesc.width,
-                            float(vp.bottom) / inputDesc.height,
-                            float(vp.width)  / inputDesc.width,
-                            float(vp.height) / inputDesc.height
-                    });
-                    mi->commit(driver, getUboManager());
-                    mi->use(driver);
-                }
-
-                // --------------------------------------------------------------------------------
-                // render pass with draw calls
-
-                auto out = resources.getRenderPassInfo();
-
-                if (UTILS_UNLIKELY(twoPassesEASU)) {
-                    auto pipeline0 = getPipelineState(getMaterialInstance(mEngine, driver, *splitEasuMaterial));
-                    auto pipeline1 = getPipelineState(getMaterialInstance(mEngine, driver, *easuMaterial));
-                    pipeline1.rasterState.depthFunc = SamplerCompareFunc::NE;
-                    driver.beginRenderPass(out.target, out.params);
-                    driver.draw(pipeline0, mFullScreenQuadRph, 0, 3, 1);
-                    driver.draw(pipeline1, mFullScreenQuadRph, 0, 3, 1);
-                    driver.endRenderPass();
-                } else {
-                    auto pipeline = getPipelineState(getMaterialInstance(mEngine, driver, *easuMaterial));
-                    renderFullScreenQuad(out, pipeline, driver);
-                }
-                unbindAllDescriptorSets(driver);
-            });
-
-    auto output = ppQuadBlit->output;
-    if (dsrOptions.sharpness > 0.0f) {
-        output = rcas(fg, dsrOptions.sharpness, output, outDesc, RcasMode::OPAQUE);
-    }
-
-    // we rely on automatic culling of unused render passes
-    return output;
 }
 
 FrameGraphId<FrameGraphTexture> PostProcessManager::blit(FrameGraph& fg, bool const translucent,
         FrameGraphId<FrameGraphTexture> const input,
         filament::Viewport const& vp, FrameGraphTexture::Descriptor const& outDesc,
         SamplerMagFilter filterMag,
-        SamplerMinFilter filterMin) noexcept {
+        SamplerMinFilter filterMin, FrameGraphId<FrameGraphTexture> const output) noexcept {
 
     uint32_t const layer = fg.getSubResourceDescriptor(input).layer;
     float const levelOfDetail = fg.getSubResourceDescriptor(input).level;
+    bool const isArray = fg.getDescriptor(input).type == SamplerType::SAMPLER_2D_ARRAY;
 
     struct QuadBlitData {
         FrameGraphId<FrameGraphTexture> input;
@@ -4156,7 +2961,7 @@ FrameGraphId<FrameGraphTexture> PostProcessManager::blit(FrameGraph& fg, bool co
     auto const& ppQuadBlit = fg.addPass<QuadBlitData>("blitting",
             [&](FrameGraph::Builder& builder, auto& data) {
                 data.input = builder.sample(input);
-                data.output = builder.createTexture("blit output", outDesc);
+                data.output = output ? output : builder.createTexture("blit output", outDesc);
                 data.output = builder.write(data.output,
                         FrameGraphTexture::Usage::COLOR_ATTACHMENT);
                 builder.declareRenderPass(builder.getName(data.output), {
@@ -4175,7 +2980,7 @@ FrameGraphId<FrameGraphTexture> PostProcessManager::blit(FrameGraph& fg, bool co
                 // set uniforms
 
                 PostProcessMaterial const& material =
-                        getPostProcessMaterial(layer ? "blitArray" : "blitLow");
+                        getPostProcessMaterial(isArray ? "blitArray" : "blitLow");
                 FMaterial const* const ma = material.getMaterial(mEngine);
                 auto* mi = getMaterialInstance(driver, ma);
                 mi->setParameter("color", color, SamplerParams{
@@ -4189,7 +2994,7 @@ FrameGraphId<FrameGraphTexture> PostProcessManager::blit(FrameGraph& fg, bool co
                         float(vp.height) / inputDesc.height
                 });
                 mi->setParameter("levelOfDetail", levelOfDetail);
-                if (layer) {
+                if (isArray) {
                     mi->setParameter("layerIndex", layer);
                 }
                 mi->commit(driver, getUboManager());
@@ -4625,8 +3430,7 @@ FrameGraphId<FrameGraphTexture> PostProcessManager::debugDisplayMotionVectors(Fr
         mat4 const R = clipSpaceTransform(current.clipTransform) *
                 inverse(clipSpaceTransform(previous.clipTransform));
 
-        // Like TAA's, this reprojects a pixel's normalized render-target UV and depth to the clip
-        // space of the previous render, assuming it's static (see taa()).
+        // Reproject a static pixel's normalized render-target UV and depth into previous clip space.
         constexpr mat4f normalizedToClip{ mat4f::row_major_init{
                 2, 0, 0, -1,
                 0, 2, 0, -1,
@@ -4638,8 +3442,7 @@ FrameGraphId<FrameGraphTexture> PostProcessManager::debugDisplayMotionVectors(Fr
     }
 
     // `input` covers the viewport, which is the xvp region of the depth and motion vectors
-    // buffers. This maps one to the other, in normalized coordinates with a bottom-left origin,
-    // like TAA's colorViewport.
+    // buffers. This maps one to the other in normalized coordinates with a bottom-left origin.
     float4 const viewport{
             float(xvp.left) / float(svp.width), float(xvp.bottom) / float(svp.height),
             float(xvp.width) / float(svp.width), float(xvp.height) / float(svp.height) };

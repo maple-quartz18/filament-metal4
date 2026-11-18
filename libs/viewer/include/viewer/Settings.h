@@ -82,12 +82,10 @@ using AntiAliasing = filament::View::AntiAliasing;
 using BloomOptions = filament::View::BloomOptions;
 using DepthOfFieldOptions = filament::View::DepthOfFieldOptions;
 using Dithering = filament::View::Dithering;
-using FogOptions = filament::View::FogOptions;
 using RenderQuality = filament::View::RenderQuality;
 using ShadowType = filament::View::ShadowType;
 using DynamicResolutionOptions = filament::View::DynamicResolutionOptions;
 using MultiSampleAntiAliasingOptions = filament::View::MultiSampleAntiAliasingOptions;
-using TemporalAntiAliasingOptions = filament::View::TemporalAntiAliasingOptions;
 using VignetteOptions = filament::View::VignetteOptions;
 using VsmShadowOptions = filament::View::VsmShadowOptions;
 using GuardBandOptions = filament::View::GuardBandOptions;
@@ -197,10 +195,6 @@ struct DynamicLightingSettings {
     float zLightFar = 100;
 };
 
-struct FogSettings {
-    Texture* fogColorTexture = nullptr;
-};
-
 // This defines fields in the same order as the setter methods in filament::View.
 struct ViewSettings {
     // standalone View settings
@@ -216,10 +210,8 @@ struct ViewSettings {
     BloomOptions bloom;
     DepthOfFieldOptions dof;
     DynamicResolutionOptions dsr;
-    FogOptions fog;
     MultiSampleAntiAliasingOptions msaa;
     RenderQuality renderQuality;
-    TemporalAntiAliasingOptions taa;
     VignetteOptions vignette;
     VsmShadowOptions vsmShadowOptions;
     GuardBandOptions guardBand;
@@ -229,7 +221,6 @@ struct ViewSettings {
     // Custom View Options
     ColorGradingSettings colorGrading;
     DynamicLightingSettings dynamicLighting;
-    FogSettings fogSettings;
     BlendMode blendMode = BlendMode::OPAQUE;
     bool stencilBufferEnabled = false;
     uint8_t visibleLayers = 0x01;
@@ -322,7 +313,7 @@ struct ViewerOptions {
 struct DebugOptions {
     uint16_t skipFrames = 0;
     //! freeze the image and advance exactly one rendered frame per step request, so
-    //! frame-to-frame effects (TAA convergence, ghosting) can be inspected one frame at a time
+    //! frame-to-frame effects (MetalFX convergence, ghosting) can be inspected one frame at a time
     bool frameStep = false;
     //! set by the UI (space bar, or the Step button) to request the next frame; consumed by the
     //! application, which is responsible for clearing it

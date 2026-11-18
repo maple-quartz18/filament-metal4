@@ -14,26 +14,26 @@
  * limitations under the License.
  */
 
-#include "GLSLPostProcessor.h"
 #include "MaterialVariants.h"
 #include "PushConstantDefinitions.h"
 
-#include "eiff/BlobDictionary.h"
 #include "eiff/ChunkContainer.h"
 #include "eiff/CompressedStringChunk.h"
-#include "eiff/DictionarySpirvChunk.h"
 #include "eiff/DictionaryTextChunk.h"
 #include "eiff/LineDictionary.h"
-#include "eiff/MaterialBinaryChunk.h"
 #include "eiff/MaterialInterfaceBlockChunk.h"
 #include "eiff/MaterialTextChunk.h"
 #include "eiff/ShaderEntry.h"
 
-#include "sca/GLSLTools.h"
+#include "sca/MslMaterialAnalyzer.h"
 
 #include "shaders/MaterialInfo.h"
 #include "shaders/ShaderGenerator.h"
 #include "shaders/UibGenerator.h"
+
+#include <filamat/Enums.h>
+#include <filamat/MaterialBuilder.h>
+#include <filamat/Package.h>
 
 #include <private/filament/BufferInterfaceBlock.h>
 #include <private/filament/ConstantInfo.h>
@@ -43,10 +43,6 @@
 
 #include <filament/MaterialChunkType.h>
 #include <filament/MaterialEnums.h>
-
-#include <filamat/Enums.h>
-#include <filamat/MaterialBuilder.h>
-#include <filamat/Package.h>
 
 #include <backend/DriverEnums.h>
 #include <backend/Program.h>
@@ -126,20 +122,8 @@ void MaterialBuilderBase::prepare(bool const vulkanSemantics,
         mShaderModels.set(static_cast<size_t>(ShaderModel::DESKTOP));
     }
 
-    // OpenGL is a special case. If we're doing any optimization, then we need to go to Spir-V.
-    TargetLanguage glTargetLanguage = mOptimization > Optimization::PREPROCESSOR ?
-                                      TargetLanguage::SPIRV : TargetLanguage::GLSL;
-    if (vulkanSemantics || featureLevel == backend::FeatureLevel::FEATURE_LEVEL_0) {
-        // Currently GLSLPostProcessor.cpp is incapable of compiling SPIRV to GLSL without
-        // running the optimizer. For now we just activate the optimizer in that case.
-        mOptimization = Optimization::PERFORMANCE;
-        glTargetLanguage = TargetLanguage::SPIRV;
-    }
-
-    // Select OpenGL as the default TargetApi if none was specified.
-    if (none(mTargetApi)) {
-        mTargetApi = TargetApi::OPENGL;
-    }
+    (void) vulkanSemantics;
+    mTargetApi = TargetApi::METAL;
 
     // Generally build for a minimum of feature level 1. If feature level 0 is specified, an extra
     // permutation is specifically included for the OpenGL/mobile target.
@@ -154,32 +138,8 @@ void MaterialBuilderBase::prepare(bool const vulkanSemantics,
             continue; // skip this shader model since it was not requested.
         }
 
-        if (any(mTargetApi & TargetApi::OPENGL)) {
-            mCodeGenPermutations.push_back({
-                shaderModel,
-                TargetApi::OPENGL,
-                glTargetLanguage,
-                effectiveFeatureLevel,
-            });
-            if (mIncludeEssl1
-                    && featureLevel == backend::FeatureLevel::FEATURE_LEVEL_0
-                    && shaderModel == ShaderModel::MOBILE) {
-                mCodeGenPermutations.push_back({
-                    ShaderModel::MOBILE,
-                    TargetApi::OPENGL,
-                    glTargetLanguage,
-                    backend::FeatureLevel::FEATURE_LEVEL_0
-                });
-            }
-        }
-        if (any(mTargetApi & TargetApi::METAL)) {
-            mCodeGenPermutations.push_back({
-                shaderModel,
-                TargetApi::METAL,
-                TargetLanguage::SPIRV,
-                effectiveFeatureLevel,
-            });
-        }
+        mCodeGenPermutations.push_back({
+                shaderModel, TargetApi::METAL, TargetLanguage::MSL, effectiveFeatureLevel });
     }
 }
 
@@ -194,12 +154,10 @@ MaterialBuilder::~MaterialBuilder() = default;
 
 void MaterialBuilderBase::init() {
     ++materialBuilderClients;
-    GLSLTools::init();
 }
 
 void MaterialBuilderBase::shutdown() {
     --materialBuilderClients;
-    GLSLTools::shutdown();
 }
 
 MaterialBuilder& MaterialBuilder::name(const char* name) noexcept {
@@ -529,11 +487,6 @@ MaterialBuilder& MaterialBuilder::flipUV(bool const flipUV) noexcept {
     return *this;
 }
 
-MaterialBuilder& MaterialBuilder::linearFog(bool const enabled) noexcept {
-    mLinearFog = enabled;
-    return *this;
-}
-
 MaterialBuilder& MaterialBuilder::shadowFarAttenuation(bool const enabled) noexcept {
     mShadowFarAttenuation = enabled;
     return *this;
@@ -715,7 +668,6 @@ void MaterialBuilder::prepareToBuild(MaterialInfo& info) noexcept {
     info.specularAntiAliasing = mSpecularAntiAliasing;
     info.clearCoatIorChange = mClearCoatIorChange;
     info.flipUV = mFlipUV;
-    info.linearFog = mLinearFog;
     info.shadowFarAttenuation = mShadowFarAttenuation;
     info.requiredAttributes = mRequiredAttributes;
     info.blendingMode = mBlendingMode;
@@ -735,6 +687,7 @@ void MaterialBuilder::prepareToBuild(MaterialInfo& info) noexcept {
     info.hasCustomSurfaceShading = mCustomSurfaceShading;
     info.useLegacyMorphing = mUseLegacyMorphing;
     info.instanced = mInstanced;
+    info.vertexDomain = mVertexDomain;
     info.vertexDomainDeviceJittered = mVertexDomainDeviceJittered;
     info.featureLevel = mFeatureLevel;
     info.groupSize = mGroupSize;
@@ -762,19 +715,11 @@ void MaterialBuilder::initPushConstants() noexcept {
 bool MaterialBuilder::findProperties(backend::ShaderStage const type,
         PropertyList const& allProperties,
         CodeGenParams const& semanticCodeGenParams) noexcept {
-    GLSLTools const glslTools;
-    std::string const shaderCodeAllProperties = peek(type, semanticCodeGenParams, allProperties);
-    // Populate mProperties with the properties set in the shader.
-    if (!glslTools.findProperties(type, shaderCodeAllProperties, mProperties,
-            semanticCodeGenParams.targetApi,
-            semanticCodeGenParams.targetLanguage,
-            semanticCodeGenParams.shaderModel)) {
-        if (mPrintShaders) {
-            LOG(ERROR) << shaderCodeAllProperties;
-        }
-        return false;
-    }
-    return true;
+    (void) semanticCodeGenParams;
+    (void) allProperties;
+    const auto& source = type == ShaderStage::VERTEX
+            ? mMaterialVertexCode.getCode() : mMaterialFragmentCode.getCode();
+    return MslMaterialAnalyzer::findProperties(type, source.c_str_safe(), mProperties);
 }
 
 bool MaterialBuilder::findAllProperties(CodeGenParams const& semanticCodeGenParams) noexcept {
@@ -802,33 +747,21 @@ bool MaterialBuilder::runSemanticAnalysis(MaterialInfo* inOutInfo,
         CodeGenParams const& semanticCodeGenParams) noexcept {
     using namespace backend;
 
-    TargetApi targetApi = semanticCodeGenParams.targetApi;
-    TargetLanguage const targetLanguage = semanticCodeGenParams.targetLanguage;
-    assertSingleTargetApi(targetApi);
-
-    if (mEnableFramebufferFetch) {
-        // Framebuffer fetch uses the Metal-compatible semantic path in this build.
-        targetApi = TargetApi::METAL;
-    }
+    (void) semanticCodeGenParams;
 
     bool success = false;
-    std::string shaderCode;
-    ShaderModel const model = semanticCodeGenParams.shaderModel;
     if (mMaterialDomain == MaterialDomain::COMPUTE) {
-        shaderCode = peek(ShaderStage::COMPUTE, semanticCodeGenParams, mProperties);
-        success = GLSLTools::analyzeComputeShader(shaderCode, model,
-                targetApi, targetLanguage);
+        success = MslMaterialAnalyzer::analyzeCompute(
+                mMaterialFragmentCode.getCode().c_str_safe());
     } else {
-        shaderCode = peek(ShaderStage::VERTEX, semanticCodeGenParams, mProperties);
-        auto const vertexResult = GLSLTools::analyzeVertexShader(shaderCode, model, mMaterialDomain,
-                targetApi, targetLanguage);
+        auto const vertexResult = MslMaterialAnalyzer::analyzeVertex(
+                mMaterialVertexCode.getCode().c_str_safe(), mMaterialDomain);
         success = vertexResult.has_value();
         if (success) {
-            inOutInfo->userMaterialVertexHasCustomDepth =
-                    vertexResult->userMaterialVertexHasCustomDepth;
-            shaderCode = peek(ShaderStage::FRAGMENT, semanticCodeGenParams, mProperties);
-            auto const result = GLSLTools::analyzeFragmentShader(shaderCode, model, mMaterialDomain,
-                    targetApi, targetLanguage, mCustomSurfaceShading);
+            inOutInfo->userMaterialVertexHasCustomDepth = vertexResult->userMaterialVertexHasCustomDepth;
+            auto const result = MslMaterialAnalyzer::analyzeFragment(
+                    mMaterialFragmentCode.getCode().c_str_safe(), mMaterialDomain,
+                    mCustomSurfaceShading);
             success = result.has_value();
             if (success) {
                 inOutInfo->userMaterialHasCustomDepth = result->userMaterialHasCustomDepth;
@@ -836,7 +769,7 @@ bool MaterialBuilder::runSemanticAnalysis(MaterialInfo* inOutInfo,
         }
     }
     if (!success && mPrintShaders) {
-        LOG(ERROR) << shaderCode;
+        LOG(ERROR) << mMaterialFragmentCode.getCode().c_str_safe();
     }
     return success;
 }
@@ -848,15 +781,8 @@ static void showErrorMessage(const char* materialName, filament::Variant const v
 
     const char* targetApiString = "unknown";
     switch (targetApi) {
-        case TargetApi::OPENGL:
-            targetApiString = (featureLevel == MaterialBuilder::FeatureLevel::FEATURE_LEVEL_0) ?
-                    "GLES 2.0" : "OpenGL";
-            break;
         case TargetApi::METAL:
             targetApiString = "Metal";
-            break;
-        case TargetApi::ALL:
-            assert_invariant(false); // Unreachable.
             break;
     }
 
@@ -882,337 +808,96 @@ static void showErrorMessage(const char* materialName, filament::Variant const v
 
 bool MaterialBuilder::generateShaders(JobSystem& jobSystem, const std::vector<Variant>& variants,
         ChunkContainer& container, const MaterialInfo& info) const noexcept {
-    // Create a postprocessor to optimize / compile to Spir-V if necessary.
+    (void) jobSystem;
 
-    uint32_t flags = 0;
-    flags |= mPrintShaders ? GLSLPostProcessor::PRINT_SHADERS : 0;
-    flags |= mGenerateDebugInfo ? GLSLPostProcessor::GENERATE_DEBUG_INFO : 0;
-    GLSLPostProcessor postProcessor(mOptimization, mWorkarounds, flags);
-
-    // Start: must be protected by lock
-    Mutex entriesLock;
-    std::vector<TextEntry> glslEntries;
-    std::vector<TextEntry> essl1Entries;
-    std::vector<BinaryEntry> spirvEntries;
     std::vector<TextEntry> metalEntries;
-    std::vector<TextEntry> wgslEntries;
     LineDictionary textDictionary;
-    BlobDictionary spirvDictionary;
-    // End: must be protected by lock
 
     ShaderGenerator sg(mProperties, mVariables, mOutputs, mDefines, mConstants, mPushConstants,
             mMaterialFragmentCode.getCode(), mMaterialFragmentCode.getLineOffset(),
             mMaterialVertexCode.getCode(), mMaterialVertexCode.getLineOffset(),
             mMaterialDomain);
 
+    // These built-ins declare their interfaces in .mat and their code in MSL.
+    const bool useBuiltinPostProcess = mMaterialDomain == MaterialDomain::POST_PROCESS &&
+            mMaterialVertexCode.getCode().empty() && mMaterialFragmentCode.getCode().empty();
+    const std::string_view materialName = mMaterialName;
+    const bool gradeSubpass = useBuiltinPostProcess && materialName == "colorGradingAsSubpass";
+    const bool gradeColor = gradeSubpass ||
+            (useBuiltinPostProcess && materialName == "colorGrading");
+    const bool blit = useBuiltinPostProcess && materialName == "blitLow";
+    const bool debugMotion = useBuiltinPostProcess && materialName == "debugMotionVectors";
+
     bool const hasCustomDepthShader = needsStandardDepthProgram(info);
     bool const hasCustomDepthFragmentShader = needsCustomDepthFragmentProgram(info);
     container.emplace<bool>(MaterialHasCustomDepthShader, hasCustomDepthShader);
 
-    std::atomic_bool cancelJobs(false);
-    bool firstJob = true;
-
     for (const auto& params : mCodeGenPermutations) {
-        if (cancelJobs.load()) {
-            return false;
-        }
-
-        const ShaderModel shaderModel = params.shaderModel;
-        const TargetApi targetApi = params.targetApi;
-        const TargetLanguage targetLanguage = params.targetLanguage;
-        const FeatureLevel featureLevel = params.featureLevel;
-
-        assertSingleTargetApi(targetApi);
-
-        // Metal Shading Language is cross-compiled from Vulkan.
-        const bool targetApiNeedsSpirv = targetApi == TargetApi::METAL;
-        const bool targetApiNeedsMsl = targetApi == TargetApi::METAL;
-        const bool targetApiNeedsWgsl = false;
-        const bool targetApiNeedsGlsl = targetApi == TargetApi::OPENGL;
-
-        const bool isSurfaceDomain = mMaterialDomain == MaterialDomain::SURFACE;
-
-        // Set when a job fails
-        JobSystem::Job* parent = jobSystem.createJob();
-
+        assert_invariant(params.targetApi == TargetApi::METAL);
         for (const auto& v : variants) {
+            bool const isSurfaceDomain = mMaterialDomain == MaterialDomain::SURFACE;
             if (isSurfaceDomain && filament::Variant::isGBufferVariant(v.variant) &&
                     (!mOutputs.empty() || params.featureLevel == FeatureLevel::FEATURE_LEVEL_0)) {
                 continue;
             }
-
             if (isSurfaceDomain && !mIsDefaultMaterial &&
                     filament::Variant::isMotionVectorsVariant(v.variant)) {
-                if (v.stage == ShaderStage::VERTEX && !hasCustomDepthShader) {
-                    continue;
-                }
-                if (v.stage == ShaderStage::FRAGMENT && !hasCustomDepthFragmentShader) {
-                    continue;
-                }
+                if (v.stage == ShaderStage::VERTEX && !hasCustomDepthShader) continue;
+                if (v.stage == ShaderStage::FRAGMENT && !hasCustomDepthFragmentShader) continue;
             }
 
-            if (params.featureLevel == FeatureLevel::FEATURE_LEVEL_0 && isSurfaceDomain) {
-                assert_invariant(params.shaderModel == ShaderModel::MOBILE);
-                assert_invariant(params.targetApi == TargetApi::OPENGL);
-                // skip all variants that can't be used with ESSL1
-                if (filament::Variant::isShadowReceiverVariant(v.variant)) {
-                    continue;
+            std::string shader;
+            if (v.stage == ShaderStage::VERTEX) {
+                if (gradeColor || blit || debugMotion) {
+                    shader = ShaderGenerator::createFullscreenVertexMslProgram(info,
+                            blit || (gradeColor && !gradeSubpass));
+                } else {
+                    shader = sg.createSurfaceVertexMslProgram(v.variant, params.featureLevel, info,
+                            mApiLevel);
                 }
-                if (filament::Variant::isStereoVariant(v.variant)) {
-                    continue;
-                }
-                if (filament::Variant::isDepthMomentsVariant(v.variant)) {
-                    continue;
-                }
-                if (filament::Variant::isShadowSampler2DVariant(v.variant)) {
-                    continue;
-                }
-                if (filament::Variant::isSSRVariant(v.variant)) {
-                    continue;
-                }
-                if (filament::Variant::isMotionVectorsVariant(v.variant)) {
-                    continue;
-                }
-            }
-
-            JobSystem::Job* job = jobs::createJob(jobSystem, parent, [&]() {
-                if (cancelJobs.load()) {
-                    return;
-                }
-
-                // TODO: avoid allocations when not required
-                std::vector<uint32_t> spirv;
-                std::string msl;
-                std::string wgsl;
-
-                std::vector<uint32_t>* pSpirv = targetApiNeedsSpirv ? &spirv : nullptr;
-                std::string* pMsl = targetApiNeedsMsl ? &msl : nullptr;
-                std::string* pWgsl = targetApiNeedsWgsl ? &wgsl : nullptr;
-
-                TextEntry glslEntry{};
-                BinaryEntry spirvEntry{};
-                TextEntry metalEntry{};
-                TextEntry wgslEntry{};
-
-                glslEntry.shaderModel  = params.shaderModel;
-                spirvEntry.shaderModel = params.shaderModel;
-                metalEntry.shaderModel = params.shaderModel;
-                wgslEntry.shaderModel = params.shaderModel;
-
-                glslEntry.variant  = v.variant;
-                spirvEntry.variant = v.variant;
-                metalEntry.variant = v.variant;
-                wgslEntry.variant = v.variant;
-
-                // Generate raw shader code.
-                // The quotes in Google-style line directives cause problems with certain drivers. These
-                // directives are optimized away when using the full filamat, so down below we
-                // explicitly remove them when using filamat lite.
-                std::string shader;
-                if (v.stage == ShaderStage::VERTEX) {
-                    shader = sg.createSurfaceVertexProgram(
-                            shaderModel, targetApi, targetLanguage, featureLevel,
-                            info, v.variant, mInterpolation, mVertexDomain, mApiLevel);
-                } else if (v.stage == ShaderStage::FRAGMENT) {
-                    shader = sg.createSurfaceFragmentProgram(
-                            shaderModel, targetApi, targetLanguage, featureLevel,
-                            info, v.variant, mInterpolation, mVariantFilter, mApiLevel);
-                } else if (v.stage == ShaderStage::COMPUTE) {
-                    shader = sg.createSurfaceComputeProgram(
-                            shaderModel, targetApi, targetLanguage, featureLevel,
+            } else if (v.stage == ShaderStage::FRAGMENT) {
+                if (gradeColor) {
+                    shader = ShaderGenerator::createColorGradingFragmentMslProgram(info,
+                            gradeSubpass, v.variant.key == +PostProcessVariant::TRANSLUCENT);
+                } else if (blit) {
+                    shader = ShaderGenerator::createBlitFragmentMslProgram(info);
+                } else if (debugMotion) {
+                    shader = ShaderGenerator::createDebugMotionVectorsFragmentMslProgram(info);
+                } else {
+                    shader = sg.createSurfaceFragmentMslProgram(v.variant, params.featureLevel,
                             info, mApiLevel);
                 }
-
-                // Write the variant to a file.
-                if (UTILS_UNLIKELY(mSaveRawVariants)) {
-                    int const variantKey = v.variant.key;
-                    auto getExtension = [](backend::ShaderStage const stage) {
-                        switch (stage) {
-                            case ShaderStage::VERTEX:
-                                return "vert";
-                            case ShaderStage::FRAGMENT:
-                                return "frag";
-                            case ShaderStage::COMPUTE:
-                                return "comp";
-                        }
-                        return "unknown";
-                    };
-                    char filename[256];
-                    snprintf(filename, sizeof(filename), "%s_0x%02x_fl%d.%s",
-                            mMaterialName.c_str_safe(), variantKey, int(featureLevel),
-                            getExtension(v.stage));
-                    printf("Writing variant 0x%02x to %s\n", variantKey, filename);
-                    std::ofstream file(filename);
-                    if (file.is_open()) {
-                        file << shader;
-                        file.close();
-                    }
-                }
-
-                std::string* pGlsl = nullptr;
-                if (targetApiNeedsGlsl) {
-                    pGlsl = &shader;
-                }
-
-                GLSLPostProcessor::Config config{
-                        .variant = v.variant,
-                        .variantFilter = mVariantFilter,
-                        .targetApi = targetApi,
-                        .targetLanguage = targetLanguage,
-                        .workarounds = mWorkarounds,
-                        .shaderType = v.stage,
-                        .shaderModel = shaderModel,
-                        .featureLevel = featureLevel,
-                        .domain = mMaterialDomain,
-                        .materialInfo = &info,
-                        .hasFramebufferFetch = mEnableFramebufferFetch,
-                        .usesClipDistance = isSurfaceDomain && v.variant.hasStereo() &&
-                                info.stereoscopicType == StereoscopicType::INSTANCED,
-                        .glsl = {},
-                };
-
-                if (mEnableFramebufferFetch) {
-                    config.glsl.subpassInputToColorLocation.emplace_back(0, 0);
-                }
-
-                bool const ok = postProcessor.process(shader, config, pGlsl, pSpirv, pMsl, pWgsl);
-                if (!ok) {
-                    showErrorMessage(mMaterialName.c_str_safe(), v.variant, targetApi, v.stage,
-                            featureLevel);
-                    cancelJobs = true;
-                    if (mPrintShaders) {
-                        LOG(ERROR) << shader;
-                    }
-                    return;
-                }
-
-                if (targetApi == TargetApi::OPENGL) {
-                    if (targetLanguage == TargetLanguage::SPIRV) {
-                        ShaderGenerator::fixupExternalSamplers(shaderModel, shader, featureLevel,
-                                info);
-                    }
-                }
-
-                // NOTE: Everything below touches shared structures protected by a lock
-                // NOTE: do not execute expensive work from here on!
-                std::unique_lock const lock(entriesLock);
-
-                // below we rely on casting ShaderStage to uint8_t
-                static_assert(sizeof(backend::ShaderStage) == 1);
-
-
-                switch (targetApi) {
-                    case TargetApi::ALL:
-                        // should never happen
-                        break;
-                    case TargetApi::OPENGL:
-                        glslEntry.stage = v.stage;
-                        glslEntry.shader = shader;
-                        if (featureLevel == FeatureLevel::FEATURE_LEVEL_0) {
-                            essl1Entries.push_back(glslEntry);
-                        } else {
-                            glslEntries.push_back(glslEntry);
-                        }
-                        break;
-                    case TargetApi::METAL:
-                        assert_invariant(!spirv.empty());
-                        assert_invariant(!msl.empty());
-                        metalEntry.stage = v.stage;
-                        metalEntry.shader = msl;
-                        metalEntries.push_back(metalEntry);
-                        break;
-                }
-            });
-
-            // NOTE: We run the first job separately to work the lack of thread safety
-            //       guarantees in glslang. This library performs unguarded global
-            //       operations on first use.
-            if (firstJob) {
-                jobSystem.runAndWait(job);
-                firstJob = false;
             } else {
-                jobSystem.run(job);
+                // Compute materials are not part of the native Metal4 surface pipeline yet.
+                return false;
             }
+
+            TextEntry entry{};
+            entry.shaderModel = params.shaderModel;
+            entry.variant = v.variant;
+            entry.stage = v.stage;
+            entry.shader = std::move(shader);
+            metalEntries.push_back(std::move(entry));
         }
-
-        jobSystem.runAndWait(parent);
     }
 
-    if (cancelJobs.load()) {
-        return false;
+    std::sort(metalEntries.begin(), metalEntries.end(), [](const auto& a, const auto& b) {
+        uint32_t const ak = (uint32_t(a.shaderModel) << 16) |
+                (uint32_t(a.variant.key) << 8) | uint32_t(a.stage);
+        uint32_t const bk = (uint32_t(b.shaderModel) << 16) |
+                (uint32_t(b.variant.key) << 8) | uint32_t(b.stage);
+        return ak < bk;
+    });
+    for (const auto& entry : metalEntries) {
+        textDictionary.addText(entry.stage, entry.shader);
     }
-
-    // Sort the variants.
-    auto compare = [](const auto& a, const auto& b) {
-        static_assert(sizeof(decltype(a.variant.key)) == 1);
-        static_assert(sizeof(decltype(b.variant.key)) == 1);
-        const uint32_t akey =
-            (uint32_t(a.shaderModel) << 16) | (uint32_t(a.variant.key) << 8)  | uint32_t(a.stage);
-        const uint32_t bkey =
-            (uint32_t(b.shaderModel) << 16) | (uint32_t(b.variant.key) << 8)  | uint32_t(b.stage);
-        return akey < bkey;
-    };
-    std::sort(glslEntries.begin(), glslEntries.end(), compare);
-    std::sort(essl1Entries.begin(), essl1Entries.end(), compare);
-    std::sort(spirvEntries.begin(), spirvEntries.end(), compare);
-    std::sort(metalEntries.begin(), metalEntries.end(), compare);
-    std::sort(wgslEntries.begin(), wgslEntries.end(), compare);
-
-    // Generate the dictionaries.
-    for (const auto& s : glslEntries) {
-        textDictionary.addText(s.stage, s.shader);
-    }
-    for (const auto& s : essl1Entries) {
-        textDictionary.addText(s.stage, s.shader);
-    }
-    for (auto& s : spirvEntries) {
-        std::vector const spirv{ std::move(s.data) };
-        s.dictionaryIndex = spirvDictionary.addBlob(spirv);
-    }
-    for (const auto& s : metalEntries) {
-        textDictionary.addText(s.stage, s.shader);
-    }
-    for (const auto& s : wgslEntries) {
-        textDictionary.addText(s.stage, s.shader);
-    }
-
     textDictionary.resolve();
-
-    // Emit dictionary chunk (TextDictionaryReader and DictionaryTextChunk)
     const auto& dictionaryChunk = container.push<DictionaryTextChunk>(
             std::move(textDictionary), DictionaryText);
-
-    // Emit GLSL chunk (MaterialTextChunk).
-    if (!glslEntries.empty()) {
-        container.push<MaterialTextChunk>(std::move(glslEntries),
-                dictionaryChunk.getDictionary(), MaterialGlsl);
-    }
-
-    // Emit ESSL1 chunk (MaterialTextChunk).
-    if (!essl1Entries.empty()) {
-        container.push<MaterialTextChunk>(std::move(essl1Entries),
-                dictionaryChunk.getDictionary(), MaterialEssl1);
-    }
-
-    // Emit SPIRV chunks (SpirvDictionaryReader and MaterialBinaryChunk).
-    if (!spirvEntries.empty()) {
-        const bool stripInfo = !mGenerateDebugInfo;
-        container.push<DictionarySpirvChunk>(std::move(spirvDictionary), stripInfo);
-        container.push<MaterialBinaryChunk>(std::move(spirvEntries), MaterialSpirv);
-    }
-
-    // Emit Metal chunk (MaterialTextChunk).
     if (!metalEntries.empty()) {
         container.push<MaterialTextChunk>(std::move(metalEntries),
                 dictionaryChunk.getDictionary(), MaterialMetal);
     }
-
-    // Emit WGSL chunk (MaterialTextChunk).
-    if (!wgslEntries.empty()) {
-        container.push<MaterialTextChunk>(std::move(wgslEntries),
-                dictionaryChunk.getDictionary(), MaterialWgsl);
-    }
-
     return true;
 }
 
@@ -1362,8 +1047,8 @@ error:
     // permutation. This is the first permutation generated with default arguments passed to matc.
     CodeGenParams const semanticCodeGenParams = {
             .shaderModel = ShaderModel::MOBILE,
-            .targetApi = TargetApi::OPENGL,
-            .targetLanguage = TargetLanguage::SPIRV,
+            .targetApi = TargetApi::METAL,
+            .targetLanguage = TargetLanguage::MSL,
             .featureLevel = info.featureLevel,
     };
 
@@ -1482,7 +1167,7 @@ bool MaterialBuilder::checkMaterialLevelFeatures(MaterialInfo const& info) const
         // Count how many samplers filament uses based on the material properties. This must
         // match descriptor_sets::getPerViewDescriptorSetLayout().
         // note: currently SSAO is not used with unlit, but we want to keep that possibility.
-        uint32_t textureUsedByFilamentCount = 4;    // shadowMap, structure, ssao, fog texture
+        uint32_t textureUsedByFilamentCount = 3;    // shadowMap, structure, ssao
         if (info.isLit) {
             textureUsedByFilamentCount += 2;        // dfg, specular
         }
@@ -1490,10 +1175,6 @@ bool MaterialBuilder::checkMaterialLevelFeatures(MaterialInfo const& info) const
             info.refractionMode == RefractionMode::SCREEN_SPACE) {
             textureUsedByFilamentCount += 1;        // ssr
         }
-        if (mVariantFilter & uint32_t(UserVariantFilterBit::FOG)) {
-            textureUsedByFilamentCount -= 1;        // fog texture
-        }
-
         uint32_t const maxTextureCount =
                 FEATURE_LEVEL_CAPS[+info.featureLevel].MAX_FRAGMENT_SAMPLER_COUNT;
         uint32_t const maxUserSamplerCount = maxTextureCount - textureUsedByFilamentCount;
@@ -1506,17 +1187,6 @@ bool MaterialBuilder::checkMaterialLevelFeatures(MaterialInfo const& info) const
             return false;
         }
 
-        bool const targetsGlesOrVulkan =
-                any(mTargetApi & TargetApi::OPENGL);
-        if (targetsGlesOrVulkan &&
-                userSamplerCount + externalSamplerCount > maxUserSamplerCount) {
-            LOG(WARNING) << "Warning: material \"" << mMaterialName.c_str()
-                   << "\" has feature level " << +info.featureLevel
-                   << " and is using more than " << maxUserSamplerCount
-                   << " samplers when each external sampler is counted as 2. This may exceed"
-                   << " the sampler limits of OpenGL ES or Vulkan mobile devices.";
-            logSamplerOverflow(info.sib, utils::LogSeverity::kWarning);
-        }
         return true;
     };
 
@@ -1590,34 +1260,6 @@ bool MaterialBuilder::needsStandardDepthProgram(MaterialInfo const& info) const 
            mProperties[size_t(Property::CLIP_SPACE_POSITION)] ||
            mVertexDomain != VertexDomain::OBJECT ||
            mUseLegacyMorphing;
-}
-
-std::string MaterialBuilder::peek(backend::ShaderStage const stage,
-        const CodeGenParams& params, const PropertyList& properties) noexcept {
-
-    ShaderGenerator const sg(properties, mVariables, mOutputs, mDefines, mConstants, mPushConstants,
-            mMaterialFragmentCode.getCode(), mMaterialFragmentCode.getLineOffset(),
-            mMaterialVertexCode.getCode(), mMaterialVertexCode.getLineOffset(),
-            mMaterialDomain);
-
-    MaterialInfo info;
-    prepareToBuild(info);
-
-    switch (stage) {
-        case ShaderStage::VERTEX:
-            return sg.createSurfaceVertexProgram(
-                    params.shaderModel, params.targetApi, params.targetLanguage,
-                    params.featureLevel, info, {}, mInterpolation, mVertexDomain, mApiLevel);
-        case ShaderStage::FRAGMENT:
-            return sg.createSurfaceFragmentProgram(
-                    params.shaderModel, params.targetApi, params.targetLanguage,
-                    params.featureLevel, info, {}, mInterpolation, mVariantFilter, mApiLevel);
-        case ShaderStage::COMPUTE:
-            return sg.createSurfaceComputeProgram(
-                    params.shaderModel, params.targetApi, params.targetLanguage,
-                    params.featureLevel, info, mApiLevel);
-    }
-    return {};
 }
 
 static Program::UniformInfo extractUniforms(BufferInterfaceBlock const& uib) noexcept {

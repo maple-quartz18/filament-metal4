@@ -27,11 +27,6 @@ static const char* JSON_TEST_DEFAULTS = R"TXT(
 {
     "view": {
         "antiAliasing": "FXAA",
-        "taa": {
-            "enabled": false,
-            "filterWidth": 1.0,
-            "feedback": 0.04
-        },
         "msaa": {
             "enabled": false,
             "sampleCount": 4,
@@ -110,18 +105,6 @@ static const char* JSON_TEST_DEFAULTS = R"TXT(
             "blendMode": "ADD",
             "threshold": true,
             "highlight": 1000.0
-        },
-        "fog": {
-            "enabled": false,
-            "distance": 0.0,
-            "maximumOpacity": 1.0,
-            "height": 0.0,
-            "heightFalloff": 1.0,
-            "color": [0.5, 0.5, 0.5],
-            "density": 0.1,
-            "inScatteringStart": 0.0,
-            "inScatteringSize": -1.0,
-            "fogColorFromIbl": false
         },
         "dof": {
             "enabled": false,

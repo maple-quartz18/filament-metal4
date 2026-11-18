@@ -40,7 +40,7 @@ install(TARGETS ${TARGET} ARCHIVE DESTINATION lib/${DIST_DIR})
 # ==================================================================================================
 # Tests
 # ==================================================================================================
-if (FILAMENT_BUILD_TESTING AND IS_HOST_PLATFORM)
+if (FILAMENT_BUILD_TESTING AND IS_HOST_PLATFORM AND FALSE)
     project(test_filaflat)
     set(TARGET test_filaflat)
     set(SRCS

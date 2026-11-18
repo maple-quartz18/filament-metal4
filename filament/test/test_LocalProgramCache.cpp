@@ -245,7 +245,7 @@ TEST(MaterialDomainValidation, FeatureLevel0IncludesBothPostProcessVariants) {
     builder.materialDomain(filamat::MaterialBuilder::MaterialDomain::POST_PROCESS)
             .featureLevel(backend::FeatureLevel::FEATURE_LEVEL_0)
             .platform(filamat::MaterialBuilder::Platform::MOBILE)
-            .targetApi(filamat::MaterialBuilder::TargetApi::OPENGL)
+            .targetApi(filamat::MaterialBuilder::TargetApi::METAL)
             .materialSource(R"(
                 void postProcess(inout PostProcessInputs postProcess) {
                     postProcess.color = float4(1.0);

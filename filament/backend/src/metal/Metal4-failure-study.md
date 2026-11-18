@@ -452,9 +452,10 @@ existing FrameGraph and `Metal4CommandBatch` abstraction:
   `MTL4FXTemporalScaler`, and `FILAMENT_METAL4_PURE=1 FILAMENT_METAL4_TEMPORAL_DENOISED=1` for
   `MTL4FXTemporalDenoisedScaler`. Denoised takes precedence if both are enabled. The default Metal
   3 path and the independent `FILAMENT_METAL4_HYBRID=1` path do not create a scaler. If both opt-ins
-  are absent, existing TAA/MSAA behavior remains the fallback.
-- Filament's existing `FrameHistory`, `TaaJitterCamera`, `FrameHistoryEntry::taa`, and object motion
-  vector pass are reused. Both passes receive color/depth/motion/jitter; the denoised pass additionally
+  are absent, no temporal reconstruction is applied.
+- Both modes use a shared object motion-vector pass and a MetalFX-specific jitter sequence.
+  The scaler owns the history, which is reset when switching modes or Views. Both passes receive
+  color/depth/motion/jitter; the denoised pass additionally
   receives the current unjittered world-to-view and view-to-clip matrices plus normal, diffuse-albedo,
   specular-albedo and roughness targets. Motion scale is inverted because Filament stores
   `uvCurr - uvPrev` while the SDK expects a vector toward the previous pixel.

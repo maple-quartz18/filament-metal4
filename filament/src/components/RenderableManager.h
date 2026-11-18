@@ -75,7 +75,6 @@ public:
         bool culling                    : 1;
         bool screenSpaceContactShadows  : 1;
         bool reversedWindingOrder       : 1;
-        bool fog                        : 1;
         GeometryType geometryType       : 2;
         // Per-View transient, always false in the component. FView::prepare() sets it in the
         // View's SoA copy for every visible renderable when motion vectors are active.
@@ -162,8 +161,6 @@ public:
     inline void setReceiveShadows(Instance instance, bool enable) noexcept;
     inline void setScreenSpaceContactShadows(Instance instance, bool enable) noexcept;
     inline void setCulling(Instance instance, bool enable) noexcept;
-    inline void setFogEnabled(Instance instance, bool enable) noexcept;
-    inline bool getFogEnabled(Instance instance) const noexcept;
 
     void setPrimitives(Instance instance,
             utils::Slice<FRenderPrimitive> primitives) noexcept;
@@ -464,20 +461,6 @@ void FRenderableManager::setCulling(Instance const instance, bool const enable) 
             mManager.notifyChange(getEntity(instance));
         }
     }
-}
-
-void FRenderableManager::setFogEnabled(Instance const instance, bool const enable) noexcept {
-    if (instance) {
-        Visibility& visibility = mManager[instance].visibility;
-        if (visibility.fog != enable) {
-            visibility.fog = enable;
-            mManager.notifyChange(getEntity(instance));
-        }
-    }
-}
-
-bool FRenderableManager::getFogEnabled(RenderableManager::Instance const instance) const noexcept {
-    return getVisibility(instance).fog;
 }
 
 void FRenderableManager::setSkinning(Instance const instance, bool const enable) {

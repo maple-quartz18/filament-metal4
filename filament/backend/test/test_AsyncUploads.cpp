@@ -71,7 +71,6 @@ static void recordCallback(void* user, AsyncCallStatus const status) {
 }
 
 TEST_F(BackendTest, BasicAsyncFlow) {
-    SKIP_IF(Backend::VULKAN, "Vulkan does not support asynchronous resource uploading");
 #if defined(FILAMENT_IOS) && !defined(FILAMENT_IOS_SIMULATOR)
     // A-series devices rasterize this scene differently from every other environment (measured
     // 2793888331 on an A10X), so there is no single hash this can be compared against.
@@ -246,7 +245,6 @@ TEST_F(BackendTest, CanceledAsyncCallInvokesCallback) {
     // The Vulkan backend does implement asynchronous uploading, but BackendTest only enables
     // asynchronous mode for Metal, OpenGL and WebGPU (BackendTest.cpp), so there is no job queues
     // here.
-    SKIP_IF(Backend::VULKAN, "the test harness does not enable asynchronous mode for Vulkan");
 
     auto& api = getDriverApi();
     auto swapChain = addCleanup(createSwapChain());
@@ -292,7 +290,6 @@ TEST_F(BackendTest, CanceledAsyncCallInvokesCallback) {
 }
 
 TEST_F(BackendTest, CanceledSetVertexBufferObjectAsyncInvokesCallback) {
-    SKIP_IF(Backend::VULKAN, "the test harness does not enable asynchronous mode for Vulkan");
 
     auto& api = getDriverApi();
     auto swapChain = addCleanup(createSwapChain());
@@ -344,7 +341,6 @@ TEST_F(BackendTest, CanceledSetVertexBufferObjectAsyncInvokesCallback) {
 // FVertexBuffer calls setVertexBufferObjectAsync right after createBufferObjectAsync without
 // waiting for the creation callback, and the draw still has to see the buffer.
 TEST_F(BackendTest, SetVertexBufferObjectAsyncBeforeBufferObjectCreated) {
-    SKIP_IF(Backend::VULKAN, "the test harness does not enable asynchronous mode for Vulkan");
 
     constexpr size_t kRenderTargetSize = 64;
 
@@ -474,9 +470,7 @@ TEST_F(BackendTest, SetVertexBufferObjectAsyncBeforeBufferObjectCreated) {
 }
 
 TEST_F(BackendTest, Metal4SyncUploadPrecedesAsyncOverwrite) {
-    SKIP_IF(Backend::VULKAN, "the test requires Metal 4 hybrid uploads");
     SKIP_IF(Backend::OPENGL, "the test requires Metal 4 hybrid uploads");
-    SKIP_IF(Backend::WEBGPU, "the test requires Metal 4 hybrid uploads");
     const char* enabled = std::getenv("FILAMENT_METAL4_HYBRID");
     const char* pure = std::getenv("FILAMENT_METAL4_PURE");
     if ((!enabled || std::strcmp(enabled, "1") != 0) &&
@@ -567,9 +561,7 @@ TEST_F(BackendTest, Metal4SyncUploadPrecedesAsyncOverwrite) {
 }
 
 TEST_F(BackendTest, Metal4AsyncFloatToHalfTextureArray) {
-    SKIP_IF(Backend::VULKAN, "the test requires strict Metal 4");
     SKIP_IF(Backend::OPENGL, "the test requires strict Metal 4");
-    SKIP_IF(Backend::WEBGPU, "the test requires strict Metal 4");
     const char* pure = std::getenv("FILAMENT_METAL4_PURE");
     if (!pure || std::strcmp(pure, "1") != 0) {
         GTEST_SKIP() << "Requires FILAMENT_METAL4_PURE=1 and a Metal 4-capable device.";
@@ -627,7 +619,6 @@ TEST_F(BackendTest, Metal4AsyncFloatToHalfTextureArray) {
 }
 
 TEST_F(BackendTest, DestroyAfterAsyncUpdatePreservesFifo) {
-    SKIP_IF(Backend::VULKAN, "the test harness does not enable asynchronous mode for Vulkan");
 
     auto& api = getDriverApi();
     auto swapChain = addCleanup(createSwapChain());
@@ -722,7 +713,6 @@ TEST_F(BackendTest, DestroyAfterAsyncUpdatePreservesFifo) {
 // Only one texture name is freed before the new texture is made, so any driver that reuses freed
 // names hands that one out. A driver that never reuses names passes without reaching the bug.
 TEST_F(BackendTest, DestroyAfterAsyncUpdateDoesNotLeaveStaleTextureBinding) {
-    SKIP_IF(Backend::VULKAN, "the test harness does not enable asynchronous mode for Vulkan");
 
     constexpr size_t kRenderTargetSize = 16;
     constexpr uint32_t kRed = 0xFF0000FF;
@@ -854,7 +844,6 @@ TEST_F(BackendTest, DestroyAfterAsyncUpdateDoesNotLeaveStaleTextureBinding) {
 // uploads to a new buffer with that name go to the destroyed one, and a later real bind exposes an
 // empty buffer to the draw.
 TEST_F(BackendTest, DestroyAfterAsyncUpdateDoesNotLeaveStaleBufferBinding) {
-    SKIP_IF(Backend::VULKAN, "the test harness does not enable asynchronous mode for Vulkan");
 
     constexpr size_t kRenderTargetSize = 16;
 
@@ -982,8 +971,6 @@ TEST_F(BackendTest, DestroyAfterAsyncUpdateDoesNotLeaveStaleBufferBinding) {
 }
 
 TEST_F(BackendTest, AsyncTextureViewRefRace) {
-    SKIP_IF(Backend::VULKAN, "no async");
-    SKIP_IF(Backend::WEBGPU, "no async");
 
     auto& api = getDriverApi();
     auto swapChain = addCleanup(createSwapChain());
@@ -1043,7 +1030,6 @@ TEST_F(BackendTest, AsyncTextureViewRefRace) {
 }
 
 TEST_F(BackendTest, FinishDrainsQueuedAsyncJobs) {
-    SKIP_IF(Backend::VULKAN, "the test harness does not enable asynchronous mode for Vulkan");
 
     auto& api = getDriverApi();
     auto swapChain = addCleanup(createSwapChain());
@@ -1124,7 +1110,6 @@ struct PendingUploads {
 // A BufferDescriptor's release callback goes through its handler. That has to hold for a canceled
 // upload as well, because the canceled job still owns the descriptor.
 TEST_F(BackendTest, CanceledAsyncUploadReleasesBufferThroughHandler) {
-    SKIP_IF(Backend::VULKAN, "the test harness does not enable asynchronous mode for Vulkan");
 
     auto& api = getDriverApi();
     auto swapChain = addCleanup(createSwapChain());
@@ -1172,7 +1157,6 @@ TEST_F(BackendTest, CanceledAsyncUploadReleasesBufferThroughHandler) {
 
 // Same as above, but the jobs are already queued, so cancelAsyncJob() itself destroys them.
 TEST_F(BackendTest, CanceledQueuedAsyncUploadReleasesBufferThroughHandler) {
-    SKIP_IF(Backend::VULKAN, "the test harness does not enable asynchronous mode for Vulkan");
 
     auto& api = getDriverApi();
     auto swapChain = addCleanup(createSwapChain());

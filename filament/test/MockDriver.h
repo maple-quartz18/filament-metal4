@@ -123,10 +123,8 @@ public:
         return {
             ShaderLanguage::ESSL3,
             ShaderLanguage::ESSL1,
-            ShaderLanguage::SPIRV,
             ShaderLanguage::MSL,
             ShaderLanguage::METAL_LIBRARY,
-            ShaderLanguage::WGSL,
         };
     }
     void debugCommandBegin(CommandStream* cmds, bool synchronous,

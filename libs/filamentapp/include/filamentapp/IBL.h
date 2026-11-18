@@ -59,10 +59,6 @@ public:
         return mSkybox;
     }
 
-    filament::Texture* getFogTexture() const noexcept {
-        return mFogTexture;
-    }
-
     bool hasSphericalHarmonics() const { return mHasSphericalHarmonics; }
     filament::math::float3 const* getSphericalHarmonics() const { return mBands; }
 
@@ -85,7 +81,6 @@ private:
     filament::Texture* mTexture = nullptr;
     filament::IndirectLight* mIndirectLight = nullptr;
     filament::Texture* mSkyboxTexture = nullptr;
-    filament::Texture* mFogTexture = nullptr;
     filament::Skybox* mSkybox = nullptr;
 
     filament::app::AssetLoader* mAssetLoader = nullptr;

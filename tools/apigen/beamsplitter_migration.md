@@ -109,35 +109,22 @@ The 14 post-processing option structs defined in [`filament/include/filament/Opt
    - `bool enabled = false;`
    - `uint8_t sampleCount = 4;`
    - `bool customResolve = false;`
-9. **`TemporalAntiAliasingOptions`**:
-   - `float feedback = 0.95f;`
-   - `float filterWidth = 1.0f;`
-   - `float sharpness = 0.0f;`
-   - `bool enabled = false;`
-   - `bool useYCoCg = false;`
-   - `BoxType boxType = BoxType::AABB;`
-   - `BoxClipping boxClipping = BoxClipping::CLAMP;`
-   - `JitterPattern jitterPattern = JitterPattern::UNIFORM_HELIX;`
-   - `float varianceGamma = 1.0f;`
-   - `bool preventFlickering = false;`
-   - `bool historyReprojection = true;`
-   - Nested enums: `BoxType`, `BoxClipping`, `JitterPattern`
-10. **`ScreenSpaceReflectionsOptions`**:
+9. **`ScreenSpaceReflectionsOptions`**:
     - `float thickness = 0.1f;`
     - `float bias = 0.01f;`
     - `float maxDistance = 3.0f;`
     - `float stride = 2.0f;`
     - `bool enabled = false;`
-11. **`GuardBandOptions`**:
+10. **`GuardBandOptions`**:
     - `bool enabled = false;`
-12. **`VsmShadowOptions`**:
+11. **`VsmShadowOptions`**:
     - `bool highPrecision = false;`
     - `uint8_t anisotropy = 0;`
     - `float minVarianceScale = 0.5f;`
-13. **`SoftShadowOptions`**:
+12. **`SoftShadowOptions`**:
     - `float penumbraScale = 1.0f;`
     - `float penumbraRatioScale = 1.0f;`
-14. **`StereoscopicOptions`**:
+13. **`StereoscopicOptions`**:
     - `bool enabled = false;`
 
 ---

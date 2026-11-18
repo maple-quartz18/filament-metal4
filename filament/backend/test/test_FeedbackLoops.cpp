@@ -100,8 +100,6 @@ struct MaterialParams {
 // backend's readPixels does not work correctly with textures that have image data uploaded.
 TEST_F(BackendTest, FeedbackLoops) {
     SKIP_IF(Backend::OPENGL, "b/453756688");
-    SKIP_IF(Backend::VULKAN, "Image is unexpectedly darker b/453776546");
-    SKIP_IF(Backend::WEBGPU, "Image is unexpectedly flipped b/453776546");
 
     auto& api = getDriverApi();
 

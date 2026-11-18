@@ -261,12 +261,4 @@ bool RenderableManager::getLightChannel(Instance const instance, unsigned int co
     return downcast(this)->getLightChannel(instance, channel);
 }
 
-void RenderableManager::setFogEnabled(Instance const instance, bool const enable) noexcept {
-    downcast(this)->setFogEnabled(instance, enable);
-}
-
-bool RenderableManager::getFogEnabled(Instance const instance) const noexcept {
-    return downcast(this)->getFogEnabled(instance);
-}
-
 } // namespace filament

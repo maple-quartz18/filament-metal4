@@ -55,8 +55,6 @@ test::NativeView getNativeView() {
                 nativeView.ptr = (void*) view;
                 break;
             case test::Backend::METAL:
-            case test::Backend::VULKAN:
-            case test::Backend::WEBGPU:
             case test::Backend::NOOP:
                 nativeView.ptr = (void*) view.layer;
                 break;

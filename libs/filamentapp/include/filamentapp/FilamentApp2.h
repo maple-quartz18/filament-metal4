@@ -152,14 +152,6 @@ public:
             mSamples = samples;
             return *this;
         }
-        Builder& vulkanGPUHint(const utils::CString& vulkanGPUHint) {
-            mVulkanGPUHint = vulkanGPUHint;
-            return *this;
-        }
-        Builder& forcedWebGPUBackend(WebGPUBackend forcedWebGPUBackend) {
-            mForcedWebGPUBackend = forcedWebGPUBackend;
-            return *this;
-        }
         Builder& configDisplayManager(DisplayManager displayManager) {
             mDisplayManagerConfig = displayManager;
             return *this;
@@ -346,8 +338,6 @@ public:
         bool mResizeable = true;
         int mStereoscopicEyeCount = 2;
         uint8_t mSamples = 1;
-        utils::CString mVulkanGPUHint;
-        WebGPUBackend mForcedWebGPUBackend = WebGPUBackend::DEFAULT;
         DisplayManager mDisplayManagerConfig = DisplayManager::SDL;
         filament::backend::AsynchronousMode mAsynchronousMode = filament::backend::AsynchronousMode::NONE;
         utils::CString mScreenshotPath;
@@ -592,8 +582,6 @@ private:
     bool const mResizeable = true;
     bool const mHeadless = false;
     int const mStereoscopicEyeCount = 2;
-    utils::CString const mVulkanGPUHint;
-    WebGPUBackend const mForcedWebGPUBackend = WebGPUBackend::DEFAULT;
     filament::backend::AsynchronousMode const mAsynchronousMode = filament::backend::AsynchronousMode::NONE;
     SetupCallback const mSetupCallback;
     CleanupCallback const mCleanupCallback;

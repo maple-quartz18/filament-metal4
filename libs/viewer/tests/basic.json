@@ -2,8 +2,7 @@
     {
         "name": "view",
         "base": {
-            "view.sampleCount": 1,
-            "view.taa.enabled": false
+            "view.sampleCount": 1
         },
         "permute": {
             "view.antiAliasing": [ "NONE", "FXAA" ],

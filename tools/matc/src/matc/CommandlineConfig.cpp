@@ -122,7 +122,7 @@ static void usage(char* name) {
             "   --optimize-size, -S, -Os\n"
             "       Optimize generated shader code for size instead of just performance\n\n"
             "   --api, -a\n"
-            "       Specify the target API: opengl (default), vulkan, metal, or all\n"
+             "       Specify the target API: metal\n"
             "       This flag can be repeated to individually select APIs for inclusion:\n"
             "           MATC --api opengl --api metal ...\n\n"
             "   --feature-level, -l\n"
@@ -148,7 +148,7 @@ static void usage(char* name) {
             "       Reflect the specified metadata as JSON: parameters\n\n"
             "   --variant-filter=<filter>, -V <filter>\n"
             "       Filter out specified comma-separated variants:\n"
-            "           shadowReceiver, skinning, vsm, fog,\n"
+            "           shadowReceiver, skinning, vsm,\n"
             "           ssr (screen-space reflections), stereo, motionVectors\n"
             "       directionalLighting is deprecated and ignored.\n"
             "       This variant filter is merged with the filter from the material, if any.\n\n"
@@ -227,8 +227,6 @@ static UserVariantFilterMask parseVariantFilter(const std::string& arg) {
             variantFilter |= uint32_t(UserVariantFilterBit::SKINNING);
         } else if (item == "vsm") {
             variantFilter |= uint32_t(UserVariantFilterBit::VSM);
-        } else if (item == "fog") {
-            variantFilter |= uint32_t(UserVariantFilterBit::FOG);
         } else if (item == "ssr") {
             variantFilter |= uint32_t(UserVariantFilterBit::SSR);
         } else if (item == "stereo") {
@@ -329,18 +327,10 @@ bool CommandlineConfig::parse() {
                 }
                 break;
             case 'a':
-                if (arg == "opengl") {
-                    mTargetApi |= TargetApi::OPENGL;
-                } else if (arg == "vulkan") {
-                    mTargetApi |= TargetApi::VULKAN;
-                } else if (arg == "metal") {
+                if (arg == "metal" || arg == "all") {
                     mTargetApi |= TargetApi::METAL;
-                } else if (arg == "webgpu") {
-                    mTargetApi |= TargetApi::WEBGPU;
-                } else if (arg == "all") {
-                    mTargetApi |= TargetApi::ALL;
                 } else {
-                    std::cerr << "Unrecognized target API. Must be 'opengl'|'vulkan'|'metal'|'all'."
+                    std::cerr << "Unrecognized target API. Must be 'metal'."
                             << std::endl;
                     return false;
                 }

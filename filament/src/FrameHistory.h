@@ -32,21 +32,12 @@ namespace filament {
 // when adding things here, please update:
 //      FView::commitFrameHistory()
 struct FrameHistoryEntry {
-    struct TemporalAA{
-        FrameGraphTexture color;
-        FrameGraphTexture::Descriptor desc;
-        FrameGraphTexture depth;
-        FrameGraphTexture::Descriptor depthDesc;
-        math::mat4 projection;     // world space to clip space
-        math::float2 jitter{};
-        uint32_t frameId = 0;   // used for halton sequence
-        // frames remaining in motionAdaptiveHistory's global hold-off, counting down from
-        // TemporalAntiAliasingOptions::motionHoldFrames each time the camera (projection, not
-        // jitter) moves meaningfully frame to frame, reset to that value; see
-        // PostProcessManager::TaaJitterCamera for where it's measured and taa.mat for where it's
-        // consumed.
-        float motionHoldRemaining = 0.0f;
-    } taa;
+    // The scaler owns the color history. The View tracks only its mode and jitter sequence.
+    struct MetalFxTemporal {
+        enum class Mode : uint8_t { OFF, TEMPORAL, DENOISED };
+        Mode mode = Mode::OFF;
+        uint32_t frameIndex = 0;
+    } metalFx;
     struct {
         FrameGraphTexture color;
         FrameGraphTexture::Descriptor desc;

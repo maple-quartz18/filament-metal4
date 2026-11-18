@@ -93,9 +93,6 @@ void FilamentApp::run(const Config& config, SetupCallback setup, CleanupCallback
                     .cameraMode(config.cameraMode)
                     .resizeable(config.resizeable)
                     .stereoscopicEyeCount(config.stereoscopicEyeCount)
-                    .vulkanGPUHint(config.vulkanGPUHint)
-                    .forcedWebGPUBackend(
-                            static_cast<FilamentApp2::WebGPUBackend>(config.forcedWebGPUBackend))
                     .displayManager(mDisplayManager.get())
                     .asynchronousMode(config.asynchronousMode)
                     .build();

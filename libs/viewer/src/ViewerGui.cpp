@@ -382,7 +382,7 @@ ViewerGui::ViewerGui(filament::Engine* engine, filament::Scene* scene, filament:
     mSettings.view.shadowType = ShadowType::PCF;
     mSettings.view.vsmShadowOptions.anisotropy = 0;
     mSettings.view.dithering = Dithering::TEMPORAL;
-    mSettings.view.antiAliasing = AntiAliasing::FXAA;
+    mSettings.view.antiAliasing = AntiAliasing::NONE;
     mSettings.view.msaa = { .enabled = false, .sampleCount = 0 };
     mSettings.view.ssao.enabled = true;
     mSettings.view.bloom.enabled = true;
@@ -390,7 +390,6 @@ ViewerGui::ViewerGui(filament::Engine* engine, filament::Scene* scene, filament:
     mMetal4TemporalDenoised = metal4Denoised && std::strcmp(metal4Denoised, "1") == 0;
     const char* const metal4Temporal = std::getenv("FILAMENT_METAL4_TEMPORAL");
     mMetal4Temporal = metal4Temporal && std::strcmp(metal4Temporal, "1") == 0;
-    mSettings.view.taa.enabled = mMetal4Temporal || mMetal4TemporalDenoised;
 
     DebugRegistry& debug = mEngine->getDebugRegistry();
     // The first Renderer the engine creates registers this property, and a ViewerGui can be
@@ -465,7 +464,6 @@ void ViewerGui::removeAsset() {
 void ViewerGui::setIndirectLight(filament::IndirectLight* ibl,
         filament::math::float3 const* sh3) {
     using namespace filament::math;
-    mSettings.view.fog.color = sh3[0];
     mIndirectLight = ibl;
     if (ibl) {
         float3 const d = filament::IndirectLight::getDirectionEstimate(sh3);
@@ -744,17 +742,15 @@ void ViewerGui::updateUserInterface() {
             ImGui::Checkbox("Dithering", &dither);
             enableDithering(dither);
             ImGui::Checkbox("Bloom", &mSettings.view.bloom.enabled);
-            if (ImGui::Checkbox("TEMPORAL", &mMetal4Temporal)) {
+            if (ImGui::Checkbox("MetalFX Temporal", &mMetal4Temporal)) {
                 if (mMetal4Temporal) {
                     mMetal4TemporalDenoised = false;
                 }
-                mSettings.view.taa.enabled = mMetal4Temporal || mMetal4TemporalDenoised;
             }
-            if (ImGui::Checkbox("DENOISED", &mMetal4TemporalDenoised)) {
+            if (ImGui::Checkbox("MetalFX Denoised", &mMetal4TemporalDenoised)) {
                 if (mMetal4TemporalDenoised) {
                     mMetal4Temporal = false;
                 }
-                mSettings.view.taa.enabled = mMetal4Temporal || mMetal4TemporalDenoised;
             }
             if (bool* metal4Temporal =
                         debug.getPropertyAddress<bool>("d.renderer.metal4_temporal")) {
@@ -769,15 +765,6 @@ void ViewerGui::updateUserInterface() {
                     *metal4Denoised = mMetal4TemporalDenoised;
                 }
             }
-            // this clutters the UI and isn't that useful (except when working on TAA)
-            //ImGui::Indent();
-            //ImGui::SliderFloat("feedback", &mSettings.view.taa.feedback, 0.0f, 1.0f);
-            //ImGui::SliderFloat("filter", &mSettings.view.taa.filterWidth, 0.0f, 2.0f);
-            //ImGui::Unindent();
-
-            bool fxaa = mSettings.view.antiAliasing == AntiAliasing::FXAA;
-            ImGui::Checkbox("FXAA", &fxaa);
-            enableFxaa(fxaa);
         ImGui::Unindent();
 
         if (!mMetal4Temporal && !mMetal4TemporalDenoised) {
@@ -809,43 +796,6 @@ void ViewerGui::updateUserInterface() {
         mSettings.view.bloom.quality = (View::QualityLevel) quality;
 
         ImGui::Checkbox("Lens flare", &mSettings.view.bloom.lensFlare);
-    }
-
-    if (ImGui::CollapsingHeader("TEMPORAL Options")) {
-        ImGui::Checkbox("Enabled##temporal", &mSettings.view.taa.enabled);
-        ImGui::SliderFloat("Upscaling", &mSettings.view.taa.upscaling, 1.0f, 3.0f);
-        ImGui::Checkbox("History reprojection", &mSettings.view.taa.historyReprojection);
-        ImGui::SliderFloat("Feedback", &mSettings.view.taa.feedback, 0.0f, 1.0f);
-        ImGui::Checkbox("Filter history", &mSettings.view.taa.filterHistory);
-        ImGui::Checkbox("Filter input", &mSettings.view.taa.filterInput);
-        ImGui::SliderFloat("LOD Bias", &mSettings.view.taa.lodBias, -8.0f, 0.0f);
-        ImGui::Checkbox("HDR", &mSettings.view.taa.hdr);
-        ImGui::Checkbox("Use YCoCg", &mSettings.view.taa.useYCoCg);
-        ImGui::Checkbox("Prevent flickering", &mSettings.view.taa.preventFlickering);
-        int jitterSequence = (int)mSettings.view.taa.jitterPattern;
-        int boxClipping = (int)mSettings.view.taa.boxClipping;
-        int boxType = (int)mSettings.view.taa.boxType;
-        ImGui::Combo("Jitter pattern", &jitterSequence, "RGSS x4\0Uniform Helix x4\0Halton x8\0Halton x16\0Halton x32\0\0");
-        ImGui::Combo("Box clipping", &boxClipping, "Accurate\0Clamp\0None\0\0");
-        ImGui::Combo("Box type", &boxType, "AABB\0Variance\0\0");
-        ImGui::SliderFloat("Variance gamma", &mSettings.view.taa.varianceGamma, 0.6f, 1.25f);
-        ImGui::Checkbox("Motion-adaptive history", &mSettings.view.taa.motionAdaptiveHistory);
-        ImGui::SliderFloat("Motion delta threshold", &mSettings.view.taa.motionDeltaThreshold, 0.1f, 5.0f);
-        ImGui::SliderFloat("Min box strength", &mSettings.view.taa.minBoxStrength, 0.0f, 1.0f);
-        ImGui::SliderFloat("Min alpha strength", &mSettings.view.taa.minAlphaStrength, 0.0f, 1.0f);
-        ImGui::SliderFloat("Sky depth threshold", &mSettings.view.taa.skyDepthThreshold, 0.0f, 0.01f);
-        ImGui::SliderFloat("Motion hold frames", &mSettings.view.taa.motionHoldFrames, 0.0f, 16.0f);
-        ImGui::Checkbox("Depth disocclusion", &mSettings.view.taa.depthDisocclusion);
-        ImGui::SliderFloat("Disocclusion depth threshold", &mSettings.view.taa.disocclusionDepthThreshold, 0.0f, 0.01f);
-        ImGui::Checkbox("Disocclusion history neighborhood",
-                &mSettings.view.taa.disocclusionHistoryNeighborhood);
-        ImGui::Checkbox("Debug: visualize disocclusion",
-                debug.getPropertyAddress<bool>("d.taa.visualize_disocclusion"));
-        ImGui::Checkbox("Exact lanczos support", &mSettings.view.taa.exactLanczosSupport);
-        ImGui::SliderFloat("RCAS", &mSettings.view.taa.sharpness, 0.0f, 1.0f);
-        mSettings.view.taa.boxClipping = (TemporalAntiAliasingOptions::BoxClipping)boxClipping;
-        mSettings.view.taa.boxType = (TemporalAntiAliasingOptions::BoxType)boxType;
-        mSettings.view.taa.jitterPattern = (TemporalAntiAliasingOptions::JitterPattern)jitterSequence;
     }
 
     if (ImGui::CollapsingHeader("SSAO Options")) {
@@ -1059,45 +1009,6 @@ void ViewerGui::updateUserInterface() {
         ImGui::Unindent();
     }
 
-    if (ImGui::CollapsingHeader("Fog")) {
-        int fogColorSource = 0;
-        if (mSettings.view.fog.skyColor) {
-            fogColorSource = 2;
-        } else if (mSettings.view.fog.fogColorFromIbl) {
-            fogColorSource = 1;
-        }
-
-        bool excludeSkybox = !std::isinf(mSettings.view.fog.cutOffDistance);
-        ImGui::Indent();
-        ImGui::Checkbox("Enable large-scale fog", &mSettings.view.fog.enabled);
-        ImGui::SliderFloat("Start [m]", &mSettings.view.fog.distance, 0.0f, 100.0f);
-        ImGui::SliderFloat("Extinction [1/m]", &mSettings.view.fog.density, 0.0f, 1.0f);
-        ImGui::SliderFloat("Floor [m]", &mSettings.view.fog.height, 0.0f, 100.0f);
-        ImGui::SliderFloat("Height falloff [1/m]", &mSettings.view.fog.heightFalloff, 0.0f, 4.0f);
-        ImGui::SliderFloat("Sun scattering start [m]", &mSettings.view.fog.inScatteringStart, 0.0f, 100.0f);
-        ImGui::SliderFloat("Sun scattering size", &mSettings.view.fog.inScatteringSize, 0.1f, 100.0f);
-        ImGui::Checkbox("Exclude skybox", &excludeSkybox);
-        ImGui::Combo("Color##fogColorType", &fogColorSource, "Constant\0IBL\0Skybox\0\0");
-        ImGui::ColorPicker3("Color##fogColorRGB", mSettings.view.fog.color.v);
-        ImGui::Unindent();
-        mSettings.view.fog.cutOffDistance =
-                excludeSkybox ? 1e6f : std::numeric_limits<float>::infinity();
-        switch (fogColorSource) {
-            case 0:
-                mSettings.view.fog.skyColor = nullptr;
-                mSettings.view.fog.fogColorFromIbl = false;
-                break;
-            case 1:
-                mSettings.view.fog.skyColor = nullptr;
-                mSettings.view.fog.fogColorFromIbl = true;
-                break;
-            case 2:
-                mSettings.view.fog.skyColor = mSettings.view.fogSettings.fogColorTexture;
-                mSettings.view.fog.fogColorFromIbl = false;
-                break;
-        }
-    }
-
     if (ImGui::CollapsingHeader("Scene")) {
         ImGui::Indent();
 
@@ -1233,7 +1144,7 @@ void ViewerGui::updateUserInterface() {
         ImGui::Checkbox("Frame step", &mSettings.debug.frameStep);
         if (ImGui::IsItemHovered()) {
             ImGui::SetTooltip("Freezes the image (and animation time) until stepped, so each "
-                              "frame produced by effects like TAA can be inspected on its own.");
+                              "frame produced by effects like MetalFX can be inspected on its own.");
         }
         if (mSettings.debug.frameStep) {
             // While stepping, the window keeps showing the last frame that was actually

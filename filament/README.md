@@ -7,7 +7,6 @@ Filament. Latest versions are available on the [project page](https://github.com
 
 - `cmgen`, Image-based lighting asset generator
 - `filamesh`, Mesh converter
-- `glslminifier`, Tool to minify GLSL shaders
 - `gltf_viewer`, glTF 2.0 viewer that lets you explore many features of Filament
 - `matc`, Material compiler
 - `material_sandbox`, simple mesh viewer that lets you explore material and lighting features

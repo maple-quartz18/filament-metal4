@@ -694,29 +694,9 @@ void gui(Engine* engine, View*) {
             ImGui::Unindent();
         }
 
-        if (ImGui::CollapsingHeader("Fog")) {
-            ImGui::Indent();
-            ImGui::Checkbox("Enable Fog", &params.fogOptions.enabled);
-            ImGui::SliderFloat("Start", &params.fogOptions.distance, 0.0f, 100.0f);
-            ImGui::SliderFloat("Density", &params.fogOptions.density, 0.0f, 1.0f);
-            ImGui::SliderFloat("Height", &params.fogOptions.height, 0.0f, 100.0f);
-            ImGui::SliderFloat("Height falloff", &params.fogOptions.heightFalloff, 0.0f, 10.0f);
-            ImGui::SliderFloat("Scattering start", &params.fogOptions.inScatteringStart, 0.0f, 100.0f);
-            ImGui::SliderFloat("Scattering size", &params.fogOptions.inScatteringSize, 0.1f, 100.0f);
-            ImGui::Checkbox("Color from IBL", &params.fogOptions.fogColorFromIbl);
-            ImGui::ColorPicker3("Color", params.fogOptions.color.v);
-            ImGui::Unindent();
-        }
-
         if (ImGui::CollapsingHeader("Post-processing")) {
             ImGui::Indent();
             ImGui::Checkbox("MSAA 4x", &params.msaa);
-            ImGui::Checkbox("TAA", &params.taaOptions.enabled);
-            if (params.taaOptions.enabled) {
-                ImGui::Indent();
-                ImGui::SliderFloat("feedback", &params.taaOptions.feedback, 0.0f, 1.0f);
-                ImGui::Unindent();
-            }
             ImGui::Checkbox("FXAA", &params.fxaa);
             ImGui::Checkbox("Bloom", &params.bloomOptions.enabled);
             if (params.bloomOptions.enabled) {
@@ -987,8 +967,6 @@ void preRender(Engine* engine, View* view, Scene*, Renderer* renderer) {
     view->setAntiAliasing(g_params.fxaa ? View::AntiAliasing::FXAA : View::AntiAliasing::NONE);
     view->setDithering(g_params.dithering ? View::Dithering::TEMPORAL : View::Dithering::NONE);
     view->setBloomOptions(g_params.bloomOptions);
-    view->setFogOptions(g_params.fogOptions);
-    view->setTemporalAntiAliasingOptions(g_params.taaOptions);
 #pragma clang diagnostic push
 #pragma clang diagnostic ignored "-Wdeprecated-declarations"
     view->setSampleCount(static_cast<uint8_t>(g_params.msaa ? 4 : 1));

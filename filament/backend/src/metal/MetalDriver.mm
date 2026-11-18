@@ -380,7 +380,9 @@ void MetalDriver::metal4Temporal(Metal4TemporalConfig config) noexcept {
         scaler.motionVectorScaleY = config.motionVectorScaleY;
         scaler.preExposure = config.preExposure;
         scaler.depthReversed = config.depthReversed;
-        scaler.reset = config.shouldResetHistory;
+        scaler.reset = config.shouldResetHistory ||
+                mContext->metal4TemporalHistoryId != config.historyId;
+        mContext->metal4TemporalHistoryId = config.historyId;
         [scaler encodeToCommandBuffer:batch.getCommandBuffer()];
         if (!submitMetal4HybridBatch(*mContext, batch, @"MetalFX temporal")) {
             LOG(ERROR) << "Could not submit MetalFX temporal batch.";
@@ -570,7 +572,9 @@ void MetalDriver::metal4TemporalDenoised(Metal4TemporalDenoisedConfig config) no
         scaler.motionVectorScaleY = config.motionVectorScaleY;
         scaler.preExposure = config.preExposure;
         scaler.depthReversed = config.depthReversed;
-        scaler.shouldResetHistory = config.shouldResetHistory;
+        scaler.shouldResetHistory = config.shouldResetHistory ||
+                mContext->metal4TemporalDenoisedHistoryId != config.historyId;
+        mContext->metal4TemporalDenoisedHistoryId = config.historyId;
         [scaler encodeToCommandBuffer:batch.getCommandBuffer()];
         if (!submitMetal4HybridBatch(*mContext, batch, @"MetalFX temporal denoised")) {
             LOG(ERROR) << "Could not submit MetalFX temporal denoised batch.";

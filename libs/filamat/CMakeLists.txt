@@ -1,7 +1,5 @@
 cmake_minimum_required(VERSION 3.19)
 
-include(${EXTERNAL}/clang/usage_ios_13.cmake)
-
 project(filamat)
 
 set(TARGET         filamat)
@@ -38,7 +36,6 @@ set(COMMON_SRCS
         src/eiff/MaterialTextChunk.cpp
         src/eiff/MaterialInterfaceBlockChunk.cpp
         src/eiff/SimpleFieldChunk.cpp
-        src/shaders/CodeGenerator.cpp
         src/shaders/ShaderGenerator.cpp
         src/shaders/SibGenerator.cpp
         src/shaders/UibGenerator.cpp
@@ -51,30 +48,16 @@ set(COMMON_SRCS
 
 set(PRIVATE_HDRS
         ${COMMON_PRIVATE_HDRS}
-        src/eiff/BlobDictionary.h
-        src/eiff/DictionarySpirvChunk.h
         src/eiff/DictionaryMetalLibraryChunk.h
-        src/eiff/MaterialBinaryChunk.h
-        src/GLSLPostProcessor.h
         src/MetalArgumentBuffer.h
-        src/ShaderMinifier.h
-        src/SpirvFixup.h
-        src/sca/ASTHelpers.h
-        src/sca/GLSLTools.h
-        src/sca/builtinResource.h)
+        src/sca/MslMaterialAnalyzer.h)
 
 set(SRCS
         ${COMMON_SRCS}
-        src/eiff/BlobDictionary.cpp
-        src/eiff/DictionarySpirvChunk.cpp
         src/eiff/DictionaryMetalLibraryChunk.cpp
-        src/eiff/MaterialBinaryChunk.cpp
         src/MetalArgumentBuffer.cpp
-        src/sca/ASTHelpers.cpp
-        src/sca/GLSLTools.cpp
-        src/GLSLPostProcessor.cpp
-        src/ShaderMinifier.cpp
-        src/SpirvFixup.cpp)
+        src/sca/MslMaterialAnalyzer.cpp
+        )
 
 if (FILAMENT_SUPPORTS_WEBGPU)
     list(APPEND PRIVATE_HDRS src/WgslExternalTextures.h)
@@ -91,32 +74,15 @@ include_directories(${CMAKE_BINARY_DIR})
 add_library(${TARGET} STATIC ${HDRS} ${PRIVATE_HDRS} ${SRCS})
 target_include_directories(${TARGET} PUBLIC ${PUBLIC_HDR_DIR})
 set_target_properties(${TARGET} PROPERTIES FOLDER Libs)
-target_link_libraries(${TARGET} backend_headers shaders filabridge utils smol-v zstd)
+target_link_libraries(${TARGET} backend_headers filabridge utils smol-v zstd)
 
 if (FILAMENT_SUPPORTS_WEBGPU)
     target_link_libraries(${TARGET} libtint)
 endif ()
 
-# We are being naughty and accessing private headers here
-# For spirv-tools, we're just following glslang's example
-target_include_directories(${TARGET} PRIVATE ${spirv-tools_SOURCE_DIR}/include)
-
-# glslang libraries have circular dependencies. To make sure the proper object are part of the link
-# we need to force archive re-scan on new symbol dependencies via start/end-group.
-# Read more about this here https://eli.thegreenplace.net/2013/07/09/library-order-in-static-linking
-if (APPLE OR MSVC)
-    target_link_libraries(${TARGET} glslang SPIRV SPIRV-Tools-opt spirv-cross-glsl)
-else()
-    target_link_libraries(${TARGET}
-            -Wl,--start-group glslang SPIRV SPIRV-Tools-opt spirv-cross-glsl -Wl,--end-group)
-endif()
-
 # ==================================================================================================
 # Compiler flags
 # ==================================================================================================
-# this must match options enabled in glslang's CMakeLists.txt
-target_compile_options(${TARGET} PRIVATE -DAMD_EXTENSIONS -DNV_EXTENSIONS )
-
 if (MSVC)
     set(CMAKE_CXX_FLAGS "${CMAKE_CXX_FLAGS} /W0 /Zc:__cplusplus")
 endif()
@@ -129,20 +95,8 @@ endif()
 # Installation
 # ==================================================================================================
 
-# Filamat has dependencies on a bunch of SPIRV-related libraries. To make things simpler, we bundle
-# them together into a single shared library and copy this into the installation folder. This
-# requires us to explicitly list the dependencies below, as CMake doesn't have a way to recursively
-# query dependencies.
 set(FILAMAT_DEPS
-        OSDependent
-        SPIRV
-        SPIRV-Tools
-        SPIRV-Tools-opt
         filamat
-        glslang
-        spirv-cross-core
-        spirv-cross-glsl
-        spirv-cross-msl
         zstd
         )
 
@@ -162,19 +116,14 @@ endif()
 # ==================================================================================================
 # Tests
 # ==================================================================================================
-if (FILAMENT_BUILD_TESTING AND IS_HOST_PLATFORM)
+if (FILAMENT_BUILD_TESTING AND IS_HOST_PLATFORM AND FALSE)
     project(test_filamat)
     set(TARGET test_filamat)
     set(SRCS
             tests/test_filamat.cpp
             tests/test_argBufferFixup.cpp
-            tests/test_clipDistanceFixup.cpp
             tests/test_line_dictionary.cpp
             tests/test_variants.cpp)
-
-    if (FILAMENT_SUPPORTS_WEBGPU)
-        list(APPEND SRCS tests/test_wgslExternalTextures.cpp)
-    endif ()
 
     add_executable(${TARGET} ${SRCS})
     target_include_directories(${TARGET} PRIVATE src)

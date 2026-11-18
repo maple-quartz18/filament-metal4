@@ -431,8 +431,7 @@ UTILS_ALWAYS_INLINE // This function exists only to make the code more readable.
 inline              // and we don't need it in the compilation unit
 void RenderPass::setupColorCommand(Command& cmdDraw, Variant variant, DynamicSpecConstKey const specKey,
         FMaterialInstance const* const UTILS_RESTRICT mi,
-        bool const inverseFrontFaces, bool const hasDepthClamp,
-        bool const hasFogAsPostProcess) noexcept {
+        bool const inverseFrontFaces, bool const hasDepthClamp) noexcept {
 
     FMaterial const * const UTILS_RESTRICT ma = mi->getMaterial();
     variant = Variant::filterVariant(variant, ma->isVariantLit());
@@ -452,13 +451,6 @@ void RenderPass::setupColorCommand(Command& cmdDraw, Variant variant, DynamicSpe
     bool const isBlendingCommand = !hasScreenSpaceRefraction &&
             (blendingMode != BlendingMode::OPAQUE && blendingMode != BlendingMode::MASKED);
 
-    // When fog is applied as a post-process, non-blended commands must be drawn without fog.
-    // This must happen before computing the sort key below so that it matches the program
-    // actually used (see LocalProgramCache::filterForGetProgram()).
-    if (UTILS_UNLIKELY(hasFogAsPostProcess && !isBlendingCommand)) {
-        dynamicSpecConstKey.setFog(false);
-    }
-
     RasterState rasterState = mi->getRasterState();
 
     uint64_t keyDraw = cmdDraw.key;
@@ -467,10 +459,6 @@ void RenderPass::setupColorCommand(Command& cmdDraw, Variant variant, DynamicSpe
     keyDraw |= uint64_t(CustomCommand::PASS);
     keyDraw |= mi->getSortingKey(); // already all set-up for direct or'ing
     keyDraw |= makeField(variant.key, MATERIAL_VARIANT_KEY_MASK, MATERIAL_VARIANT_KEY_SHIFT);
-    // The fog specialization is decided per renderable (see generateCommands()), so unlike the
-    // per-view specialization constants it must participate in the sort key, otherwise commands
-    // using different pipelines would interleave and cause unnecessary pipeline switches.
-    keyDraw |= makeField(dynamicSpecConstKey.hasFog(), MATERIAL_FOG_MASK, MATERIAL_FOG_SHIFT);
     keyDraw |= makeField(rasterState.alphaToCoverage, BLENDING_MASK, BLENDING_SHIFT);
 
     cmdDraw.key = isBlendingCommand ? keyBlending : keyDraw;
@@ -603,9 +591,6 @@ RenderPass::Command* RenderPass::generateCommandsImpl(CommandTypeFlags extraFlag
     bool const hasDepthClamp =
             renderFlags & HAS_DEPTH_CLAMP;
 
-    bool const hasFogAsPostProcess =
-            renderFlags & HAS_FOG_AS_POSTPROCESS;
-
     bool const isPickingVariant = Variant::isPickingVariant(variant);
     bool const depthColorWrite = isPickingVariant || Variant::isDepthMomentsVariant(variant);
 
@@ -679,7 +664,6 @@ RenderPass::Command* RenderPass::generateCommandsImpl(CommandTypeFlags extraFlag
         bool const hasSkinningOrMorphing = hasSkinning || hasMorphing;
 
         Variant renderableVariant{ variant };
-        DynamicSpecConstKey renderableSpecKey{ specKey };
 
         // We can't have SSR and shadowing together by construction.
         assert_invariant(!Variant::isSSRVariant(variant) || !hasShadowing);
@@ -693,7 +677,6 @@ RenderPass::Command* RenderPass::generateCommandsImpl(CommandTypeFlags extraFlag
         FRenderableManager::MorphingBindingInfo const& morphing = soaMorphing[i];
 
         if constexpr (isColorPass) {
-            renderableSpecKey.setFog(specKey.hasFog() && soaVisibility[i].fog);
             cmd.key = uint64_t(Pass::COLOR);
         } else if constexpr (isDepthPass) {
             cmd.key = uint64_t(Pass::DEPTH);
@@ -766,8 +749,8 @@ RenderPass::Command* RenderPass::generateCommandsImpl(CommandTypeFlags extraFlag
 //                    morphing.morphTargetBuffer->getHwHandle() : SamplerGroupHandle{};
 
             if constexpr (isColorPass) {
-                setupColorCommand(cmd, renderableVariant, renderableSpecKey, mi,
-                        inverseFrontFaces, hasDepthClamp, hasFogAsPostProcess);
+                setupColorCommand(cmd, renderableVariant, specKey, mi,
+                        inverseFrontFaces, hasDepthClamp);
                 const bool blendPass = Pass(cmd.key & PASS_MASK) == Pass::BLENDED;
                 if (blendPass) {
                     // TODO: at least for transparent objects, AABB should be per primitive

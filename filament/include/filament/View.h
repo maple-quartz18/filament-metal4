@@ -79,12 +79,10 @@ public:
 
     using DynamicResolutionOptions = filament::DynamicResolutionOptions;
     using BloomOptions = filament::BloomOptions;
-    using FogOptions = filament::FogOptions;
     using DepthOfFieldOptions = filament::DepthOfFieldOptions;
     using VignetteOptions = filament::VignetteOptions;
     using RenderQuality = filament::RenderQuality;
     using AmbientOcclusionOptions = filament::AmbientOcclusionOptions;
-    using TemporalAntiAliasingOptions = filament::TemporalAntiAliasingOptions;
     using MultiSampleAntiAliasingOptions = filament::MultiSampleAntiAliasingOptions;
     using VsmShadowOptions = filament::VsmShadowOptions;
     using SoftShadowOptions = filament::SoftShadowOptions;
@@ -391,20 +389,6 @@ public:
     AntiAliasing getAntiAliasing() const noexcept;
 
     /**
-     * Enables or disable temporal antialiasing (TAA). Disabled by default.
-     *
-     * @param options temporal antialiasing options
-     */
-    void setTemporalAntiAliasingOptions(TemporalAntiAliasingOptions options) noexcept;
-
-    /**
-     * Returns temporal antialiasing options.
-     *
-     * @return temporal antialiasing options
-     */
-    TemporalAntiAliasingOptions const& getTemporalAntiAliasingOptions() const noexcept;
-
-    /**
      * Enables or disable screen-space reflections. Disabled by default.
      *
      * @param options screen-space reflections options
@@ -517,20 +501,6 @@ public:
      * @return the current bloom options for this view.
      */
     BloomOptions getBloomOptions() const noexcept;
-
-    /**
-     * Enables or disables fog. Disabled by default.
-     *
-     * @param options options
-     */
-    void setFogOptions(FogOptions options) noexcept;
-
-    /**
-     * Queries the fog options.
-     *
-     * @return the current fog options for this view.
-     */
-    FogOptions getFogOptions() const noexcept;
 
     /**
      * Enables or disables Depth of Field. Disabled by default.
@@ -732,7 +702,7 @@ public:
      *  - Depth-of-field
      *  - Bloom
      *  - Vignetting
-     *  - Temporal Anti-aliasing (TAA)
+     *  - MetalFX temporal reconstruction
      *  - Color grading & gamma encoding
      *  - Dithering
      *  - FXAA
@@ -1031,17 +1001,6 @@ public:
     math::float4 getMaterialGlobal(uint32_t index) const;
 
     /**
-     * Get an Entity representing the large scale fog object.
-     * This entity is always inherited by the View's Scene.
-     *
-     * It is for example possible to create a TransformManager component with this
-     * Entity and apply a transformation globally on the fog.
-     *
-     * @return an Entity representing the large scale fog object.
-     */
-    utils::Entity getFogEntity() const noexcept;
-
-    /**
      * Returns the most recent number of visible renderables for the current Scene as calculated
      * the last time Renderer::render() was called with this View and Scene.
      *
@@ -1054,7 +1013,7 @@ public:
 
 
     /**
-     * When certain temporal features are used (e.g.: TAA or Screen-space reflections), the view
+     * When using MetalFX temporal reconstruction or screen-space reflections, the view
      * keeps a history of previous frame renders associated with the Renderer the view was last
      * used with. When switching Renderer, it may be necessary to clear that history by calling
      * this method. Similarly, if the whole content of the screen change, like when a cut-scene

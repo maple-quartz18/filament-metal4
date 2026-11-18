@@ -51,7 +51,6 @@
 #include <tsl/robin_map.h>
 
 #include <array>
-#include <optional>
 #include <random>
 #include <string_view>
 
@@ -80,7 +79,6 @@ public:
         bool asSubpass{};
         bool customResolve{};
         bool translucent{};
-        bool outputLuminance{}; // Whether to output luminance in the alpha channel. Ignored by the TRANSLUCENT variant.
         bool dithering{};
         backend::TextureFormat ldrFormat{};
     };
@@ -95,12 +93,6 @@ public:
 
     void init() noexcept;
     void terminate(backend::DriverApi& driver) noexcept;
-
-    // hasMotionVectors must be the View's latched motion vectors state (see
-    // FView::isMotionVectorsActive()). It's a specialization constant, so it must not change
-    // for frame-to-frame validity; frames without valid motion vectors bind a zero texture.
-    void configureTemporalAntiAliasingMaterial(backend::DriverApi& driver,
-            TemporalAntiAliasingOptions const& taaOptions, bool hasMotionVectors) noexcept;
 
     // methods below are ordered relative to their position in the pipeline (as much as possible)
 
@@ -152,11 +144,6 @@ public:
             FrameGraphId<FrameGraphTexture> depth,
             AmbientOcclusionOptions const& options) noexcept;
 
-    // Gaussian mipmap
-    FrameGraphId<FrameGraphTexture> generateGaussianMipmap(FrameGraph& fg,
-            FrameGraphId<FrameGraphTexture> input, size_t levels, bool reinhard,
-            size_t kernelWidth, float sigma) noexcept;
-
     struct ScreenSpaceRefConfig {
         // The SSR texture (i.e. the 2d Array)
         FrameGraphId<FrameGraphTexture> ssr;
@@ -166,8 +153,6 @@ public:
         FrameGraphId<FrameGraphTexture> reflection;
         float lodOffset;            // LOD offset
         uint8_t roughnessLodCount;  // LOD count
-        uint8_t kernelSize;         // Kernel size
-        float sigma0;               // sigma0
     };
 
     /*
@@ -178,12 +163,12 @@ public:
             float verticalFieldOfView, math::float2 scale) noexcept;
 
     /*
-     * Helper to generate gaussian mipmaps for SSR (refraction and reflections).
+     * Helper to generate mipmaps for SSR (refraction and reflections).
      * This performs the following tasks:
      *  - resolves input if needed
      *  - optionally duplicates the input
      *  - rescale input, so it has a homogenous scale
-     *  - generate a new texture with gaussian mips
+     *  - downsample successive mip levels
      */
     static FrameGraphId<FrameGraphTexture> generateMipmapSSR(
             PostProcessManager& ppm, FrameGraph& fg,
@@ -207,9 +192,7 @@ public:
     };
     BloomPassOutput bloom(FrameGraph& fg, FrameGraphId<FrameGraphTexture> input,
             backend::TextureFormat outFormat,
-            BloomOptions& inoutBloomOptions,
-            TemporalAntiAliasingOptions const& taaOptions,
-            math::float2 scale) noexcept;
+            BloomOptions& inoutBloomOptions, math::float2 scale) noexcept;
 
     FrameGraphId<FrameGraphTexture> flarePass(FrameGraph& fg,
             FrameGraphId<FrameGraphTexture> input,
@@ -249,46 +232,17 @@ public:
             backend::TargetBufferFlags attachments,
             Variant::type_t variant) const noexcept;
 
-    // postfx fog
-    void fogPrepare(backend::DriverApi& driver) noexcept;
-    void fog(backend::DriverApi& driver) noexcept;
+    // Applies the pixel-space MetalFX jitter to the scene camera and returns it for the scaler.
+    static math::float2 prepareMetalFxJitter(Viewport const& viewport, uint32_t frameIndex,
+            CameraInfo& inoutCameraInfo) noexcept;
 
-    // Anti-aliasing
-    FrameGraphId<FrameGraphTexture> fxaa(FrameGraph& fg,
-            FrameGraphId<FrameGraphTexture> input, Viewport const& vp,
-            backend::TextureFormat outFormat, bool preserveAlphaChannel) noexcept;
-
-    // Temporal Anti-aliasing
-    void TaaJitterCamera(
-            Viewport const& svp,
-            TemporalAntiAliasingOptions const& taaOptions,
-            FrameHistory& frameHistory,
-            FrameHistoryEntry::TemporalAA FrameHistoryEntry::*pTaa,
-            CameraInfo* inoutCameraInfo) const noexcept;
-
-    // objectMotionVectors is the output of motionVectors() (or its zero-texture substitute), and
-    // must be null when TAA wasn't configured with hasMotionVectors.
-    FrameGraphId<FrameGraphTexture> taa(FrameGraph& fg,
-            FrameGraphId<FrameGraphTexture> input,
-            FrameGraphId<FrameGraphTexture> depth,
-            FrameGraphId<FrameGraphTexture> objectMotionVectors,
-            Viewport const& xvp,
-            Viewport const& vp,
-            FrameHistory& frameHistory,
-            FrameHistoryEntry::TemporalAA FrameHistoryEntry::*pTaa,
-            TemporalAntiAliasingOptions const& taaOptions,
-            ColorGradingConfig const& colorGradingConfig) noexcept;
-
-    // Optional strict Metal 4 temporal denoised scaler. The backend owns the native scaler,
-    // residency and Metal4CommandBatch; this pass only translates FrameGraph resources and
-    // Filament's existing temporal state.
+    // The backend owns the MetalFX scaler and its history.
     FrameGraphId<FrameGraphTexture> metal4Temporal(FrameGraph& fg,
             FrameGraphId<FrameGraphTexture> input,
             FrameGraphId<FrameGraphTexture> depth,
             FrameGraphId<FrameGraphTexture> motion,
-            Viewport const& xvp, Viewport const& vp,
-            CameraInfo const& cameraInfo, FrameHistory& frameHistory,
-            bool resetHistory) noexcept;
+            Viewport const& vp, CameraInfo const& cameraInfo,
+            math::float2 jitter, FrameHistory const& frameHistory) noexcept;
 
     FrameGraphId<FrameGraphTexture> metal4TemporalDenoised(FrameGraph& fg,
             RenderPassBuilder const& materialPassBuilder, uint8_t renderFlags,
@@ -297,53 +251,20 @@ public:
             FrameGraphId<FrameGraphTexture> depth,
             FrameGraphId<FrameGraphTexture> motion,
             Viewport const& xvp, Viewport const& vp,
-            CameraInfo const& cameraInfo, FrameHistory& frameHistory,
-            bool resetHistory) noexcept;
+            CameraInfo const& cameraInfo, math::float2 jitter,
+            FrameHistory const& frameHistory) noexcept;
 
     /*
      * Blit/rescaling/resolves
      */
-
-    // high quality upscaler
-    //  - when translucent, reverts to LINEAR
-    //  - doesn't handle sub-resouces
-    FrameGraphId<FrameGraphTexture> upscale(FrameGraph& fg, bool translucent,
-            bool sourceHasLuminance, DynamicResolutionOptions dsrOptions,
-            FrameGraphId<FrameGraphTexture> input, Viewport const& vp,
-            FrameGraphTexture::Descriptor const& outDesc, backend::SamplerMagFilter filter) noexcept;
-
-    FrameGraphId<FrameGraphTexture> upscaleBilinear(FrameGraph& fg, bool translucent,
-            DynamicResolutionOptions dsrOptions, FrameGraphId<FrameGraphTexture> input,
-            Viewport const& vp, FrameGraphTexture::Descriptor const& outDesc,
-            backend::SamplerMagFilter filter) noexcept;
-
-    FrameGraphId<FrameGraphTexture> upscaleFSR1(FrameGraph& fg,
-            DynamicResolutionOptions dsrOptions, FrameGraphId<FrameGraphTexture> input,
-            filament::Viewport const& vp, FrameGraphTexture::Descriptor const& outDesc) noexcept;
-
-    FrameGraphId<FrameGraphTexture> upscaleSGSR1(FrameGraph& fg, bool sourceHasLuminance,
-            DynamicResolutionOptions dsrOptions, FrameGraphId<FrameGraphTexture> input,
-            filament::Viewport const& vp, FrameGraphTexture::Descriptor const& outDesc) noexcept;
-
-    enum class RcasMode {
-        OPAQUE,
-        ALPHA_PASSTHROUGH,
-        BLENDED
-    };
-
-    FrameGraphId<FrameGraphTexture> rcas(
-            FrameGraph& fg,
-            float sharpness,
-            FrameGraphId<FrameGraphTexture> input,
-            FrameGraphTexture::Descriptor const& outDesc,
-            RcasMode mode);
 
     // color blitter using shaders
     FrameGraphId<FrameGraphTexture> blit(FrameGraph& fg, bool translucent,
             FrameGraphId<FrameGraphTexture> input,
             Viewport const& vp, FrameGraphTexture::Descriptor const& outDesc,
             backend::SamplerMagFilter filterMag,
-            backend::SamplerMinFilter filterMin) noexcept;
+            backend::SamplerMinFilter filterMin,
+            FrameGraphId<FrameGraphTexture> output = {}) noexcept;
 
     // depth blitter using shaders
     FrameGraphId<FrameGraphTexture> blitDepth(FrameGraph& fg,
@@ -365,12 +286,6 @@ public:
             utils::StaticString outputBufferName, FrameGraphId<FrameGraphTexture> input,
             FrameGraphTexture::Descriptor outDesc, utils::CString customPassName = {}) noexcept;
 
-    FrameGraphId<FrameGraphTexture> gaussianBlurPass(FrameGraph& fg,
-            FrameGraphId<FrameGraphTexture> input,
-            FrameGraphId<FrameGraphTexture> output,
-            bool reinhard, size_t kernelWidth, float sigma,
-            std::optional<backend::Viewport> scissor = {}) noexcept;
-
     FrameGraphId<FrameGraphTexture> debugShadowCascades(FrameGraph& fg,
             ShadowMapManager const& smm,
             FrameGraphId<FrameGraphTexture> input,
@@ -384,7 +299,7 @@ public:
     // Draws the full motion vectors (reconstructed from `depth` and `objectMotionVectors`), or
     // only `objectMotionVectors` when `objectOnly` is true, over `input`, which must cover the
     // viewport, as described with the d.renderer.display_motion_vectors debug property. `svp` and
-    // `xvp` are the depth and motion vectors' viewports, i.e. the color pass's (before TAA
+    // `xvp` are the depth and motion vectors' viewports, i.e. the color pass's (before MetalFX
     // upscaling). Returns `input` when `objectMotionVectors` is null.
     FrameGraphId<FrameGraphTexture> debugDisplayMotionVectors(FrameGraph& fg,
             FrameGraphId<FrameGraphTexture> input,
@@ -574,17 +489,6 @@ private:
 
     std::uniform_real_distribution<float> mUniformDistribution{0.0f, 1.0f};
 
-    template<size_t SIZE>
-    struct JitterSequence {
-        math::float2 operator()(size_t const i) const noexcept { return positions[i % SIZE] - 0.5f; }
-        const std::array<math::float2, SIZE> positions;
-    };
-
-    static const JitterSequence<4> sRGSS4;
-    static const JitterSequence<4> sUniformHelix4;
-    static const JitterSequence<32> sHaltonSamples;
-
-    bool mWorkaroundSplitEasu : 1;
     bool mWorkaroundAllowReadOnlyAncillaryFeedbackLoop : 1;
 };
 

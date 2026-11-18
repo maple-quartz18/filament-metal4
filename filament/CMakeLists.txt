@@ -53,17 +53,12 @@ set(PUBLIC_HDRS
 )
 
 set(SRCS
-        src/materials/antiAliasing/fxaa/fxaa.cpp
-        src/materials/antiAliasing/taa/taa.cpp
         src/materials/bloom/bloom.cpp
         src/materials/colorGrading/colorGrading.cpp
         src/materials/dof/dof.cpp
         src/materials/evsm/evsm.cpp
         src/materials/flare/flare.cpp
-        src/materials/fog/fog.cpp
-        src/materials/fsr/fsr.cpp
         src/materials/motionVectors/motionVectors.cpp
-        src/materials/sgsr/sgsr.cpp
         src/materials/ssao/ssao.cpp
         src/AtlasAllocator.cpp
         src/BufferObject.cpp
@@ -170,7 +165,6 @@ set(SRCS
         src/fg/PassNode.cpp
         src/fg/ResourceNode.cpp
         src/fg/ResourceCreationContext.cpp
-        src/fsr.cpp
         src/ZstdHelper.cpp
 )
 
@@ -265,17 +259,11 @@ set(PRIVATE_HDRS
         src/fg/details/ResourceAllocator.h
         src/fg/details/ResourceNode.h
         src/fg/details/Utilities.h
-        src/fsr.h
-        src/materials/fsr/ffx_a.h
-        src/materials/fsr/ffx_fsr1.h
-        src/materials/fsr/ffx_fsr1_mobile.fs
         src/materials/motionVectors/motionVectors.h
         src/ZstdHelper.h
 )
 
 set(MATERIAL_SRCS
-        src/materials/antiAliasing/fxaa/fxaa.mat
-        src/materials/antiAliasing/taa/taa.mat
         src/materials/blitArray.mat
         src/materials/blitDepth.mat
         src/materials/blitLow.mat
@@ -302,14 +290,7 @@ set(MATERIAL_SRCS
         src/materials/evsm/gaussianMipmap.mat
         src/materials/evsm/vsmMipmap.mat
         src/materials/flare/flare.mat
-        src/materials/fog/fog.mat
-        src/materials/fsr/fsr_easu.mat
-        src/materials/fsr/fsr_easu_mobile.mat
-        src/materials/fsr/fsr_easu_mobileF.mat
-        src/materials/fsr/fsr_rcas.mat
-        src/materials/sgsr/sgsr1.mat
         src/materials/resolveDepth.mat
-        src/materials/separableGaussianBlur.mat
         src/materials/skybox.mat
         src/materials/shadowmap.mat
         src/materials/ssao/bilateralBlur.mat
@@ -501,28 +482,6 @@ endforeach()
 # Additional dependencies on included files for materials
 
 add_custom_command(
-        OUTPUT "${MATERIAL_DIR}/colorGrading.filamat"
-        DEPENDS ../shaders/src/inline_dithering.fs
-        DEPENDS ../shaders/src/inline_vignette.fs
-        DEPENDS src/materials/colorGrading/colorGrading.fs
-        APPEND
-)
-
-add_custom_command(
-        OUTPUT "${MATERIAL_DIR}/colorGradingAsSubpass.filamat"
-        DEPENDS ../shaders/src/inline_dithering.fs
-        DEPENDS ../shaders/src/inline_vignette.fs
-        DEPENDS src/materials/colorGrading/colorGrading.fs
-        APPEND
-)
-
-add_custom_command(
-        OUTPUT "${MATERIAL_DIR}/fxaa.filamat"
-        DEPENDS src/materials/antiAliasing/fxaa/fxaa.fs
-        APPEND
-)
-
-add_custom_command(
         OUTPUT "${MATERIAL_DIR}/dofDownsample.filamat"
         DEPENDS src/materials/dof/dofUtils.fs
         APPEND
@@ -555,14 +514,6 @@ add_custom_command(
 add_custom_command(
         OUTPUT "${MATERIAL_DIR}/dofCombine.filamat"
         DEPENDS src/materials/dof/dofUtils.fs
-        APPEND
-)
-
-add_custom_command(
-        OUTPUT "${MATERIAL_DIR}/fog.filamat"
-        DEPENDS ../shaders/src/surface_fog.fs
-        DEPENDS src/materials/utils/depthUtils.fs
-        DEPENDS src/materials/utils/geometry.fs
         APPEND
 )
 
@@ -624,48 +575,10 @@ add_custom_command(
         APPEND
 )
 
-add_custom_command(
-        OUTPUT "${MATERIAL_DIR}/fsr_easu.filamat"
-        DEPENDS src/materials/fsr/ffx_a.h
-        DEPENDS src/materials/fsr/ffx_fsr1.h
-        APPEND
-)
 
-add_custom_command(
-        OUTPUT "${MATERIAL_DIR}/fsr_easu_mobile.filamat"
-        DEPENDS src/materials/fsr/ffx_a.h
-        DEPENDS src/materials/fsr/ffx_fsr1.h
-        DEPENDS src/materials/fsr/ffx_fsr1_mobile.fs
-        APPEND
-)
 
-add_custom_command(
-        OUTPUT "${MATERIAL_DIR}/fsr_easu_mobileF.filamat"
-        DEPENDS src/materials/fsr/ffx_a.h
-        DEPENDS src/materials/fsr/ffx_fsr1.h
-        DEPENDS src/materials/fsr/ffx_fsr1_mobile.fs
-        APPEND
-)
 
-add_custom_command(
-        OUTPUT "${MATERIAL_DIR}/fsr_rcas.filamat"
-        DEPENDS src/materials/fsr/ffx_a.h
-        DEPENDS src/materials/fsr/ffx_fsr1.h
-        APPEND
-)
 
-add_custom_command(
-        OUTPUT "${MATERIAL_DIR}/sgsr1.filamat"
-        DEPENDS src/materials/sgsr/sgsr1_shader_mobile.fs
-        APPEND
-)
-
-add_custom_command(
-        OUTPUT "${MATERIAL_DIR}/separableGaussianBlur.filamat"
-        DEPENDS src/materials/separableGaussianBlur.vs
-        DEPENDS src/materials/separableGaussianBlur.fs
-        APPEND
-)
 
 add_custom_command(
         OUTPUT "${MATERIAL_DIR}/gaussian.filamat"

@@ -230,8 +230,7 @@ private:
     void renderJob(backend::DriverApi& driver, LinearAllocatorArena& arena, FView& view);
 
     static std::pair<float, math::float2> prepareUpscaler(math::float2 scale,
-            TemporalAntiAliasingOptions const& taaOptions,
-            DynamicResolutionOptions const& dsrOptions);
+            bool metalFx, DynamicResolutionOptions const& dsrOptions);
 
     // keep a reference to our engine
     FEngine& mEngine;

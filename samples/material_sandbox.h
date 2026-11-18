@@ -185,8 +185,6 @@ struct SandboxParameters {
     float polygonOffsetSlope = 2.0;
     View::AmbientOcclusionOptions ssaoOptions;
     View::BloomOptions bloomOptions;
-    View::FogOptions fogOptions;
-    View::TemporalAntiAliasingOptions taaOptions;
     bool screenSpaceContactShadows = false;
     int stepCount = 8;
     float maxShadowDistance = 0.3;

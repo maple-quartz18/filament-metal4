@@ -46,14 +46,10 @@ TestArguments parseArguments(int argc, char* argv[]) {
             case 'a':
                 if (arg == "opengl") {
                     arguments.backend = Backend::OPENGL;
-                } else if (arg == "vulkan") {
-                    arguments.backend = Backend::VULKAN;
                 } else if (arg == "metal") {
                     arguments.backend = Backend::METAL;
-                } else if (arg == "webgpu") {
-                    arguments.backend = Backend::WEBGPU;
                 } else {
-                    std::cerr << "Unrecognized target API. Must be 'opengl'|'vulkan'|'metal'|'webgpu'."
+                    std::cerr << "Unrecognized target API. Must be 'opengl'|'metal'."
                               << std::endl
                               << "Defaulting to OpenGL."
                               << std::endl;

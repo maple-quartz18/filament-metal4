@@ -316,8 +316,6 @@ static int parse(jsmntok_t const* tokens, int i, const char* jsonChunk, ViewSett
             i = parse(tokens, i + 1, jsonChunk, &out->antiAliasing);
         } else if (compare(tok, jsonChunk, "msaa") == 0) {
             i = parse(tokens, i + 1, jsonChunk, &out->msaa);
-        } else if (compare(tok, jsonChunk, "taa") == 0) {
-            i = parse(tokens, i + 1, jsonChunk, &out->taa);
         } else if (compare(tok, jsonChunk, "dsr") == 0) {
             i = parse(tokens, i + 1, jsonChunk, &out->dsr);
         } else if (compare(tok, jsonChunk, "colorGrading") == 0) {
@@ -328,8 +326,6 @@ static int parse(jsmntok_t const* tokens, int i, const char* jsonChunk, ViewSett
             i = parse(tokens, i + 1, jsonChunk, &out->screenSpaceReflections);
         } else if (compare(tok, jsonChunk, "bloom") == 0) {
             i = parse(tokens, i + 1, jsonChunk, &out->bloom);
-        } else if (compare(tok, jsonChunk, "fog") == 0) {
-            i = parse(tokens, i + 1, jsonChunk, &out->fog);
         } else if (compare(tok, jsonChunk, "dof") == 0) {
             i = parse(tokens, i + 1, jsonChunk, &out->dof);
         } else if (compare(tok, jsonChunk, "vignette") == 0) {
@@ -850,13 +846,11 @@ int parse(jsmntok_t const* tokens, int i, const char* jsonChunk, Settings* out) 
 
 void applySettings(Engine* engine, const ViewSettings& settings, View* dest) {
     dest->setAntiAliasing(settings.antiAliasing);
-    dest->setTemporalAntiAliasingOptions(settings.taa);
     dest->setMultiSampleAntiAliasingOptions(settings.msaa);
     dest->setDynamicResolutionOptions(settings.dsr);
     dest->setAmbientOcclusionOptions(settings.ssao);
     dest->setScreenSpaceReflectionsOptions(settings.screenSpaceReflections);
     dest->setBloomOptions(settings.bloom);
-    dest->setFogOptions(settings.fog);
     dest->setDepthOfFieldOptions(settings.dof);
     dest->setVignetteOptions(settings.vignette);
     dest->setDithering(settings.dithering);
@@ -1371,13 +1365,11 @@ static std::ostream& operator<<(std::ostream& out, const ViewSettings& in) {
     return out << "{\n"
         << "\"antiAliasing\": " << in.antiAliasing << ",\n"
         << "\"msaa\": " << in.msaa << ",\n"
-        << "\"taa\": " << in.taa << ",\n"
         << "\"dsr\": " << in.dsr << ",\n"
         << "\"colorGrading\": " << (in.colorGrading) << ",\n"
         << "\"ssao\": " << (in.ssao) << ",\n"
         << "\"screenSpaceReflections\": " << (in.screenSpaceReflections) << ",\n"
         << "\"bloom\": " << (in.bloom) << ",\n"
-        << "\"fog\": " << (in.fog) << ",\n"
         << "\"dof\": " << (in.dof) << ",\n"
         << "\"vignette\": " << (in.vignette) << ",\n"
         << "\"dithering\": " << (in.dithering) << ",\n"

@@ -149,8 +149,6 @@ public:
     static constexpr uint64_t MATERIAL_VARIANT_KEY_MASK     = 0x0007F000llu;
     static constexpr unsigned MATERIAL_VARIANT_KEY_SHIFT    = 12;
 
-    static constexpr uint64_t MATERIAL_FOG_MASK             = 0x00080000llu;
-    static constexpr unsigned MATERIAL_FOG_SHIFT            = 19;
 
     static constexpr uint64_t MATERIAL_ID_MASK              = 0xFFF00000llu;
     static constexpr unsigned MATERIAL_ID_SHIFT             = 20;
@@ -186,7 +184,7 @@ public:
     static constexpr uint64_t CUSTOM_INDEX_MASK             = 0x00000000FFFFFFFFllu;
     static constexpr unsigned CUSTOM_INDEX_SHIFT            = 0;
 
-    // we assume Variant fits in 7-bits (leaving 1 bit for fog).
+    // we assume Variant fits in 7 bits.
     static_assert(sizeof(Variant::type_t) == 1);
     static_assert(VARIANT_BITS <= 7, "VARIANT_BITS exceeds MATERIAL_VARIANT_KEY_MASK");
 
@@ -245,11 +243,10 @@ public:
      *
      * |     12     | 1 |   7    |     12     |
      * +------------+---+--------+------------+
-     * |  material  |fog|variant |  instance  |
+     * |  material  | - |variant |  instance  |
      * +------------+---+--------+------------+
      *
-     * The variant and fog bit are inserted while building the commands, because we don't know them
-     * before that.
+     * The variant is inserted while building the commands.
      */
     static CommandKey makeMaterialSortingKey(uint32_t const materialId, uint32_t const instanceId) noexcept {
         CommandKey const key = ((materialId << MATERIAL_ID_SHIFT) & MATERIAL_ID_MASK) |
@@ -323,7 +320,6 @@ public:
     static constexpr RenderFlags HAS_INVERSE_FRONT_FACES   = 0x02;
     static constexpr RenderFlags IS_INSTANCED_STEREOSCOPIC = 0x04;
     static constexpr RenderFlags HAS_DEPTH_CLAMP           = 0x08;
-    static constexpr RenderFlags HAS_FOG_AS_POSTPROCESS    = 0x10;
 
     // Arena used for commands
     using Arena = utils::Arena<
@@ -500,8 +496,7 @@ private:
             math::float3 cameraForward, uint8_t instancedStereoEyeCount) noexcept;
 
     static void setupColorCommand(Command& cmdDraw, Variant variant, DynamicSpecConstKey specKey,
-            FMaterialInstance const* mi, bool inverseFrontFaces, bool hasDepthClamp,
-            bool hasFogAsPostProcess) noexcept;
+            FMaterialInstance const* mi, bool inverseFrontFaces, bool hasDepthClamp) noexcept;
 
     static void updateSummedPrimitiveCounts(
             FScene::RenderableSoa& renderableData, utils::Range<uint32_t> vr) noexcept;

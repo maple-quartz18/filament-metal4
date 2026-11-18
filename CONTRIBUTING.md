@@ -1,76 +1,63 @@
-# How to become a contributor and submit your own code
+# Contributing to Metal4 Filament
 
-## Contributor License Agreement
+贡献必须保持 macOS/Metal4-only 方向。
 
-Contributions to this project must be accompanied by a Contributor License
-Agreement. You (or your employer) retain the copyright to your contribution;
-this simply gives us permission to use and redistribute your contributions as
-part of the project. Head over to <https://cla.developers.google.com/> to see
-your current agreements on file or to sign a new one.
+## 禁止新增
 
-You generally only need to submit a CLA once, so if you've already submitted one
-(even if it was for a different project), you probably don't need to do it
-again.
+- legacy non-Metal backend
+- legacy shader conversion pipeline
+- 其他平台 shader fallback
+- 运行时根据旧 API 选择 shader language
 
-## Contributing A Patch
+## Shader 规则
 
-1. Submit an issue describing your proposed change to the repo in question.
-1. The repo owner will respond to your issue promptly.
-1. If your proposed change is accepted, and you haven't already done so, sign a
-   Contributor License Agreement (see details above).
-1. Fork the desired repo, develop and test your code changes.
-1. Ensure that your code adheres to the existing style in the sample to which
-   you are contributing. Refer to [CodeStyle.md](/CODE_STYLE.md) for the recommended coding
-   standards for this project.
-1. Ensure that your code has an appropriate set of unit tests which all pass.
-1. Submit a pull request.
+新 shader 必须生成 native MSL，入口位于：
 
-## Restricted Directories
+```text
+libs/filamat/src/shaders/ShaderGenerator.cpp
+```
 
-To ensure the security and integrity of our project automation and documentation pipelines, certain directories are restricted:
+提交前必须验证：
 
-- **`.github/`**: Modifications to CI/CD workflows and repository configuration are restricted to maintainers. Pull requests from external contributors touching this directory will be automatically closed. Please open an issue to discuss proposed changes to automation.
-- **`docs/`**: The documentation in the `/docs` directory is generated from source. Please make edits to the files in `docs_src/` instead.
+```bash
+xcrun -sdk macosx metal -c generated.metal -o generated.air
+```
 
-## Security Policy & Vulnerability Reporting
+运行时 shader 必须能够通过 `MTL4Compiler`。
 
-Filament does **not** accept unsolicited pull requests for security vulnerabilities (including AI-generated patches or automated scanner findings). All unsolicited security pull requests will be closed without review.
+## Metal4 API 规则
 
-If you have discovered a potential security vulnerability, please file a GitHub issue according to our [Security Policy](/SECURITY.md).
+使用 Apple SDK 头文件确认 API，而不是凭记忆书写。重点检查：
 
-### Maintainer Response Template for Security PRs
+1. selector 或属性所属对象；
+2. 参数类型和 nullability；
+3. 生命周期和 residency；
+4. encoder/argument table 前置条件；
+5. pipeline descriptor 默认值。
 
-When closing an unsolicited or AI-generated security pull request, maintainers may use the following response:
+Metal4 资源必须通过 residency set 管理。渲染资源必须通过
+`MTL4ArgumentTable` 绑定，不新增 Metal3 per-encoder 绑定路径。
 
-> Thank you for your interest in Filament. As outlined in our [Security Policy](/SECURITY.md), Filament does not accept unsolicited or AI-generated security pull requests, and they are closed without review. If you have identified a potential vulnerability, please open an issue describing the code location, vulnerability mechanism, and reproduction details.
+## 提交前检查
 
-## Code Style
+```bash
+git diff --check
+ninja -C out/cmake-debug
+FILAMENT_METAL4_PURE=1 \
+  ./out/cmake-debug/filament/test/test_filament
+```
 
-See [CODE_STYLE.md](/CODE_STYLE.md)
+涉及材质生成时，还必须运行：
 
-## Code reviews
+```bash
+./out/cmake-debug/tools/matc/matc --api metal ...
+```
 
-All submissions, including submissions by project members, require review. We
-use GitHub pull requests for this purpose. Consult
-[GitHub Help](https://help.github.com/articles/about-pull-requests/) for more
-information on using pull requests.
+## Commit 要求
 
-## Community Guidelines
+Commit message 应说明：
 
-This project follows
-[Google's Open Source Community Guidelines](https://opensource.google.com/conduct/).
-
-## Dependencies
-
-One of our design goals is that Filament itself should have no dependencies or as few dependencies
-as possible. The current external dependencies of the runtime library include:
-
-- STL
-- robin-map (header only library)
-
-When building with Vulkan enabled, we have a few additional small dependencies:
-
-- vkmemalloc
-- smol-v
-
-Host tools (such as `matc` or `cmgen`) can use external dependencies freely.
+- Metal4 API 或 shader binding 变化；
+- 是否改变 argument buffer layout；
+- 是否影响 MetalFX、motion vectors 或 MRT；
+- 运行过的构建和测试命令。

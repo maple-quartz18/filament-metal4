@@ -1186,11 +1186,6 @@ static Status processFlipUV(MaterialBuilder& builder, const JsonishValue& value)
     return Status::ok();;
 }
 
-static Status processLinearFog(MaterialBuilder& builder, const JsonishValue& value) {
-    builder.linearFog(value.toJsonBool()->getBool());
-    return Status::ok();;
-}
-
 static Status processShadowFarAttenuation(MaterialBuilder& builder, const JsonishValue& value) {
     builder.shadowFarAttenuation(value.toJsonBool()->getBool());
     return Status::ok();;
@@ -1327,7 +1322,6 @@ static Status processVariantFilter(MaterialBuilder& builder, const JsonishValue&
         strToEnum["shadowReceiver"]         = filament::UserVariantFilterBit::SHADOW_RECEIVER;
         strToEnum["skinning"]               = filament::UserVariantFilterBit::SKINNING;
         strToEnum["vsm"]                    = filament::UserVariantFilterBit::VSM;
-        strToEnum["fog"]                    = filament::UserVariantFilterBit::FOG;
         strToEnum["ssr"]                    = filament::UserVariantFilterBit::SSR;
         strToEnum["stereo"]                 = filament::UserVariantFilterBit::STE;
         strToEnum["motionVectors"]          = filament::UserVariantFilterBit::MOTION_VECTORS;
@@ -1429,7 +1423,6 @@ ParametersProcessor::ParametersProcessor() {
     mParameters["stereoscopicType"]              = { &processStereoscopicType, Type::STRING };
     mParameters["useDefaultDepthVariant"]        = { &processUseDefaultDepthVariant, Type::BOOL };
     mParameters["isDefaultMaterial"]             = { &processIsDefaultMaterial, Type::BOOL };
-    mParameters["linearFog"]                     = { &processLinearFog, Type::BOOL };
     mParameters["shadowFarAttenuation"]          = { &processShadowFarAttenuation, Type::BOOL };
     mParameters["apiLevel"]                      = { &processApiLevel, Type::NUMBER };
 }

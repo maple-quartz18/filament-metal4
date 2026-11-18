@@ -83,7 +83,6 @@ static constexpr std::initializer_list<DescriptorSetLayoutDescriptor> perViewDes
     { DescriptorType::SAMPLER_CUBE_FLOAT,                        ShaderStageFlags::FRAGMENT,  +PerViewBindingPoints::IBL_SPECULAR   },
     { DescriptorType::SAMPLER_2D_ARRAY_FLOAT,                    ShaderStageFlags::FRAGMENT,  +PerViewBindingPoints::SSAO           },
     { DescriptorType::SAMPLER_2D_ARRAY_FLOAT,                    ShaderStageFlags::FRAGMENT,  +PerViewBindingPoints::SSR            },
-    { DescriptorType::SAMPLER_CUBE_FLOAT,                        ShaderStageFlags::FRAGMENT,  +PerViewBindingPoints::FOG            },
 };
 
 static constexpr std::initializer_list<DescriptorSetLayoutDescriptor> perRenderableDescriptorSetLayoutList = {
@@ -181,7 +180,6 @@ utils::CString getDescriptorName(DescriptorSetBindingPoints const set,
         { +PerViewBindingPoints::IBL_SPECULAR,   "sampler0_iblSpecular"sv },
         { +PerViewBindingPoints::SSAO,           "sampler0_ssao"sv },
         { +PerViewBindingPoints::SSR,            "sampler0_ssr"sv },
-        { +PerViewBindingPoints::FOG,            "sampler0_fog"sv },
     }};
 
     static std::unordered_map<descriptor_binding_t, std::string_view> const set1{{
@@ -214,7 +212,7 @@ utils::CString getDescriptorName(DescriptorSetBindingPoints const set,
 
 DescriptorSetLayout getPerViewDescriptorSetLayout(
         MaterialDomain const domain,
-        bool const isLit, bool const isSSR, bool const hasFog,
+        bool const isLit, bool const isSSR,
         bool const isShadowSampler2D) noexcept {
 
     switch (domain) {
@@ -245,15 +243,6 @@ DescriptorSetLayout getPerViewDescriptorSetLayout(
                         layout.descriptors.end());
 
             }
-            // remove fog descriptor if filtered out
-            if (!hasFog) {
-                layout.descriptors.erase(
-                        std::remove_if(layout.descriptors.begin(), layout.descriptors.end(),
-                                [](auto const& entry) {
-                                    return entry.binding == PerViewBindingPoints::FOG;
-                                }),
-                        layout.descriptors.end());
-            }
 
             // change the SHADOW_MAP descriptor type for VSM
             if (isShadowSampler2D) {
@@ -278,7 +267,7 @@ DescriptorSetLayout getPerViewDescriptorSetLayout(
 DescriptorSetLayout getPerViewDescriptorSetLayoutWithVariant(
         Variant const variant,
         MaterialDomain const domain,
-        bool const isLit, bool const isSSR, bool const hasFog) noexcept {
+        bool const isLit, bool const isSSR) noexcept {
     bool const isSurface = domain == MaterialDomain::SURFACE;
     if (isSurface) {
         if (Variant::isValidDepthVariant(variant)) {
@@ -289,7 +278,7 @@ DescriptorSetLayout getPerViewDescriptorSetLayoutWithVariant(
         }
     }
     // We need to filter out all the descriptors not included in the "resolved" layout below
-    return getPerViewDescriptorSetLayout(domain, isLit, isSSR, hasFog,
+    return getPerViewDescriptorSetLayout(domain, isLit, isSSR,
             isSurface && Variant::isShadowSampler2DVariant(variant));
 }
 

@@ -510,8 +510,6 @@ TEST_F(ReadPixelsTest, RenderInto3DTextureLayers) {
     // target that targets that layer. Then samples all layers into a 2D render target, one column
     // per layer, and reads it back. This verifies that rendering into a 3D texture layer writes
     // to that layer and not to another.
-    SKIP_IF(Backend::WEBGPU,
-            "The WebGPU backend does not support rendering into 3D texture layers yet");
 
     // The sampling shader (fragmentFetch3DLayerColumns) assumes these values.
     constexpr size_t renderTargetSize = 16;

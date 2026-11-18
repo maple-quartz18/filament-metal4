@@ -94,9 +94,7 @@ struct App {
 void resize_window(Window& w, Engine* engine) {
 #if defined(__APPLE__)
     void* nativeWindow = ::getNativeWindowFromSDL(w.sdl_window);
-    if (kBackend == filament::Engine::Backend::METAL ||
-            kBackend == filament::Engine::Backend::VULKAN ||
-            kBackend == filament::Engine::Backend::WEBGPU) {
+    if (kBackend == filament::Engine::Backend::METAL) {
         resizeMetalLayerFromView(nativeWindow);
     }
 #endif
@@ -117,9 +115,7 @@ void setup_window(Window& w, Engine* engine) {
     void* nativeSwapChain = nativeWindow;
 #if defined(__APPLE__)
     void* metalLayer = nullptr;
-    if (kBackend == filament::Engine::Backend::METAL ||
-            kBackend == filament::Engine::Backend::VULKAN ||
-            kBackend == filament::Engine::Backend::WEBGPU) {
+    if (kBackend == filament::Engine::Backend::METAL) {
         metalLayer = setUpMetalLayer(nativeWindow);
         // The swap chain on both native Metal and MoltenVK is a CAMetalLayer.
         nativeSwapChain = metalLayer;

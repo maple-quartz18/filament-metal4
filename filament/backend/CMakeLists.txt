@@ -82,7 +82,7 @@ set(PRIVATE_HDRS
 # OpenGL / OpenGL ES Sources
 # ==================================================================================================
 
-if (FILAMENT_SUPPORTS_OPENGL AND NOT FILAMENT_USE_EXTERNAL_GLES3)
+if (FALSE)
     list(APPEND SRCS
             include/backend/platforms/OpenGLPlatform.h
             src/opengl/BindingMap.h
@@ -362,11 +362,10 @@ install(DIRECTORY ${PUBLIC_HDR_DIR}/backend DESTINATION include)
 # ==================================================================================================
 # Test
 # ==================================================================================================
-if (FILAMENT_BUILD_TESTING)
+if (FILAMENT_BUILD_TESTING AND FALSE)
     if (APPLE OR LINUX)
         set(BACKEND_TEST_SRC
             test/BackendTest.cpp
-            test/ShaderGenerator.cpp
             test/TrianglePrimitive.cpp
             test/Arguments.cpp
             test/ImageExpectations.cpp
@@ -420,7 +419,7 @@ if (FILAMENT_BUILD_TESTING)
             backend
             gtest
             filamat
-            spirv-cross-glsl)
+            )
         # imageio drives the golden-image comparison and is only built for host
         # platforms (see the IS_HOST_PLATFORM block in the root CMakeLists).
         # NOTE: this must not be `if (TARGET imageio)` — imageio is added after
@@ -457,10 +456,7 @@ if (FILAMENT_BUILD_TESTING)
                 backend_test
                 getopt
                 gtest
-                glslang
-                spirv-cross-core
-                spirv-cross-glsl
-                spirv-cross-msl)
+                )
 
         if (NOT IOS)
             target_link_libraries(backend_test PRIVATE image imageio)

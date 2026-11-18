@@ -30,7 +30,6 @@ struct PerViewSib {
     static constexpr size_t SSAO           = 3;     // variable, RGB8 {AO, [depth]}
     static constexpr size_t SSR            = 4;     // variable, RGB_11_11_10, mipmapped
     static constexpr size_t STRUCTURE      = 5;     // variable, DEPTH
-    static constexpr size_t FOG            = 6;     // variable, user defined, CUBEMAP
 
     static constexpr size_t SAMPLER_COUNT  = 7;
 };

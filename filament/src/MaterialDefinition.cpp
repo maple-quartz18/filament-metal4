@@ -432,9 +432,7 @@ void MaterialDefinition::processMain() {
     bool const isLit = isVariantLit || hasShadowMultiplier;
     bool const isSSR = reflectionMode == ReflectionMode::SCREEN_SPACE ||
             refractionMode == RefractionMode::SCREEN_SPACE;
-    bool const hasFog = isFogSupported();
-
-    perViewLayoutIndex = ColorPassDescriptorSet::getIndex(isLit, isSSR, hasFog);
+    perViewLayoutIndex = ColorPassDescriptorSet::getIndex(isLit, isSSR);
 
     mMaterialParser->getSourceShader(&source);
 
@@ -608,9 +606,6 @@ void MaterialDefinition::processSpecializationConstants(FEngine& engine) {
                     +DynamicSpecializationConstants::RUNTIME_CONFIG_HAS_DIRECTIONAL_LIGHTING] =
                     isVariantLit;
 
-    specializationConstants[CONFIG_MAX_RESERVED_SPEC_CONSTANTS +
-            +DynamicSpecializationConstants::RUNTIME_CONFIG_HAS_FOG] = false;
-
     // Initialize the rest of the reserved constants with a dummy value.
     for (size_t i = CONFIG_NEXT_RESERVED_SPEC_CONSTANT; i < CONFIG_MAX_RESERVED_SPEC_CONSTANTS;
             i++) {
@@ -699,13 +694,11 @@ void MaterialDefinition::processDescriptorSets(FEngine& engine) {
     bool const isLit = isVariantLit || hasShadowMultiplier;
     bool const isSSR = reflectionMode == ReflectionMode::SCREEN_SPACE ||
             refractionMode == RefractionMode::SCREEN_SPACE;
-    bool const hasFog = isFogSupported();
-
     this->perViewDescriptorSetLayoutPcfDescription = descriptor_sets::getPerViewDescriptorSetLayout(
-            materialDomain, isLit, isSSR, hasFog, false);
+            materialDomain, isLit, isSSR, false);
 
     this->perViewDescriptorSetLayoutS2dDescription = descriptor_sets::getPerViewDescriptorSetLayout(
-            materialDomain, isLit, isSSR, hasFog, true);
+            materialDomain, isLit, isSSR, true);
 
     // set the labels
     this->descriptorSetLayoutDescription.label = CString{ name }.append("_perMat");
@@ -833,7 +826,7 @@ Program MaterialDefinition::getProgramWithVariants(FEngine const& engine,
 
     FILAMENT_CHECK_POSTCONDITION(isNoop || (vsOK && !vsBuilder.empty()))
             << "The material '" << name.c_str()
-            << "' has not been compiled to include the required GLSL or SPIR-V chunks for the "
+             << "' has not been compiled to include the required Metal shader chunks for the "
                "vertex shader (variant="
             << variant << ", filtered=" << vertexVariant << ").";
 
@@ -853,7 +846,7 @@ Program MaterialDefinition::getProgramWithVariants(FEngine const& engine,
 
     FILAMENT_CHECK_POSTCONDITION(isNoop || (fsOK && !fsBuilder.empty()))
             << "The material '" << name.c_str()
-            << "' has not been compiled to include the required GLSL or SPIR-V chunks for the "
+             << "' has not been compiled to include the required Metal shader chunks for the "
                "fragment shader (variant="
             << variant << ", filtered=" << fragmentVariant << ").";
 
@@ -896,9 +889,6 @@ Program MaterialDefinition::getProgramWithVariants(FEngine const& engine,
                   +DynamicSpecializationConstants::RUNTIME_CONFIG_HAS_DIRECTIONAL_LIGHTING] =
                 specialization.specKey.hasDirectionalLighting();
     }
-    constants[CONFIG_MAX_RESERVED_SPEC_CONSTANTS +
-              +DynamicSpecializationConstants::RUNTIME_CONFIG_HAS_FOG] =
-            specialization.specKey.hasFog();
 
     program.specializationConstants(std::move(constants));
 
@@ -1099,13 +1089,6 @@ bool MaterialDefinition::isValidProgram(Variant const variant, DynamicSpecConstK
 
     if (!DynamicSpecConstKey::isValidProgramSpecKey(variant, specKey, materialDomain,
                 isVariantLit)) {
-        return false;
-    }
-
-    // Materials compiled without fog support (variantFilter: [fog]) have no fog code, so the fog
-    // specialization would be identical to the non-fog one. When FOG was a variant, the missing
-    // shader rejected it implicitly; now that it is a spec constant we must reject it here.
-    if (specKey.hasFog() && !isFogSupported()) {
         return false;
     }
 

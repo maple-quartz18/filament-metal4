@@ -44,14 +44,9 @@ constant uint3 WorkGroupSize [[maybe_unused]] = uint3(16u, 1u, 1u);
 kernel void main0() {}
 )"};
 
-    std::string shader_spirv = {R"(
-// TODO: spirv test
-)"};
-
     std::string_view shader;
     switch (getBackend()) {
         case Backend::OPENGL:   shader = isMobile() ? shader_gles310 : shader_gl450;    break;
-        case Backend::VULKAN:   shader = shader_spirv;  break;
         case Backend::METAL:    shader = shader_msl;    break;
         default:
             GTEST_FATAL_FAILURE_("unexpected backend");
@@ -115,14 +110,9 @@ kernel void main0(device Output_data& output_data [[buffer(0)]],
 }
 )"};
 
-    std::string shader_spirv = {R"(
-// TODO: spirv test
-)"};
-
     std::string_view shader;
     switch (getBackend()) {
         case Backend::OPENGL:   shader = isMobile() ? shader_gles310 : shader_gl450;    break;
-        case Backend::VULKAN:   shader = shader_spirv;  break;
         case Backend::METAL:    shader = shader_msl;    break;
         default:
             GTEST_FATAL_FAILURE_("unexpected backend");

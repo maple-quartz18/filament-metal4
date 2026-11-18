@@ -99,7 +99,7 @@ Platform::DriverConfig BackendTest::getDriverConfig() {
     driverConfig.featureFlagManager = &featureFlags;
     // Enable asynchronous mode for backends that support it.
     if (sBackend == Backend::METAL || sBackend == Backend::OPENGL ||
-            sBackend == Backend::WEBGPU) {
+            false) {
         driverConfig.asynchronousMode = Platform::AsynchronousMode::THREAD_PREFERRED;
     }
     return driverConfig;

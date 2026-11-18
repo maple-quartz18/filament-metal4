@@ -67,9 +67,7 @@ WindowHandle SDLDisplayManager::createWindow(const char* title, uint32_t w, uint
     }
 
 #if defined(__APPLE__)
-    if (mBackend == filament::Engine::Backend::METAL ||
-            mBackend == filament::Engine::Backend::VULKAN ||
-            mBackend == filament::Engine::Backend::WEBGPU) {
+    if (mBackend == filament::Engine::Backend::METAL) {
         nativeWindow = ::setUpMetalLayer(nativeWindow);
     }
 #endif
@@ -189,9 +187,7 @@ void SDLDisplayManager::pollEvents(std::vector<AppEvent>& events) {
 void SDLDisplayManager::onWindowResized(WindowHandle window) {
 #if defined(__APPLE__)
     void* nativeWindow = getNativeWindow(window);
-    if (mBackend == filament::Engine::Backend::METAL ||
-            mBackend == filament::Engine::Backend::VULKAN ||
-            mBackend == filament::Engine::Backend::WEBGPU) {
+    if (mBackend == filament::Engine::Backend::METAL) {
         resizeMetalLayer(nativeWindow);
     }
 #endif

@@ -119,7 +119,7 @@ public:
     // keep references on them that would outlive the scope of prepare() (e.g. with JobSystem).
     void prepare(FEngine& engine, backend::DriverApi& driver, LinearAllocatorArena& arena,
             Viewport viewport, CameraInfo cameraInfo,
-            math::float4 const& userTime, bool needsAlphaChannel) noexcept;
+            math::float4 const& userTime, bool needsAlphaChannel, bool forceMotionVectors) noexcept;
 
     // call at the end of frame rendering to free per-frame data
     void finish(LinearAllocatorArena& arena);
@@ -235,7 +235,6 @@ public:
     bool needsDirectionalShadowMaps() const noexcept { return mHasShadowing && mHasDirectionalLighting; }
     bool needsPointShadowMaps() const noexcept { return mHasShadowing && mHasDynamicLighting; }
     bool needsShadowMap() const noexcept { return mNeedsShadowMap; }
-    bool hasFog() const noexcept { return mFogOptions.enabled && mFogOptions.density > 0.0f; }
     bool hasVSM() const noexcept { return mShadowType == ShadowType::VSM; }
     bool hasPCSS() const noexcept { return mShadowType == ShadowType::PCSS || mShadowType == ShadowType::DPCF; }
     bool hasPicking() const noexcept { return mActivePickingQueriesList != nullptr; }
@@ -323,12 +322,6 @@ public:
         return mAntiAliasing;
     }
 
-    void setTemporalAntiAliasingOptions(TemporalAntiAliasingOptions options) noexcept ;
-
-    const TemporalAntiAliasingOptions& getTemporalAntiAliasingOptions() const noexcept {
-        return mTemporalAntiAliasingOptions;
-    }
-
     void setMultiSampleAntiAliasingOptions(MultiSampleAntiAliasingOptions options) noexcept;
 
     const MultiSampleAntiAliasingOptions& getMultiSampleAntiAliasingOptions() const noexcept {
@@ -355,7 +348,7 @@ public:
 
     // Returns whether the motion vectors pass would run with the current options and engine
     // state. Unlike isMotionVectorsActive(), this doesn't depend on prepare() having run.
-    bool evaluateMotionVectorsActive(FEngine const& engine) const noexcept;
+    bool evaluateMotionVectorsActive(FEngine const& engine, bool force = false) const noexcept;
 
     // Returns whether the motion vectors pass runs this frame. This is latched once per frame
     // at the start of prepare(), so that everything that depends on it agrees for the frame.
@@ -486,11 +479,6 @@ public:
         return mBloomOptions;
     }
 
-    void setFogOptions(FogOptions options) noexcept;
-
-    FogOptions getFogOptions() const noexcept {
-        return mFogOptions;
-    }
 
     void setDepthOfFieldOptions(DepthOfFieldOptions options) noexcept;
 
@@ -586,10 +574,6 @@ public:
 
     math::float4 getMaterialGlobal(uint32_t index) const;
 
-    utils::Entity getFogEntity() const noexcept {
-        return mFogEntity;
-    }
-
     TypedUniformBuffer<PerViewUib>& getFrameUniforms() const noexcept {
         return mUniforms;
     }
@@ -633,7 +617,7 @@ private:
 
     // Latches evaluateMotionVectorsActive() into mIsMotionVectorsActive. Called once per frame
     // at the start of prepare().
-    void updateMotionVectorsActive(FEngine const& engine) noexcept;
+    void updateMotionVectorsActive(FEngine const& engine, bool force) noexcept;
 
     // Discards the motion vectors history, so that the next render reports no motion. Called on
     // activation transitions, when the scene changes and when the frame history is cleared.
@@ -723,10 +707,8 @@ private:
     VsmShadowOptions mVsmShadowOptions; // FIXME: this should probably be per-light
     SoftShadowOptions mSoftShadowOptions;
     BloomOptions mBloomOptions;
-    FogOptions mFogOptions;
     DepthOfFieldOptions mDepthOfFieldOptions;
     VignetteOptions mVignetteOptions;
-    TemporalAntiAliasingOptions mTemporalAntiAliasingOptions;
     MultiSampleAntiAliasingOptions mMultiSampleAntiAliasingOptions;
     ScreenSpaceReflectionsOptions mScreenSpaceReflectionsOptions;
     GuardBandOptions mGuardBandOptions;
@@ -735,7 +717,6 @@ private:
     BlendMode mBlendMode = BlendMode::OPAQUE;
     const FColorGrading* mColorGrading = nullptr;
     const FColorGrading* mDefaultColorGrading = nullptr;
-    utils::Entity mFogEntity{};
     bool mIsStereoSupported : 1;
     utils::bitset32 mChannelDepthClearMask{};
 

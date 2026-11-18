@@ -1,3 +1,4 @@
+// Shader bodies are generated in libs/filamat/src/shaders/ShaderGenerator.cpp.
 material {
     name : blitLow,
     parameters : [
@@ -16,28 +17,8 @@ material {
             name : levelOfDetail,
         }
     ],
-    variables : [
-        vertex
-    ],
     depthWrite : false,
     depthCulling : false,
     domain: postprocess,
     featureLevel : 0
-}
-
-vertex {
-    void postProcessVertex(inout PostProcessVertexInputs postProcess) {
-        postProcess.vertex.xy = materialParams.viewport.xy + postProcess.normalizedUV * materialParams.viewport.zw;
-        postProcess.vertex.xy = uvToRenderTargetUV(postProcess.vertex.xy);
-    }
-}
-
-fragment {
-    void postProcess(inout PostProcessInputs postProcess) {
-#if MATERIAL_FEATURE_LEVEL == 0
-        postProcess.color = texture(materialParams_color, variable_vertex.xy);
-#else
-        postProcess.color = textureLod(materialParams_color, variable_vertex.xy, materialParams.levelOfDetail);
-#endif
-    }
 }

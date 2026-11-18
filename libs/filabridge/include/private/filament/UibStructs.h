@@ -93,7 +93,7 @@ struct PerViewUib { // NOLINT(cppcoreguidelines-pro-type-member-init)
 
     math::float2 clipControl;       // clip control
     float time;                     // time in seconds, with a 1-second period
-    float temporalNoise;            // noise [0,1] when TAA is used, 0 otherwise
+    float temporalNoise;            // reserved to keep the frame uniform layout stable
     math::float4 userTime;          // time(s), (double)time - (float)time, 0, 0
 
     // --------------------------------------------------------------------------------------------
@@ -177,24 +177,8 @@ struct PerViewUib { // NOLINT(cppcoreguidelines-pro-type-member-init)
     float vsmLightBleedReduction;
     uint32_t shadowSamplingType;                // 0: vsm, 1: dpcf
 
-    // --------------------------------------------------------------------------------------------
-    // Fog [specialization constant: RUNTIME_CONFIG_HAS_FOG]
-    // --------------------------------------------------------------------------------------------
-    math::float3 fogDensity;        // { density, -falloff * yc, density * exp(-fallof * yc) }
-    float fogStart;
-    float fogMaxOpacity;
-    uint32_t fogMinMaxMip;
-    float fogHeightFalloff;
-    float fogCutOffDistance;
-    math::float3 fogColor;
-    float fogColorFromIbl;
-    float fogInscatteringStart;
-    float fogInscatteringSize;
-    float fogOneOverFarMinusNear;
-    float fogNearOverFarMinusNear;
-    std140::mat33 fogFromWorldMatrix;
-    math::float2 fogLinearParams; // { 1/(end-start), -start/(end-start) }
-    math::float2 fogReserved0;
+    // Preserve the offsets of subsequent frame uniforms.
+    math::float4 reservedFrameUniforms[8];
 
     // --------------------------------------------------------------------------------------------
     // Screen-space reflections [variant: SSR (i.e.: MNT | PCK | DEP | STE)]

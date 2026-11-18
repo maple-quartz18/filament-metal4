@@ -82,7 +82,6 @@ public:
     backend::Handle<backend::HwProgram> prepareProgram(backend::DriverApi& driver,
             Variant const variant, DynamicSpecConstKey specKey,
             backend::CompilerPriorityQueue const priorityQueue) const noexcept {
-        filterForGetProgram(specKey);
         CacheKey const mappedKey =
                 mapCacheEntryKey(variant, specKey, mCachedPrograms.size());
         backend::Handle<backend::HwProgram> program = mCachedPrograms[mappedKey];
@@ -97,7 +96,6 @@ public:
     [[nodiscard]]
     backend::Handle<backend::HwProgram> getProgram(Variant const variant,
             DynamicSpecConstKey specKey) const noexcept {
-        filterForGetProgram(specKey);
         CacheKey const mappedKey =
                 mapCacheEntryKey(variant, specKey, mCachedPrograms.size());
         backend::Handle<backend::HwProgram> program = mCachedPrograms[mappedKey];
@@ -155,7 +153,6 @@ private:
     ProgramSpecialization getProgramSpecialization(Variant variant,
             DynamicSpecConstKey specKey) const noexcept;
 
-    void filterForGetProgram(DynamicSpecConstKey& specKey) const noexcept;
 
     void setConstantsImpl(utils::FixedCapacityVector<backend::Program::SpecializationConstant>
                     constants) noexcept;

@@ -24,14 +24,8 @@ CString to_string<test::Backend>(test::Backend backend) noexcept {
         case test::Backend::OPENGL: {
             return "OpenGL";
         }
-        case test::Backend::VULKAN: {
-            return "Vulkan";
-        }
         case test::Backend::METAL: {
             return "Metal";
-        }
-        case test::Backend::WEBGPU: {
-            return "WebGPU";
         }
         case test::Backend::NOOP:
         default: {
@@ -57,4 +51,3 @@ CString to_string(test::OperatingSystem os) noexcept {
 }
 
 } // namespace utils
-

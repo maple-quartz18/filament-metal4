@@ -268,7 +268,7 @@ std::unique_ptr<FilamentApp2> createSampleApp(SampleConfig config,
         MaterialBuilder::init();
         MaterialBuilder builder;
         builder.name("DefaultMaterial")
-                .targetApi(MaterialBuilder::TargetApi::ALL)
+                .targetApi(MaterialBuilder::TargetApi::METAL)
                 .platform(MaterialBuilder::Platform::ALL)
 #ifndef NDEBUG
                 .optimization(MaterialBuilderBase::Optimization::NONE)

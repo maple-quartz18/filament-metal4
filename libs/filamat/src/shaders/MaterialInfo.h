@@ -44,7 +44,6 @@ struct UTILS_PUBLIC MaterialInfo {
     bool specularAntiAliasing;
     bool clearCoatIorChange;
     bool flipUV;
-    bool linearFog;
     bool shadowFarAttenuation;
     bool hasColoredPenumbra;
     bool multiBounceAO;
@@ -64,6 +63,7 @@ struct UTILS_PUBLIC MaterialInfo {
     filament::AttributeBitset requiredAttributes;
     filament::BlendingMode blendingMode;
     filament::BlendingMode postLightingBlendingMode;
+    filament::VertexDomain vertexDomain;
     filament::Shading shading;
     filament::BufferInterfaceBlock uib;
     filament::SamplerInterfaceBlock sib;

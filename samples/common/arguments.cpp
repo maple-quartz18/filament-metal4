@@ -63,15 +63,12 @@ filament::Engine::Backend parseArgumentsForBackend(const utils::CString& backend
         return filament::Engine::Backend::METAL;
     } else if (backend == "opengl") {
         return filament::Engine::Backend::OPENGL;
-    } else if (backend == "vulkan") {
-        return filament::Engine::Backend::VULKAN;
-    } else if (backend == "webgpu") {
-        return filament::Engine::Backend::WEBGPU;
     } else {
-        std::cerr << "Unrecognized target API. Must be 'opengl'|'vulkan'|'metal'|'webgpu'."
+        std::cerr << "Unrecognized target API. Must be 'opengl'|'metal'."
                   << std::endl;
         exit(1);
     }
+    return filament::Engine::Backend::DEFAULT;
 }
 
 filament::Engine::Backend resolveBackend(filament::Engine::Backend backend) {
@@ -82,10 +79,6 @@ filament::Engine::Backend resolveBackend(filament::Engine::Backend backend) {
         backend = filament::Engine::Backend::METAL;
 #elif defined(__EMSCRIPTEN__) || defined(__ANDROID__)
         backend = filament::Engine::Backend::OPENGL;
-#elif defined(FILAMENT_DRIVER_SUPPORTS_VULKAN)
-        backend = filament::Engine::Backend::VULKAN;
-#elif defined(FILAMENT_DRIVER_SUPPORTS_WEBGPU)
-        backend = filament::Engine::Backend::WEBGPU;
 #else
         // For windows and unknown platforms, let's pick GL
         backend = filament::Engine::Backend::OPENGL;
@@ -178,7 +171,7 @@ namespace samples {
 SampleParameters getCommonParameters() {
     return {
         samples::Parameter::makeEnum("api", 'a', "Specify the backend API", "default",
-                { "opengl", "vulkan", "metal", "webgpu" }),
+                { "opengl", "metal" }),
         samples::Parameter::makeInt("feature-level", 'f', "Specify feature level", 3, 1, 3, 1),
         samples::Parameter::makeBool("headless", 'e', "Run in headless mode", false),
         samples::Parameter::makeString("ibl", 'i', "Path to directory containing IBL", ""),
@@ -186,10 +179,6 @@ SampleParameters getCommonParameters() {
                 { "orbit", "flight" }),
         samples::Parameter::makeInt("eyes", 'y', "Stereoscopic eye count", 2, 1, 4, 1),
         samples::Parameter::makeBool("split-view", 'v', "Enable split-view", false),
-        samples::Parameter::makeString("vulkan-gpu-hint", 'g',
-                "Vulkan physical device selection hint", ""),
-        samples::Parameter::makeEnum("webgpu-backend", 'w', "Forced WebGPU backend", "default",
-                { "opengl", "vulkan", "metal", "webgpu" }),
         samples::Parameter::makeBool("remote", 'x', "Run web server and enable remote control",
                 false),
         samples::Parameter::makeString("screenshot", '\0', "Output screenshot image path", ""),
@@ -262,9 +251,7 @@ FilamentApp2::Builder getBuilder(const SampleConfig& config, filament::app::Disp
                            .cameraMode(config.cameraMode)
                            .resizeable(config.resizeable)
                            .stereoscopicEyeCount(config.stereoscopicEyeCount)
-                           .vulkanGPUHint(config.vulkanGPUHint)
-                           .forcedWebGPUBackend(config.forcedWebGPUBackend)
-                           .asynchronousMode(config.asynchronousMode)
+                            .asynchronousMode(config.asynchronousMode)
                            .screenshotPath(config.screenshotPath)
                            .warmupFrames(config.warmupFrames)
                            .fixedTimeStep(config.fixedTimeStep);
@@ -513,10 +500,6 @@ int handleCommandLineArguments(int argc, char* argv[], SampleConfig* config,
                 config->iblDirectory = arg;
             } else if (cp.name == "split-view") {
                 config->splitView = true;
-            } else if (cp.name == "vulkan-gpu-hint") {
-                config->vulkanGPUHint = arg;
-            } else if (cp.name == "webgpu-backend") {
-                config->forcedWebGPUBackend = parseArgumentsForBackend(arg);
             } else if (cp.name == "remote") {
 #if defined(__EMSCRIPTEN__)
                 // --remote asks a native binary to serve a UI over HTTP so a browser elsewhere can

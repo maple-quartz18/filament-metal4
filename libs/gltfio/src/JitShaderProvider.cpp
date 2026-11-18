@@ -75,7 +75,6 @@ JitShaderProvider::JitShaderProvider(Engine* engine, bool optimizeShaders,
         strToEnum["shadowReceiver"]         = filament::UserVariantFilterBit::SHADOW_RECEIVER;
         strToEnum["skinning"]               = filament::UserVariantFilterBit::SKINNING;
         strToEnum["vsm"]                    = filament::UserVariantFilterBit::VSM;
-        strToEnum["fog"]                    = filament::UserVariantFilterBit::FOG;
         strToEnum["ssr"]                    = filament::UserVariantFilterBit::SSR;
         strToEnum["stereo"]                 = filament::UserVariantFilterBit::STE;
         strToEnum["motionVectors"]          = filament::UserVariantFilterBit::MOTION_VECTORS;

@@ -113,7 +113,6 @@ struct RenderableManager::BuilderDetails {
     bool mReceiveShadows : 1;
     bool mScreenSpaceContactShadows : 1;
     bool mSkinningBufferMode : 1;
-    bool mFogEnabled : 1;
     Builder::GeometryType mGeometryType : 2;
     size_t mSkinningBoneCount = 0;
     size_t mMorphTargetCount = 0;
@@ -136,7 +135,7 @@ struct RenderableManager::BuilderDetails {
     explicit BuilderDetails(size_t const count)
             : mEntries(count), mCulling(true), mCastShadows(false),
               mReceiveShadows(true), mScreenSpaceContactShadows(false),
-              mSkinningBufferMode(false), mFogEnabled(true),
+              mSkinningBufferMode(false),
               mGeometryType(Builder::GeometryType::DYNAMIC) {
     }
     // this is only needed for the explicit instantiation below
@@ -313,11 +312,6 @@ RenderableManager::Builder& RenderableManager::Builder::boneIndicesAndWeights(si
         FixedCapacityVector<
             FixedCapacityVector<float2>> indicesAndWeightsVector) noexcept {
     mImpl->mBonePairs[primitiveIndex] = std::move(indicesAndWeightsVector);
-    return *this;
-}
-
-RenderableManager::Builder& RenderableManager::Builder::fog(bool const enabled) noexcept {
-    mImpl->mFogEnabled = enabled;
     return *this;
 }
 
@@ -672,7 +666,6 @@ void FRenderableManager::create(
         setSkinning(ci, false);
         setMorphing(ci, morphTargetBufferToBuildType(builder->mMorphTargetBuffer,
                                 builder->mMorphTargetCount));
-        setFogEnabled(ci, builder->mFogEnabled);
         // do this after calling setAxisAlignedBoundingBox
         static_cast<Visibility&>(mManager[ci].visibility).geometryType = builder->mGeometryType;
         // per-View transient, only ever set in a View's copy of the visibility

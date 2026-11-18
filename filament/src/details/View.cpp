@@ -101,7 +101,6 @@ FView::FView(FEngine& engine)
         : mCommonRenderableDescriptorSet("mCommonRenderableDescriptorSet",
                 engine.getPerRenderableDescriptorSetLayout()),
           mFroxelizer(engine),
-          mFogEntity(engine.getEntityManager().create()),
           mIsStereoSupported(engine.getDriverApi().isStereoSupported()),
           mUniforms(engine.getDriverApi()),
           mColorPassDescriptorSet{
@@ -219,6 +218,7 @@ void FView::setScene(FScene* scene) noexcept {
         mScene = scene;
         invalidateSceneCache();
         resetMotionVectorsHistory();
+        mFrameHistory.getPrevious().metalFx = {};
         if (scene) {
             if (!mSceneCache) {
                 mSceneCache = std::make_unique<FScene::SceneCacheData>();
@@ -250,7 +250,6 @@ void FView::terminate(FEngine& engine) {
     mFroxelizer.terminate(driver);
     mCommonRenderableDescriptorSet.terminate(driver);
 
-    engine.getEntityManager().destroy(mFogEntity);
 
 #ifndef NDEBUG
     if (UTILS_UNLIKELY(mDebugState->owner)) {
@@ -723,13 +722,13 @@ CameraInfo FView::computeCameraInfo(FEngine const& engine) const noexcept {
 
 void FView::prepare(FEngine& engine, DriverApi& driver, LinearAllocatorArena& arena,
         filament::Viewport const viewport, CameraInfo cameraInfo,
-        float4 const& userTime, bool const needsAlphaChannel) noexcept {
+        float4 const& userTime, bool const needsAlphaChannel, bool const forceMotionVectors) noexcept {
 
         FILAMENT_TRACING_CALL(FILAMENT_TRACING_CATEGORY_FILAMENT);
         FILAMENT_TRACING_CONTEXT(FILAMENT_TRACING_CATEGORY_FILAMENT);
 
     // Latch the motion vectors state first: everything below must agree on it for this frame.
-    updateMotionVectorsActive(engine);
+    updateMotionVectorsActive(engine, forceMotionVectors);
 
     JobSystem& js = engine.getJobSystem();
 
@@ -1051,15 +1050,9 @@ void FView::prepare(FEngine& engine, DriverApi& driver, LinearAllocatorArena& ar
      * Update driver state
      */
 
-    auto const& tcm = engine.getTransformManager();
-    auto const fogTransform = tcm.getWorldTransformAccurate(tcm.getInstance(mFogEntity));
-
     auto& colorPassDescriptorSet = getColorPassDescriptorSet();
     colorPassDescriptorSet.prepareCamera(engine, cameraInfo);
     colorPassDescriptorSet.prepareTime(engine, userTime);
-    colorPassDescriptorSet.prepareFog(engine, cameraInfo, fogTransform, mFogOptions,
-            scene->getIndirectLight());
-    colorPassDescriptorSet.prepareTemporalNoise(engine, mTemporalAntiAliasingOptions);
     colorPassDescriptorSet.prepareBlending(needsAlphaChannel);
     colorPassDescriptorSet.prepareMaterialGlobals(mMaterialGlobals);
 }
@@ -1545,8 +1538,6 @@ void FView::commitFrameHistory(FEngine& engine) noexcept {
     auto& frameHistory = mFrameHistory;
 
     FrameHistoryEntry& last = frameHistory.back();
-    disposer.destroy(std::move(last.taa.color.handle));
-    disposer.destroy(std::move(last.taa.depth.handle));
     disposer.destroy(std::move(last.ssr.color.handle));
     // (last.motionVectors holds no resources)
 
@@ -1564,9 +1555,8 @@ void FView::clearFrameHistory(FEngine& engine) noexcept {
     auto& frameHistory = mFrameHistory;
     for (size_t i = 0; i < frameHistory.size(); ++i) {
         FrameHistoryEntry& last = frameHistory[i];
-        disposer.destroy(std::move(last.taa.color.handle));
-        disposer.destroy(std::move(last.taa.depth.handle));
         disposer.destroy(std::move(last.ssr.color.handle));
+        last.metalFx = {};
     }
     resetMotionVectorsHistory();
 }
@@ -1630,18 +1620,6 @@ void FView::clearPickingQueries() noexcept {
     }
 }
 
-void FView::setTemporalAntiAliasingOptions(TemporalAntiAliasingOptions options) noexcept {
-    options.feedback = clamp(options.feedback, 0.0f, 1.0f);
-    options.filterWidth = std::max(0.2f, options.filterWidth); // below 0.2 causes issues
-    options.motionDeltaThreshold = std::max(1e-3f, options.motionDeltaThreshold);
-    options.minBoxStrength = clamp(options.minBoxStrength, 0.0f, 1.0f);
-    options.minAlphaStrength = clamp(options.minAlphaStrength, 0.0f, 1.0f);
-    options.skyDepthThreshold = std::max(1e-7f, options.skyDepthThreshold);
-    options.disocclusionDepthThreshold = std::max(1e-7f, options.disocclusionDepthThreshold);
-    options.motionHoldFrames = std::max(0.0f, options.motionHoldFrames);
-    mTemporalAntiAliasingOptions = options;
-}
-
 void FView::setMultiSampleAntiAliasingOptions(MultiSampleAntiAliasingOptions options) noexcept {
     // MSAA is a post-process effect, and post-processing is disabled at FL0
     if (mFeatureLevel >= FeatureLevel::FEATURE_LEVEL_1) {
@@ -1682,16 +1660,16 @@ void FView::setMotionVectorsReadback(MotionVectorsReadback const& readback) {
 }
 
 #if defined(FILAMENT_SUPPORTS_MOTION_VECTORS)
-bool FView::evaluateMotionVectorsActive(FEngine const& engine) const noexcept {
+bool FView::evaluateMotionVectorsActive(FEngine const& engine, bool const force) const noexcept {
     // Motion vectors are mono only and are only consumed by post-processing; their depth variant
     // isn't built for feature level 0, and the object motion vectors pass renders into RG16F.
-    return mMotionVectorsOptions.enabled && hasPostProcessPass() && !hasStereo() &&
+    return (force || mMotionVectorsOptions.enabled) && hasPostProcessPass() && !hasStereo() &&
            engine.getActiveFeatureLevel() >= FeatureLevel::FEATURE_LEVEL_1 &&
            engine.isRG16FColorRenderTargetSupported();
 }
 
-void FView::updateMotionVectorsActive(FEngine const& engine) noexcept {
-    bool const active = evaluateMotionVectorsActive(engine);
+void FView::updateMotionVectorsActive(FEngine const& engine, bool const force) noexcept {
+    bool const active = evaluateMotionVectorsActive(engine, force);
     if (UTILS_UNLIKELY(active != mIsMotionVectorsActive)) {
         // either way, there is no usable history
         resetMotionVectorsHistory();
@@ -1818,8 +1796,8 @@ void FView::commitMotionVectorsHistory() noexcept {
     }
 }
 #else
-bool FView::evaluateMotionVectorsActive(FEngine const&) const noexcept { return false; }
-void FView::updateMotionVectorsActive(FEngine const&) noexcept {}
+bool FView::evaluateMotionVectorsActive(FEngine const&, bool) const noexcept { return false; }
+void FView::updateMotionVectorsActive(FEngine const&, bool) noexcept {}
 void FView::resetMotionVectorsHistory() noexcept {}
 void FView::prepareMotionVectors(FEngine const&, mat4 const&, FScene::RenderableSoa&) noexcept {}
 void FView::commitMotionVectorsHistory() noexcept {}
@@ -1869,15 +1847,6 @@ void FView::setBloomOptions(BloomOptions options) noexcept {
             FTexture::maxLevelCount(options.resolution));
     options.highlight = std::max(10.0f, options.highlight);
     mBloomOptions = options;
-}
-
-void FView::setFogOptions(FogOptions options) noexcept {
-    options.distance = std::max(0.0f, options.distance);
-    options.maximumOpacity = clamp(options.maximumOpacity, 0.0f, 1.0f);
-    options.density = std::max(0.0f, options.density);
-    options.heightFalloff = std::max(0.0f, options.heightFalloff);
-    options.inScatteringStart = std::max(0.0f, options.inScatteringStart);
-    mFogOptions = options;
 }
 
 void FView::setDepthOfFieldOptions(DepthOfFieldOptions options) noexcept {
@@ -1934,6 +1903,7 @@ void FView::detachScene(FScene const* scene) noexcept {
         mScene = nullptr;
         invalidateSceneCache();
         resetMotionVectorsHistory();
+        mFrameHistory.getPrevious().metalFx = {};
     }
 }
 

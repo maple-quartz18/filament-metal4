@@ -19,11 +19,6 @@
 #include <filaflat/ChunkContainer.h>
 #include <filaflat/Unflattener.h>
 
-#if defined (FILAMENT_DRIVER_SUPPORTS_VULKAN)
-#include <utils/Log.h>
-#include <smolv.h>
-#endif
-
 #include <assert.h>
 
 using namespace filamat;
@@ -52,56 +47,7 @@ bool DictionaryReader::unflatten(ChunkContainer const& container,
     auto [start, end] = container.getChunkRange(dictionaryTag);
     Unflattener unflattener(start, end);
 
-    if (dictionaryTag == ChunkType::DictionarySpirv) {
-        uint32_t compressionScheme;
-        if (!unflattener.read(&compressionScheme)) {
-            return false;
-        }
-        // For now, 1 is the only acceptable compression scheme.
-        assert(compressionScheme == 1);
-
-        uint32_t blobCount;
-        if (!unflattener.read(&blobCount)) {
-            return false;
-        }
-        if (!isBlobCountPlausible(blobCount, unflattener.getCursor(), end)) {
-            return false;
-        }
-
-        dictionary.reserve(blobCount);
-        for (uint32_t i = 0; i < blobCount; i++) {
-            unflattener.skipAlignmentPadding();
-
-            const char* compressed;
-            size_t compressedSize;
-            if (!unflattener.read(&compressed, &compressedSize)) {
-                return false;
-            }
-
-            assert_invariant((intptr_t(compressed) % 8) == 0);
-
-#if defined (FILAMENT_DRIVER_SUPPORTS_VULKAN)
-            // GetDecodedBufferSize() returns the blob's declared decoded size. It cannot
-            // validate it because it does not know the input size. smol-v's largest possible
-            // expansion is 8x, from a bunched OpMemberDecorate run where each member costs two
-            // input bytes and emits four output words. Dividing keeps the check free of overflow.
-            constexpr size_t MAX_SMOLV_EXPANSION = 8;
-            size_t spirvSize = smolv::GetDecodedBufferSize(compressed, compressedSize);
-            if (spirvSize == 0 || spirvSize / MAX_SMOLV_EXPANSION > compressedSize) {
-                return false;
-            }
-            ShaderContent spirv(spirvSize);
-            if (!smolv::Decode(compressed, compressedSize, spirv.data(), spirvSize)) {
-                return false;
-            }
-            dictionary.emplace_back(std::move(spirv));
-#else
-            return false;
-#endif
-
-        }
-        return true;
-    } else if (dictionaryTag == ChunkType::DictionaryMetalLibrary) {
+    if (dictionaryTag == ChunkType::DictionaryMetalLibrary) {
         uint32_t blobCount;
         if (!unflattener.read(&blobCount)) {
             return false;

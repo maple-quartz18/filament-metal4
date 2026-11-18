@@ -131,7 +131,7 @@ pod 'Filament', '~> 1.80.1'
 - Color and tone management: luminance scaling, gamut mapping
 - Color grading: exposure, night adaptation, white balance, channel mixer,
   shadows/mid-tones/highlights, ASC CDL, contrast, saturation, etc.
-- TAA, FXAA, MSAA
+- MetalFX Temporal / Denoised and MSAA
 - Screen-space lens flares
 
 ### glTF 2.0

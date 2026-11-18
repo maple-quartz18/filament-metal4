@@ -46,6 +46,9 @@
 #include "details/Texture.h"
 #include "details/View.h"
 
+#include <filamat/MaterialBuilder.h>
+#include <filamat/Package.h>
+
 #include <private/filament/Variant.h>
 
 #include <filament/Box.h>
@@ -67,9 +70,6 @@
 #include <filament/TransformManager.h>
 #include <filament/VertexBuffer.h>
 #include <filament/View.h>
-
-#include <filamat/MaterialBuilder.h>
-#include <filamat/Package.h>
 
 #include <backend/DriverEnums.h>
 #include <backend/PixelBufferDescriptor.h>
@@ -114,9 +114,7 @@ namespace {
 Engine::Backend getTestBackend() noexcept {
     if (char const* const name = std::getenv("FILAMENT_TEST_BACKEND")) {
         if (!strcmp(name, "opengl")) return Engine::Backend::OPENGL;
-        if (!strcmp(name, "vulkan")) return Engine::Backend::VULKAN;
         if (!strcmp(name, "metal")) return Engine::Backend::METAL;
-        if (!strcmp(name, "webgpu")) return Engine::Backend::WEBGPU;
     }
     return Engine::Backend::DEFAULT;
 }
@@ -160,19 +158,6 @@ constexpr char const* kDisplacementVertex = R"(
         material.worldPosition.xyz += materialParams.offset;
     }
 )";
-
-// 8 vertical stripes across the quad (see kStripeCount), alternating dark and light. This is
-// content with a lot of high-frequency detail, which is what a history sample misaligned by a
-// texel or two smears: both colors are in every 3x3 neighborhood near a stripe edge, so box
-// clipping can't remove the stale history there.
-constexpr char const* kStripesFragment = R"(
-    void material(inout MaterialInputs material) {
-        prepareMaterial(material);
-        float s = step(0.5, fract((variable_localPos.x + 0.5) * 8.0));
-        material.baseColor = vec4(vec3(mix(0.05, 0.9, s)), 1.0);
-    }
-)";
-constexpr int kStripeCount = 8;
 
 class MotionVectorsTest : public testing::Test {
 protected:
@@ -350,7 +335,6 @@ protected:
         tv.view->setPostProcessingEnabled(true);
         tv.view->setDithering(View::Dithering::NONE);
         tv.view->setAntiAliasing(View::AntiAliasing::NONE);
-        tv.view->setTemporalAntiAliasingOptions({ .enabled = false });
         tv.view->setShadowingEnabled(false);
         tv.view->setMotionVectorsOptions({ .enabled = true });
 
@@ -766,6 +750,51 @@ TEST_F(MotionVectorsTest, MovingEntityAndCamera) {
     ASSERT_TRUE(render({ &tv }));
     EXPECT_TRUE(tv.hadPass);
     expectQuadMotion(tv, prev2, getWorld(quad), kQuadPoints);
+}
+
+TEST_F(MotionVectorsTest, MetalFxKeepsHistoryAcrossFrames) {
+    using Mode = FrameHistoryEntry::MetalFxTemporal::Mode;
+    auto& driver = downcast(mEngine)->getDriverApi();
+    auto& debug = mEngine->getDebugRegistry();
+    bool const temporal = driver.isMetal4TemporalSupported();
+    bool const denoised = driver.isMetal4TemporalDenoisedSupported();
+    if (!temporal && !denoised) {
+        GTEST_SKIP() << "No MetalFX scaler is supported in this configuration";
+    }
+
+    TestView& tv = *mView;
+    auto const* view = downcast(tv.view);
+    tv.view->setMotionVectorsOptions({ .enabled = false });
+    createQuad(mScene, mat4f{});
+    for (Mode const mode : { Mode::TEMPORAL, Mode::DENOISED }) {
+        if ((mode == Mode::TEMPORAL && !temporal) || (mode == Mode::DENOISED && !denoised)) {
+            continue;
+        }
+        SCOPED_TRACE(static_cast<int>(mode));
+        ASSERT_TRUE(debug.setProperty("d.renderer.metal4_temporal", mode == Mode::TEMPORAL));
+        ASSERT_TRUE(debug.setProperty("d.renderer.metal4_temporal_denoised", mode == Mode::DENOISED));
+
+        ASSERT_TRUE(render({ &tv }));
+        EXPECT_TRUE(view->isMotionVectorsActive());
+        auto const& history = view->getFrameHistory();
+        EXPECT_EQ(history.getPrevious().metalFx.mode, mode);
+        EXPECT_EQ(history.getPrevious().metalFx.frameIndex, 0u);
+
+        ASSERT_TRUE(render({ &tv }));
+        EXPECT_EQ(history.getPrevious().metalFx.mode, mode);
+        EXPECT_EQ(history.getPrevious().metalFx.frameIndex, 1u);
+
+        tv.view->clearFrameHistory(*mEngine);
+        ASSERT_TRUE(render({ &tv }));
+        EXPECT_EQ(history.getPrevious().metalFx.mode, mode);
+        EXPECT_EQ(history.getPrevious().metalFx.frameIndex, 0u);
+    }
+    ASSERT_TRUE(debug.setProperty("d.renderer.metal4_temporal", false));
+    ASSERT_TRUE(debug.setProperty("d.renderer.metal4_temporal_denoised", false));
+    ASSERT_TRUE(render({ &tv }));
+    EXPECT_EQ(view->getFrameHistory().getPrevious().metalFx.mode, Mode::OFF);
+    EXPECT_FALSE(view->isMotionVectorsActive());
+    EXPECT_FALSE(tv.view->getMotionVectorsOptions().enabled);
 }
 
 // Case 3: a static occluder hides the motion of the object behind it.
@@ -1514,10 +1543,9 @@ TEST_F(MotionVectorsTest, PreviousPositionBehindCamera) {
     }
 }
 
-// Case 14: with TAA, the renders without history use the zero texture for the object motion.
-TEST_F(MotionVectorsTest, TaaWithoutHistory) {
+// Object vectors have no history on the first render or after resetting the View.
+TEST_F(MotionVectorsTest, FirstFrameAndAfterHistoryClear) {
     TestView& tv = *mView;
-    tv.view->setTemporalAntiAliasingOptions({ .enabled = true });
     Entity const quad = createQuad(mScene, mat4f{});
 
     // The first render has no history, even though the quad moved.
@@ -1527,8 +1555,6 @@ TEST_F(MotionVectorsTest, TaaWithoutHistory) {
     EXPECT_FALSE(tv.hadPass);
     EXPECT_TRUE(tv.isAllZero());
 
-    // The camera is jittered, but the motion of a translation parallel to the screen is the same
-    // on the whole quad.
     mat4 const prev = getWorld(quad);
     setTransform(quad, translation(0.15f, 0.05f));
     ASSERT_TRUE(render({ &tv }));
@@ -1548,158 +1574,6 @@ TEST_F(MotionVectorsTest, TaaWithoutHistory) {
     ASSERT_TRUE(render({ &tv }));
     EXPECT_TRUE(tv.hadPass);
     expectQuadMotion(tv, prev2, getWorld(quad), kQuadPoints);
-}
-
-// Case 14 (continued): with motionAdaptiveHistory and depthDisocclusion enabled, a moving object
-// resets motionHoldRemaining, skips depthDisocclusion on its own pixels (even when moving in Z),
-// and still triggers depthDisocclusion on static background pixels it uncovers.
-TEST_F(MotionVectorsTest, TaaMotionAdaptiveAndDepthDisocclusion) {
-    TestView& tv = *mView;
-    FView const* const view = downcast(tv.view);
-    tv.view->setTemporalAntiAliasingOptions({
-            .enabled = true,
-            .motionAdaptiveHistory = true,
-            .motionHoldFrames = 6.0f,
-            .depthDisocclusion = true });
-    ASSERT_TRUE(mEngine->getDebugRegistry().setProperty("d.taa.visualize_disocclusion", true));
-
-    createQuad(mScene, translation(0.0f, 0.0f, -0.5f) * scaling(2.0f));
-    Entity const front = createQuad(mScene, translation(-0.3f, 0.0f, 0.0f) * scaling(0.8f));
-    std::vector<uint8_t> image;
-    auto const colorAt = [&image](int2 const p) {
-        size_t const i = 4 * (size_t(kSize - 1 - p.y) * kSize + size_t(p.x));
-        return int3{ image[i], image[i + 1], image[i + 2] };
-    };
-
-    // First render seeds history (motionHoldRemaining starts at motionHoldFrames); second render
-    // is static so motionHoldRemaining decays by one frame and disocclusion is zero everywhere.
-    ASSERT_TRUE(render({ &tv }, &image));
-    EXPECT_FLOAT_EQ(view->getFrameHistory().getPrevious().taa.motionHoldRemaining, 6.0f);
-    ASSERT_TRUE(render({ &tv }, &image));
-    EXPECT_FLOAT_EQ(view->getFrameHistory().getPrevious().taa.motionHoldRemaining, 5.0f);
-    for (double2 const local : kQuadPoints) {
-        EXPECT_EQ(colorAt(pixelOf(tv, getWorld(front), local)), (int3{ 0, 0, 0 }));
-    }
-
-    // The foreground quad translates right and moves toward the camera in Z, uncovering the static
-    // background quad where front's center (-0.3, 0, 0) used to sit.
-    int2 const uncoveredPixel = pixelOf(tv, double3{ -0.45, 0.0, 0.0 });
-    mat4 const prevFront = getWorld(front);
-    setTransform(front, translation(0.3f, 0.0f, 0.5f) * scaling(0.8f));
-    ASSERT_TRUE(render({ &tv }, &image));
-    EXPECT_TRUE(tv.hadPass);
-    expectQuadMotion(tv, prevFront, getWorld(front), kQuadPoints);
-    // Object motion resets motionHoldRemaining to motionHoldFrames even under a static camera.
-    EXPECT_FLOAT_EQ(view->getFrameHistory().getPrevious().taa.motionHoldRemaining, 6.0f);
-    // Moving object pixels have hasObjectMotion == true, so depthDisocclusion is skipped despite
-    // the Z-axis motion toward the camera.
-    for (double2 const local : kQuadPoints) {
-        SCOPED_TRACE(testing::Message() << "front local (" << local.x << ", " << local.y << ")");
-        EXPECT_EQ(colorAt(pixelOf(tv, getWorld(front), local)), (int3{ 0, 0, 0 }));
-    }
-    // Newly uncovered static background pixels have v == 0 and fire depthDisocclusion.
-    EXPECT_GT(colorAt(uncoveredPixel).r, 200);
-
-    // Once the object stops moving, motionHoldRemaining decays again.
-    ASSERT_TRUE(render({ &tv }, &image));
-    EXPECT_FALSE(tv.hadPass);
-    EXPECT_FLOAT_EQ(view->getFrameHistory().getPrevious().taa.motionHoldRemaining, 5.0f);
-}
-
-// Case 14 (continued): TAA reprojects the history of a moving object with its motion vectors, so
-// the object's own detail survives the motion. Without them, camera reprojection samples the
-// history where the object was, a texel or two off every frame, and smears its detail.
-//
-// A striped quad translates at a constant 2 texels per frame under TAA, from a converged history.
-// Its interior is compared with the same frame rendered without TAA: with motion vectors the
-// difference is the small, bounded one of TAA's own reconstruction filter; without them it's the
-// smear. The leading and trailing stripes are excluded, so that the comparison measures the
-// reprojection of the object's own history rather than the dis/occlusion at its silhouette.
-TEST_F(MotionVectorsTest, TaaReprojectsMovingObject) {
-    TestView& tv = *mView;
-    Material* const material = buildMaterial({
-            .fragment = kStripesFragment, .vertex = kLocalPositionVertex,
-            .localPosVariable = true });
-    ASSERT_NE(material, nullptr);
-
-    // A 2.4 x 1 quad: 46 x 19 pixels at this distance, i.e. 5.8-pixel stripes. It starts on the
-    // left and translates right by 2 pixels per frame for 8 frames, staying well inside the view.
-    constexpr int kMotionFrames = 8;
-    constexpr double kTexelsPerFrame = 2.0;
-    constexpr float kQuadWidth = 2.4f;
-    mat4f const quadScale = mat4f::scaling(float3{ kQuadWidth, 1.0f, 1.0f });
-    Entity const quad = createQuad(mScene, translation(-0.45f, 0.0f) * quadScale,
-            createMaterialInstance(material));
-
-    // world units per pixel at the quad's depth (z = 0, camera at z = 4, 45 degrees vertical fov)
-    double const unitsPerPixel = 2.0 * 4.0 * std::tan(22.5 * f::DEG_TO_RAD) / double(kSize);
-    auto const quadAt = [&](int const frame) {
-        return translation(-0.45f + float(kTexelsPerFrame * frame * unitsPerPixel), 0.0f) *
-                quadScale;
-    };
-
-    std::vector<uint8_t> image;
-    auto const lumaAt = [&image](int2 const p) {
-        size_t const i = 4 * (size_t(kSize - 1 - p.y) * kSize + size_t(p.x));
-        return 0.2126 * image[i] + 0.7152 * image[i + 1] + 0.0722 * image[i + 2];
-    };
-
-    // Renders the sequence from a fresh history and returns the luma of the interior of the quad
-    // at its last position: one stripe excluded at each end, and the rows near the top and bottom
-    // edges. clearFrameHistory() doesn't reset the jitter phase, so each sequence is a multiple
-    // of the 16-frame Halton cycle long and the three are comparable pixel for pixel.
-    auto const renderSequence = [&](bool const taa, bool const motionVectors) {
-        tv.view->setTemporalAntiAliasingOptions({ .enabled = taa });
-        tv.view->setMotionVectorsOptions({ .enabled = motionVectors });
-        tv.view->clearFrameHistory(*mEngine);
-        setTransform(quad, quadAt(0));
-        for (int i = 0; i < 32 - kMotionFrames; i++) {   // converge the history on the static quad
-            EXPECT_TRUE(render({ &tv }, &image));
-        }
-        for (int frame = 1; frame <= kMotionFrames; frame++) {
-            setTransform(quad, quadAt(frame));
-            EXPECT_TRUE(render({ &tv }, &image));
-            if (taa && motionVectors) {
-                EXPECT_TRUE(tv.hadPass);
-                EXPECT_TRUE(isMoving(tv, quad));
-            }
-        }
-        std::vector<double> interior;
-        mat4 const world = getWorld(quad);
-        double const stripe = 1.0 / kStripeCount;
-        int2 const lo = pixelOf(tv, world, double2{ -0.5 + stripe, -0.3 });
-        int2 const hi = pixelOf(tv, world, double2{ 0.5 - stripe, 0.3 });
-        for (int y = lo.y; y <= hi.y; y++) {
-            for (int x = lo.x + 1; x < hi.x; x++) {
-                interior.push_back(lumaAt({ x, y }));
-            }
-        }
-        return interior;
-    };
-
-    std::vector<double> const reference = renderSequence(false, false);
-    std::vector<double> const withMotionVectors = renderSequence(true, true);
-    std::vector<double> const withoutMotionVectors = renderSequence(true, false);
-    ASSERT_GT(reference.size(), 200u);
-    ASSERT_EQ(withMotionVectors.size(), reference.size());
-    ASSERT_EQ(withoutMotionVectors.size(), reference.size());
-
-    // mean absolute luma difference with the TAA-less render, in 8-bit units
-    auto const meanAbsError = [](std::vector<double> const& a, std::vector<double> const& b) {
-        double sum = 0.0;
-        for (size_t i = 0; i < a.size(); i++) {
-            sum += std::abs(a[i] - b[i]);
-        }
-        return sum / double(a.size());
-    };
-    double const errorWith = meanAbsError(withMotionVectors, reference);
-    double const errorWithout = meanAbsError(withoutMotionVectors, reference);
-
-    // With motion vectors, what remains is TAA's reconstruction filter softening the 5 stripe
-    // edges of the window: 19.5 measured with both lavapipe and llvmpipe. Without them, the
-    // smear: 75.0 with both. The bounds leave a 2x margin on each side.
-    EXPECT_LT(errorWith, 40.0) << "without motion vectors: " << errorWithout;
-    EXPECT_GT(errorWithout, 2.0 * errorWith) << "with motion vectors: " << errorWith;
 }
 
 // Identical renderables are drawn with automatic instancing, each with its own motion.
