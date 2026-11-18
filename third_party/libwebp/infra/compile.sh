@@ -55,7 +55,6 @@ TARGET      supported target platforms:
               disable-stats
               force-aligned-32
               force-aligned-64
-              gradle
               i686-linux-asan
               i686-linux-clang
               i686-linux-gnu
@@ -75,7 +74,6 @@ TARGET      supported target platforms:
               visibility-default-gnu
               visibility-hidden-clang
               visibility-hidden-gnu
-              wasm
               x86_64-linux-clang
               x86_64-linux-gnu
               x86_64-linux-msan
@@ -335,16 +333,6 @@ message("WEBP_LIBRARIES: \${WEBP_LIBRARIES}")
 EOF
     cmake . "${opts[@]}" \
       "-DCMAKE_PREFIX_PATH=${BUILD_DIR}/webp-install/usr/local"
-    exit 0
-    ;;
-  gradle)
-    setup_ccache
-    # exercise gradle then quit
-    [[ -f "${LIBWEBP_ROOT}/gradlew" ]] || exit 0
-
-    cd "${BUILD_DIR}"
-    # TODO -g / --gradle-user-home could be used if there's a race between jobs
-    "${LIBWEBP_ROOT}/gradlew" -p "${LIBWEBP_ROOT}" buildAllExecutables
     exit 0
     ;;
   *)

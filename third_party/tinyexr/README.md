@@ -12,15 +12,6 @@ embed into your application. It comes in two flavours:
 - **[v1 — single-header C++ (old, deprecated)](#v1--single-header-c-stable).** The
   original `tinyexr.h`; still a solid, but sunsetting.
 
-> 🌐 **Live demo (v3):** [**TinyEXR v3 WASM viewer**](https://syoyo.github.io/tinyexr/) — decode and view `.exr`
-> entirely in the browser (drag-and-drop; all v3 codecs: ZIP / PIZ / PXR24 / B44 / ZSTD / HTJ2K).
-> Spectral EXRs get a wavelength scrubber + **CIE→sRGB color** preview, deep images a 3D
-> point cloud, and the whole UI is **mobile/touch-friendly** with a fullscreen mode.
-
-> 🎨 **Live demo (tocio):** [**tocio OCIO + ACES 2.0 viewer**](https://syoyo.github.io/tinyexr/tocio/) — decode an
-> EXR and apply an **OpenColorIO** transform (incl. the **ACES 2.0** output transforms) on **WebGL2**, with a
-> live, editable OCIO config that **JIT-compiles to a GLSL shader**. See [tocio](#tocio--tiny-pure-c11-opencolorio-engine) below.
-
 **Performance (v3) at a glance** — single-thread decode/encode vs the reference
 OpenEXR library, with the vendored **libdeflate** backend on/off (and HTJ2K,
 which has no deflate path). With the same backend TinyEXR meets or beats OpenEXR
@@ -57,10 +48,9 @@ codec-by-codec and multi-threaded numbers.
 | Custom attributes | ✅ read + write | ✅ read + write |
 | Streaming block I/O | ✅ bounded memory | ❌ |
 | Freestanding / no-libc | ✅ | ❌ |
-| WASM | ✅ core + browser viewer | loader only (experimental/js) |
 | SIMD | SSE2 / SSE4.1 / AVX2 / F16C / NEON | — |
 | Threading | C11 threads (opt-in) | C++11 thread / OpenMP |
-| Dependencies | none in core; vendored zstd + libdeflate (libdeflate default on hosted, dropped in freestanding/WASM) | miniz (bundled) + optional zfp |
+| Dependencies | none in core; vendored zstd + libdeflate (libdeflate default on hosted, omitted in freestanding builds) | miniz (bundled) + optional zfp |
 
 ---
 
@@ -80,7 +70,7 @@ Highlights:
 | **Streaming** | Block-at-a-time I/O for bounded working memory (see below) |
 | **Custom attributes** | Read **and** write arbitrary header attributes; round-trip through save |
 | **Spectral** (JCGT 2021 / afichet `spectral-exr`) | Emissive / reflective / polarised; wavelength-cube load + save. Viewer: wavelength scrubber, CIE→sRGB color, per-pixel spectrum plot |
-| **Portability** | Freestanding-capable core, callback file I/O, Emscripten WASM (powers the [live viewer](https://syoyo.github.io/tinyexr/)) |
+| **Portability** | Freestanding-capable core, callback file I/O |
 | **Extras** | Allocator hook, runtime SIMD dispatch (SSE2/SSE4.1/AVX2/F16C, NEON), fuzzed sanitizer-clean test suite |
 
 Build: `make lib` (`build/libtinyexr3.a`), `make test-c`, `make c11-gate`.
@@ -89,8 +79,8 @@ test-c`); `make fuzz-corpus` replays the fuzzer corpus.
 
 The zlib backend for ZIP/ZIPS/PXR24 is selected with `DEFLATE=auto|libdeflate|intree`
 (default `auto` → vendored **libdeflate**, faster on natural-image data). `intree`
-builds the dependency-free pure-C codec only; freestanding and WASM builds always
-use it. Both codecs link under `auto`, so you can switch at runtime with
+builds the dependency-free pure-C codec only; freestanding builds always use it.
+Both codecs link under `auto`, so you can switch at runtime with
 `exr_zlib_set_backend()` (e.g. for testing or to honor a custom allocator).
 
 ## Performance vs OpenEXR
@@ -189,11 +179,9 @@ The v3 API reads and writes spectral EXRs in the JCGT 2021 layout
 (`exr_is_spectral`, `exr_spectrum_type_of`, `exr_spectral_channel_wavelength`,
 `exr_spectral_wavelengths`, …) plus a high-level wavelength-cube
 (`exr_spectral_load_from_file/memory`, `exr_spectral_setup_emissive/reflective`)
-live in `include/exr.h`. The [browser viewer](#freestanding--embedded--wasm)
-opens a spectral EXR as a wavelength scrubber with a per-pixel spectrum plot and
-a CIE→sRGB color composite.
+live in `include/exr.h`.
 
-## Freestanding / embedded / WASM
+## Freestanding / embedded
 
 The v3 core (`src/*.c` except `src/exr_stdio.c`) is freestanding: it depends only
 on `<stdint.h>`, `<stddef.h>`, and `<limits.h>` — no `<stdio.h>`, `<stdlib.h>`,
@@ -202,7 +190,7 @@ on `<stdint.h>`, `<stddef.h>`, and `<limits.h>` — no `<stdio.h>`, `<stdlib.h>`
 - **No stdio in the core.** All file I/O lives in the optional `src/exr_stdio.c`
   (`exr_load_from_file`, `exr_save_to_file`, `exr_writer_finalize_to_file`,
   `exr_writer_begin_stream_file`, `exr_reader_open_file`). Link it for the
-  convenient path-based helpers; omit it for embedded/WASM. Everything else does
+  convenient path-based helpers; omit it for embedded use. Everything else does
   I/O through caller callbacks: `exr_data_source` (read) for the reader and
   `exr_data_sink` (write/seek/close) for the streaming writer.
 - **`-DEXR_FREESTANDING`** drops the default malloc/free allocator (the caller
@@ -218,38 +206,12 @@ on `<stdint.h>`, `<stddef.h>`, and `<limits.h>` — no `<stdio.h>`, `<stdlib.h>`
 - `make freestanding-gate` proves the core builds with no libc (scans every
   object with `nm` for forbidden symbols) and runs a memory round-trip.
 
-**WASM** (`make wasm`, needs `emcc`): builds `build/exr_v3.mjs` + `.wasm` from
-the core plus the pure-C binding `examples/wasm/exr_wasm.c`
-(`exrw_decode_rgba` / `exrw_encode_rgba` / `exrw_free`), with `FILESYSTEM=0`.
-See `examples/wasm/README.md` and the `node examples/wasm/test.mjs` smoke test.
-
-**Browser viewer** (`web/viewer/`, needs `emcc` + CMake): a self-contained
-WebGL2 EXR viewer built on the v3 streaming block API — drag-and-drop / upload,
-load progress, exposure / gamma / channel controls, zoom / pan, data/display
-window + region overlays, a pixel picker, a deep-image 3D point cloud, a
-spectral wavelength scrubber + CIE→sRGB color + per-pixel spectrum plot, and a
-mobile/touch-friendly UI with fullscreen. Build it with the Emscripten CMake
-toolchain (MinSizeRel + `-Oz`):
-
-```sh
-cd web/viewer
-./build.sh          # emcmake cmake -S . -B build -DCMAKE_BUILD_TYPE=MinSizeRel && cmake --build build
-python3 -m http.server   # then open http://localhost:8000/
-```
-
-See `web/viewer/README.md` for details.
-
 ## TODO (v3)
 
 Contribution is welcome!
 
 - [ ] Parallelize the deep and mipmap/ripmap paths (encode/decode are
   single-threaded there; flat scanline + single-level tiled already parallelize).
-- [ ] Full luminance-chroma color in the browser **viewer**: the core now
-  reconstructs subsampled `Y` + `RY`/`BY` to RGBA
-  (`exr_part_yc_to_rgba_float`, used by the `examples/wasm` binding), but the
-  streaming `web/viewer/` still renders such images as grayscale `Y` pending a
-  whole-part hook through the reconstruction helper.
 - [ ] ARM/NEON throughput benchmarks (NEON kernels are correctness-verified under
   qemu but not yet benchmarked).
 - [ ] Larger-image / higher-channel-count performance sweeps.
@@ -262,7 +224,7 @@ Contribution is welcome!
   codec implementations are original in-tree code.
 - **zstd** (`deps/zstd/`, optional, on by default) — BSD-3-Clause, Facebook.
 - **libdeflate** (vendored ZIP/ZIPS/PXR24 backend, default on hosted builds via
-  `DEFLATE=auto`; `DEFLATE=intree` and freestanding/WASM use the pure-C codec) —
+  `DEFLATE=auto`; `DEFLATE=intree` and freestanding builds use the pure-C codec) —
   MIT.
 
 ---
@@ -276,17 +238,13 @@ transform into a flat op list, and runs it on the CPU, ahead-of-time as
 C / GLSL / Metal source, or through a small JIT — with first-class **ACES 2.0**
 support.
 
-> 🎨 **Live demo:** [**tocio OCIO + ACES 2.0 viewer**](https://syoyo.github.io/tinyexr/tocio/)
-> — decode an EXR and apply an OCIO transform on **WebGL2**, with a live, editable
-> OCIO config that **JIT-compiles to a GLSL shader**.
-
 Highlights:
 
 | Area | Support |
 |---|---|
 | **Language** | Pure C11, freestanding-capable (no libc/libm beyond `stdint`/`stddef`; all heap via an allocator hook), zero external dependencies |
 | **Config** | OCIO YAML-subset parser: colorspaces, roles, displays/views, view transforms, looks, scene↔display reference bridging; Iridas `.cube`, Sony `.spi1d`/`.spi3d`, and ACES **CLF** LUT files |
-| **Execution** | CPU interpreter (scalar + **SSE2/AVX2**, **NEON**), AOT **C** source, **GLSL** (WebGL2 / Vulkan) and **Metal** shader generators, and a **JIT** (x86-64 SSE2/AVX + AArch64 NEON machine code; emits GLSL under WASM) |
+| **Execution** | CPU interpreter (scalar + **SSE2/AVX2**, **NEON**), AOT **C** source, **GLSL** and **Metal** shader generators, and a **JIT** (x86-64 SSE2/AVX + AArch64 NEON machine code) |
 | **ACES** | **ACES 2.0** output transforms (CAM16 *JMh* tonescale + chroma / gamut compression) — SDR, HDR, and **D60-simulation** variants; ACEScc / ACEScct / ACEScg / ACES2065-1, the 1.3 RGC gamut-compress LMT, ARRI / Sony / RED / Panasonic camera-log inputs, and sRGB / Rec.1886 / PQ / DCDM / Display-P3 display encodings |
 | **Ops** | Matrix, range, exponent / MonCurve, log / log-camera, fixed-function, 1D/3D LUT — invertible where the math allows |
 
@@ -302,11 +260,9 @@ make tocio-lib         # build/libtocio.a
 make tocio-test        # unit tests
 make tocio-fetch-ref   # fetch the ACES OCIO configs (once)
 make tocio-validate    # numerical validation vs PyOpenColorIO
-make wasm-tocio-demo   # web/tocio/ browser demo (needs Emscripten)
 ```
 
-See [`sandbox/tocio/`](sandbox/tocio/) for the engine and
-[`web/tocio/`](web/tocio/) for the demo.
+See [`sandbox/tocio/`](sandbox/tocio/) for the engine.
 
 ---
 
@@ -745,7 +701,6 @@ See `example/deepview` for actual usage.
 
 ### Experimental
 
-* [experimental/js/](experimental/js) JavaScript port using Emscripten
 
 ## TinyEXR extension
 
@@ -854,10 +809,6 @@ Contribution is welcome!
 - [ ] Custom attributes
   - [x] Normal image (EXR 1.x)
   - [ ] Deep image (EXR 2.x)
-- [ ] JavaScript library (experimental, using Emscripten)
-  - [x] LoadEXRFromMemory
-  - [ ] SaveMultiChannelEXR
-  - [ ] Deep image save/load
 - [ ] Write from/to memory buffer.
   - [ ] Deep image save/load
 - [ ] Tile format.

@@ -10,9 +10,6 @@
 
 CC  ?= gcc
 CXX ?= g++
-EMCC ?= emcc
-EMAR ?= emar
-
 CFLAGS   ?= -O2
 CXXFLAGS ?= -O2 -std=c++11
 
@@ -22,7 +19,7 @@ MINIZ_SRC = ./deps/miniz/miniz.c
 # ---- legacy v1 single-header test (unchanged) -----------------------------
 TARGET = test_tinyexr
 
-.PHONY: all test clean help lib test-c test-c-threads test-c-tsan c11-gate fuzz fuzz-jph fuzz-libdeflate fuzz-corpus fuzz-corpus-asan parse-test wasm freestanding-gate freestanding-zstd-gate examples-c bench bench-compare arm-smoke host-smoke gpu-test vk-test jph-gpu-test bench-gpu-jph texcomp texcomp-arm texcomp-c11-gate texcomp-test texcomp-bench texcomp-astc-psnr texcomp-astc-arm-smoke texcomp-astc-arm-gate texcomp-astc-hdr-gate texcomp-xbc7-gate texcomp-uni-gate texcomp-bc6h-gate texcomp-wasm texcomp-wasm-simd wasm-texcomp wasm-texcomp-simd
+.PHONY: all test clean help lib test-c test-c-threads test-c-tsan c11-gate fuzz fuzz-jph fuzz-libdeflate fuzz-corpus fuzz-corpus-asan parse-test freestanding-gate freestanding-zstd-gate examples-c bench bench-compare arm-smoke host-smoke gpu-test vk-test jph-gpu-test bench-gpu-jph texcomp texcomp-arm texcomp-c11-gate texcomp-test texcomp-bench texcomp-astc-psnr texcomp-astc-arm-smoke texcomp-astc-arm-gate texcomp-astc-hdr-gate texcomp-xbc7-gate texcomp-uni-gate texcomp-bc6h-gate
 
 all: $(TARGET)
 
@@ -75,7 +72,7 @@ SAN      = -fsanitize=address,undefined
 #                       exr_zlib_set_backend(). EXR_ZLIB_DEFAULT_LIBDEFLATE=1
 #                       seeds the static default (see src/exr_codec.c).
 #   intree            : in-tree pure-C codec only, no external dependency.
-# The freestanding and wasm targets never define EXR_USE_LIBDEFLATE (their flag
+# The freestanding targets never define EXR_USE_LIBDEFLATE (their flag
 # sets / V3_CORE_SRC omit it), so they always use the in-tree codec regardless.
 # Legacy: LIBDEFLATE=1 is kept as an alias for DEFLATE=libdeflate.
 # NOTE: run `make clean` when changing DEFLATE (object flags are not tracked).
@@ -254,21 +251,9 @@ TEXCOMP_HDRS = tools/texcomp/include/texcomp.h tools/texcomp/src/texcomp_interna
 TEXCOMP_OBJ = $(patsubst tools/texcomp/src/%.c,build/texcomp/%.o,$(TEXCOMP_SRC))
 TEXCOMP_TEST_OBJ = $(patsubst tools/texcomp/src/%.c,build/texcomp/test-%.o,$(TEXCOMP_SRC))
 TEXCOMP_OPT ?= -O3
-TEXCOMP_WASM_OPT ?= -O3
-TEXCOMP_WASM_CACHE ?= /tmp/tinyexr-emcc-cache
-TEXCOMP_WASM_EMCC = EM_CACHE=$(TEXCOMP_WASM_CACHE) $(EMCC)
-TEXCOMP_WASM_COMMON = $(V3_CSTD) -Wall -Wextra $(TEXCOMP_INC) $(TEXCOMP_WASM_OPT) -DTC_NO_THREADS=1
-TEXCOMP_WASM_CLI_WARN = -Wno-unused-function -Wno-macro-redefined
-TEXCOMP_WASM_SIMD = -msimd128
-TEXCOMP_WASM_EXR_SRC = $(V3_CORE_SRC) src/exr_stdio.c $(ZSTD_SRC)
-TEXCOMP_WASM_EXPORTS = ['_tc_result_string','_tc_backend_name','_tc_backend_available_mask','_tc_backend_force_mask','_tc_bc7_options_init','_tc_bc1_options_init','_tc_bc3_options_init','_tc_bc5_options_init','_tc_bc6h_options_init','_tc_etc2_options_init','_tc_astc_options_init','_tc_astc_hdr_options_init','_tc_bc7_compressed_size','_tc_bc1_compressed_size','_tc_bc3_compressed_size','_tc_bc5_compressed_size','_tc_bc6h_compressed_size','_tc_etc2_rgb_compressed_size','_tc_etc2_rgba_compressed_size','_tc_eac_r11_compressed_size','_tc_eac_rg11_compressed_size','_tc_astc_compressed_size','_tc_astc_hdr_compressed_size','_tc_astc_ise_sequence_bitcount','_tc_astc_ise_encode_bits','_tc_bc7_compress_rgba8','_tc_bc7_decompress_rgba8','_tc_bc1_compress_rgba8','_tc_bc3_compress_rgba8','_tc_bc5_compress_rg8','_tc_bc5_compress_rgba8','_tc_bc6h_compress_rgb32f','_tc_etc2_compress_rgba8','_tc_eac_compress_rgba8','_tc_astc_compress_rgba8','_tc_astc_hdr_compress_rgbf','_tc_dds_bc7_size','_tc_dds_bc1_size','_tc_dds_bc3_size','_tc_dds_bc5_size','_tc_dds_bc6h_size','_tc_ktx_etc2_size','_tc_astc_file_size','_tc_dds_write_bc7_memory','_tc_dds_write_bc1_memory','_tc_dds_write_bc3_memory','_tc_dds_write_bc5_memory','_tc_dds_write_bc6h_memory','_tc_ktx_write_etc2_memory','_tc_ktx_write_eac_memory','_tc_astc_write_file_memory','_malloc','_free']
-TEXCOMP_WASM_RUNTIME = ['HEAPU8','HEAPF32','HEAP32','HEAPU32','UTF8ToString','stringToUTF8','lengthBytesUTF8','ccall','cwrap']
 
 build/texcomp:
 	@mkdir -p build/texcomp
-
-build/texcomp/wasm build/texcomp/wasm-simd $(TEXCOMP_WASM_CACHE):
-	@mkdir -p $@
 
 build/texcomp/%.o: tools/texcomp/src/%.c $(TEXCOMP_HDRS) | build/texcomp
 	$(CC) $(V3_CSTD) $(V3_WARN) $(TEXCOMP_INC) $(TEXCOMP_OPT) -g -c $< -o $@
@@ -281,61 +266,6 @@ texcomp: lib $(TEXCOMP_OBJ) tools/texcomp/src/texcomp_cli.c | build/texcomp
 	$(CC) $(V3_CSTD) -Wall -Wextra $(TEXCOMP_INC) $(V3_DEFS) $(V3_INC) -O2 -g \
 	  tools/texcomp/src/texcomp_cli.c build/libtexcomp.a build/libtinyexr3.a \
 	  -pthread -lm -o build/texcomp/texcomp
-
-TEXCOMP_WASM_OBJ = $(patsubst tools/texcomp/src/%.c,build/texcomp/wasm/%.o,$(TEXCOMP_SRC))
-TEXCOMP_WASM_SIMD_OBJ = $(patsubst tools/texcomp/src/%.c,build/texcomp/wasm-simd/%.o,$(TEXCOMP_SRC))
-
-build/texcomp/wasm/%.o: tools/texcomp/src/%.c $(TEXCOMP_HDRS) | build/texcomp/wasm $(TEXCOMP_WASM_CACHE)
-	$(TEXCOMP_WASM_EMCC) $(TEXCOMP_WASM_COMMON) -c $< -o $@
-
-build/texcomp/wasm-simd/%.o: tools/texcomp/src/%.c $(TEXCOMP_HDRS) | build/texcomp/wasm-simd $(TEXCOMP_WASM_CACHE)
-	$(TEXCOMP_WASM_EMCC) $(TEXCOMP_WASM_COMMON) $(TEXCOMP_WASM_SIMD) -c $< -o $@
-
-build/texcomp/wasm/libtexcomp.a: $(TEXCOMP_WASM_OBJ)
-	$(EMAR) rcs $@ $^
-
-build/texcomp/wasm-simd/libtexcomp.a: $(TEXCOMP_WASM_SIMD_OBJ)
-	$(EMAR) rcs $@ $^
-
-build/texcomp/wasm/texcomp.mjs: $(TEXCOMP_WASM_OBJ) | $(TEXCOMP_WASM_CACHE)
-	$(TEXCOMP_WASM_EMCC) $(TEXCOMP_WASM_OPT) $(TEXCOMP_WASM_OBJ) \
-	  -s FILESYSTEM=0 -s ALLOW_MEMORY_GROWTH=1 -s MODULARIZE=1 \
-	  -s EXPORT_ES6=1 -s ENVIRONMENT=web,node \
-	  -s "EXPORTED_FUNCTIONS=$(TEXCOMP_WASM_EXPORTS)" \
-	  -s "EXPORTED_RUNTIME_METHODS=$(TEXCOMP_WASM_RUNTIME)" \
-	  -o $@
-
-build/texcomp/wasm-simd/texcomp.mjs: $(TEXCOMP_WASM_SIMD_OBJ) | $(TEXCOMP_WASM_CACHE)
-	$(TEXCOMP_WASM_EMCC) $(TEXCOMP_WASM_OPT) $(TEXCOMP_WASM_SIMD) $(TEXCOMP_WASM_SIMD_OBJ) \
-	  -s FILESYSTEM=0 -s ALLOW_MEMORY_GROWTH=1 -s MODULARIZE=1 \
-	  -s EXPORT_ES6=1 -s ENVIRONMENT=web,node \
-	  -s "EXPORTED_FUNCTIONS=$(TEXCOMP_WASM_EXPORTS)" \
-	  -s "EXPORTED_RUNTIME_METHODS=$(TEXCOMP_WASM_RUNTIME)" \
-	  -o $@
-
-build/texcomp/wasm/texcomp_cli.js: tools/texcomp/src/texcomp_cli.c $(TEXCOMP_SRC) $(TEXCOMP_HDRS) $(TEXCOMP_WASM_EXR_SRC) | build/texcomp/wasm $(TEXCOMP_WASM_CACHE)
-	$(TEXCOMP_WASM_EMCC) $(TEXCOMP_WASM_COMMON) $(TEXCOMP_WASM_CLI_WARN) $(V3_INC) \
-	  tools/texcomp/src/texcomp_cli.c $(TEXCOMP_SRC) $(TEXCOMP_WASM_EXR_SRC) \
-	  -s FORCE_FILESYSTEM=1 -s NODERAWFS=1 -s ALLOW_MEMORY_GROWTH=1 \
-	  -s EXIT_RUNTIME=1 -s ENVIRONMENT=node \
-	  -o $@
-
-build/texcomp/wasm-simd/texcomp_cli.js: tools/texcomp/src/texcomp_cli.c $(TEXCOMP_SRC) $(TEXCOMP_HDRS) $(TEXCOMP_WASM_EXR_SRC) | build/texcomp/wasm-simd $(TEXCOMP_WASM_CACHE)
-	$(TEXCOMP_WASM_EMCC) $(TEXCOMP_WASM_COMMON) $(TEXCOMP_WASM_CLI_WARN) $(TEXCOMP_WASM_SIMD) $(V3_INC) \
-	  tools/texcomp/src/texcomp_cli.c $(TEXCOMP_SRC) $(TEXCOMP_WASM_EXR_SRC) \
-	  -s FORCE_FILESYSTEM=1 -s NODERAWFS=1 -s ALLOW_MEMORY_GROWTH=1 \
-	  -s EXIT_RUNTIME=1 -s ENVIRONMENT=node \
-	  -o $@
-
-texcomp-wasm: build/texcomp/wasm/libtexcomp.a build/texcomp/wasm/texcomp.mjs build/texcomp/wasm/texcomp_cli.js
-	@echo "built build/texcomp/wasm/libtexcomp.a, texcomp.mjs/.wasm, texcomp_cli.js/.wasm"
-
-texcomp-wasm-simd: build/texcomp/wasm-simd/libtexcomp.a build/texcomp/wasm-simd/texcomp.mjs build/texcomp/wasm-simd/texcomp_cli.js
-	@echo "built build/texcomp/wasm-simd/libtexcomp.a, texcomp.mjs/.wasm, texcomp_cli.js/.wasm"
-
-wasm-texcomp: texcomp-wasm
-
-wasm-texcomp-simd: texcomp-wasm-simd
 
 texcomp-c11-gate: | build/texcomp
 	for f in $(TEXCOMP_SRC); do \
@@ -701,21 +631,6 @@ examples-c: lib
 	  examples/exrinfo/exrinfo.c build/libtinyexr3.a -o build/exrinfo
 	@echo "built build/exrinfo - e.g. ./build/exrinfo asakusa.exr"
 
-# ---- Emscripten WASM build of the v3 C API --------------------------------
-# Pure-C exports, no filesystem. Produces an ES6 module + wasm. Needs emcc on
-# PATH (override with EMCC=...). The freestanding core links cleanly with no FS.
-WASM_EXPORTS = ['_exrw_decode_rgba','_exrw_encode_rgba','_exrw_free','_malloc','_free']
-WASM_RUNTIME = ['HEAPU8','HEAPF32','HEAP32','HEAPU32']
-wasm: | build
-	$(EMCC) -O3 $(V3_INC) -w \
-	  $(V3_CORE_SRC) $(ZSTD_SRC) examples/wasm/exr_wasm.c \
-	  -s FILESYSTEM=0 -s ALLOW_MEMORY_GROWTH=1 -s MODULARIZE=1 \
-	  -s EXPORT_ES6=1 -s ENVIRONMENT=web,node \
-	  -s "EXPORTED_FUNCTIONS=$(WASM_EXPORTS)" \
-	  -s "EXPORTED_RUNTIME_METHODS=$(WASM_RUNTIME)" \
-	  -o build/exr_v3.mjs
-	@echo "built build/exr_v3.mjs + build/exr_v3.wasm"
-
 # ---- ARM (aarch64 NEON) cross build + emulated run ------------------------
 # Cross-compile the SIMD smoke test for aarch64 and run it under an emulator to
 # confirm the NEON path builds and is bit-identical to scalar. Static link so
@@ -901,44 +816,6 @@ tocio-arm-test: | build
 	  sandbox/tocio/tests/toc_test.c $(TOC_SRC) -lm -o build/toc_test_arm
 	@file build/toc_test_arm | sed 's/^/  /'
 	$(ARM_QEMU) ./build/toc_test_arm
-
-# ---- tocio WASM (Emscripten ES6 module for the web viewer) -----------------
-TOCW_EXPORTS = ['_tocw_parse','_tocw_free_config','_tocw_processor','_tocw_processor_view','_tocw_free_ops','_tocw_apply','_tocw_emit_glsl','_tocw_jit_glsl','_tocw_emit_metal','_tocw_emit_c','_tocw_free_str','_tocw_num_colorspaces','_tocw_colorspace_name','_malloc','_free']
-TOCW_RUNTIME = ['HEAPU8','HEAPF32','HEAP32','UTF8ToString','stringToUTF8','lengthBytesUTF8']
-.PHONY: wasm-tocio wasm-tocio-test
-# toc_wasm.c references the JIT (tocw_jit_glsl); include toc_jit.c (inert stub
-# under wasm32) so the module links.
-wasm-tocio: | build
-	$(EMCC) -O3 $(TOC_INC) -w \
-	  $(TOC_CORE_SRC) sandbox/tocio/src/toc_jit.c sandbox/tocio/wasm/toc_wasm.c \
-	  -s FILESYSTEM=0 -s ALLOW_MEMORY_GROWTH=1 -s MODULARIZE=1 \
-	  -s EXPORT_ES6=1 -s ENVIRONMENT=web,node \
-	  -s "EXPORTED_FUNCTIONS=$(TOCW_EXPORTS)" \
-	  -s "EXPORTED_RUNTIME_METHODS=$(TOCW_RUNTIME)" \
-	  -o build/tocio.mjs
-	@echo "built build/tocio.mjs + build/tocio.wasm"
-
-wasm-tocio-test: wasm-tocio
-	node sandbox/tocio/wasm/test.mjs
-
-# ---- tocio web demo: ONE module with EXR decode + tocio + JIT(->GLSL) -------
-# Combines the v3 EXR decoder (exrw_decode_rgba) and the tocio engine (incl.
-# toc_jit.c, which compiles to its inert stub under wasm32 -> "JIT outputs GLSL")
-# into build/tocio_demo.mjs for web/tocio/. toc_stdio.c is excluded (no FS).
-TOCDEMO_SRC = $(TOC_CORE_SRC) sandbox/tocio/src/toc_jit.c sandbox/tocio/wasm/toc_wasm.c
-TOCDEMO_EXPORTS = ['_exrw_decode_rgba','_exrw_free','_tocw_parse','_tocw_free_config','_tocw_processor','_tocw_processor_view','_tocw_free_ops','_tocw_apply','_tocw_emit_glsl','_tocw_jit_glsl','_tocw_emit_c','_tocw_free_str','_tocw_num_colorspaces','_tocw_colorspace_name','_tocw_num_displays','_tocw_display_name','_tocw_num_views','_tocw_view_name','_tocw_role','_malloc','_free']
-TOCDEMO_RUNTIME = ['HEAPU8','HEAPF32','HEAP32','UTF8ToString','stringToUTF8','lengthBytesUTF8']
-.PHONY: wasm-tocio-demo
-wasm-tocio-demo: | build
-	$(EMCC) -O3 $(V3_INC) $(TOC_INC) -w \
-	  $(V3_CORE_SRC) $(ZSTD_SRC) examples/wasm/exr_wasm.c \
-	  $(TOCDEMO_SRC) \
-	  -s FILESYSTEM=0 -s ALLOW_MEMORY_GROWTH=1 -s MODULARIZE=1 \
-	  -s EXPORT_ES6=1 -s ENVIRONMENT=web,node \
-	  -s "EXPORTED_FUNCTIONS=$(TOCDEMO_EXPORTS)" \
-	  -s "EXPORTED_RUNTIME_METHODS=$(TOCDEMO_RUNTIME)" \
-	  -o web/tocio/tocio_demo.mjs
-	@echo "built web/tocio/tocio_demo.mjs + .wasm"
 
 # ---- tools/resize (tir: standalone SIMD image resize library) --------------
 # Pure C11, no dependency on the v3 core; only the CLI/bench link
@@ -1130,15 +1007,12 @@ help:
 	@echo "make texcomp-astc-arm-smoke - decode our ASTC output with Arm astcenc-native"
 	@echo "make texcomp-astc-arm-gate - self-contained astcenc build + PSNR cross-check (CI gate)"
 	@echo "make texcomp-basis-gate  - Basis Universal transcoder validation (cp basisu_transcoder to deps/basisu/)"
-	@echo "make texcomp-wasm - Emscripten texcomp C API + Node CLI (scalar wasm)"
-	@echo "make texcomp-wasm-simd - Emscripten texcomp C API + Node CLI (-msimd128)"
 	@echo "make bench-compare - tinyexr-vs-OpenEXR codec comparison (needs OpenEXR build)"
 	@echo "make fuzz   - build libFuzzer target (build/fuzz_v3)"
 	@echo "make fuzz-corpus - replay regression corpus under ASan+UBSan+LSan"
 	@echo "make fuzz-corpus-asan - replay corpus with LSan disabled for ptrace sandboxes"
 	@echo "make parse-test - parse/load openexr-images corpus, classify PASS/XFAIL/FAIL"
 	@echo "make examples-c - build native v3 example (build/exrinfo)"
-	@echo "make wasm    - Emscripten WASM build of the v3 C API (build/exr_v3.mjs)"
 	@echo "make freestanding-gate - prove the core builds with no libc (stdint/stddef only)"
 	@echo "make arm-smoke - cross-build (aarch64) + run NEON SIMD smoke under qemu"
 	@echo "make host-smoke - build + run the SIMD smoke test natively"
@@ -1150,6 +1024,6 @@ help:
 	@echo "  (default: auto = vendored libdeflate, faster on natural images; both"
 	@echo "  codecs link, switch at runtime via exr_zlib_set_backend). intree =="
 	@echo "  in-tree pure-C only. Run 'make clean' when changing. LIBDEFLATE=1 is a"
-	@echo "  legacy alias for DEFLATE=libdeflate. freestanding/wasm stay in-tree."
+	@echo "  legacy alias for DEFLATE=libdeflate. freestanding stays in-tree."
 	@echo "Add THREADS=1 to any target for C11-threads parallel encode/decode"
 	@echo "  (default: single-threaded). Set count via exr_set_num_threads()."

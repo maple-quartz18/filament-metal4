@@ -413,26 +413,6 @@ set(draco_animation_dec_sources
     "${draco_src_root}/animation/keyframe_animation_decoder.cc"
     "${draco_src_root}/animation/keyframe_animation_decoder.h")
 
-set(draco_js_dec_sources
-    "${draco_src_root}/javascript/emscripten/decoder_webidl_wrapper.cc"
-    "${draco_src_root}/javascript/emscripten/draco_decoder_glue_wrapper.cc")
-
-set(draco_js_enc_sources
-    "${draco_src_root}/javascript/emscripten/draco_encoder_glue_wrapper.cc"
-    "${draco_src_root}/javascript/emscripten/encoder_webidl_wrapper.cc")
-
-set(
-  draco_animation_js_dec_sources
-  "${draco_src_root}/javascript/emscripten/animation_decoder_webidl_wrapper.cc"
-  "${draco_src_root}/javascript/emscripten/draco_animation_decoder_glue_wrapper.cc"
-  )
-
-set(
-  draco_animation_js_enc_sources
-  "${draco_src_root}/javascript/emscripten/animation_encoder_webidl_wrapper.cc"
-  "${draco_src_root}/javascript/emscripten/draco_animation_encoder_glue_wrapper.cc"
-  )
-
 set(draco_unity_plug_sources "${draco_src_root}/unity/draco_unity_plugin.cc"
                              "${draco_src_root}/unity/draco_unity_plugin.h")
 

@@ -78,9 +78,6 @@ Build / test:
 - `make tocio-c11-gate`   — C11 strict gate for all `sandbox/tocio/src/*.c`
 - `make tocio-freestanding-gate` — freestanding gate (nm-scans for libm symbols)
 - `make tocio-test`       — unit tests (ASan+UBSan)
-- `make wasm-tocio`       — WASM/emscripten build (`build/tocio.mjs` + `.wasm`)
-- `make wasm-tocio-test`  — WASM smoke check via Node (set PATH to emsdk's node)
-- `make tocio-wasm`       — WASM build of core
 
 ## tocio status — all phases
 

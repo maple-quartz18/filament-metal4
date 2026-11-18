@@ -41,7 +41,6 @@ include(FindPythonInterp)
 include("${draco_root}/cmake/draco_build_definitions.cmake")
 include("${draco_root}/cmake/draco_cpu_detection.cmake")
 include("${draco_root}/cmake/draco_dependencies.cmake")
-include("${draco_root}/cmake/draco_emscripten.cmake")
 include("${draco_root}/cmake/draco_flags.cmake")
 include("${draco_root}/cmake/draco_helpers.cmake")
 include("${draco_root}/cmake/draco_install.cmake")
@@ -511,31 +510,6 @@ list(APPEND draco_animation_dec_sources
             "${draco_src_root}/animation/keyframe_animation_decoder.cc"
             "${draco_src_root}/animation/keyframe_animation_decoder.h")
 
-list(
-  APPEND draco_js_dec_sources
-         "${draco_src_root}/javascript/emscripten/decoder_webidl_wrapper.cc"
-         "${draco_src_root}/javascript/emscripten/draco_decoder_glue_wrapper.cc"
-)
-
-list(
-  APPEND draco_js_enc_sources
-         "${draco_src_root}/javascript/emscripten/draco_encoder_glue_wrapper.cc"
-         "${draco_src_root}/javascript/emscripten/encoder_webidl_wrapper.cc")
-
-list(
-  APPEND
-    draco_animation_js_dec_sources
-    "${draco_src_root}/javascript/emscripten/animation_decoder_webidl_wrapper.cc"
-    "${draco_src_root}/javascript/emscripten/draco_animation_decoder_glue_wrapper.cc"
-)
-
-list(
-  APPEND
-    draco_animation_js_enc_sources
-    "${draco_src_root}/javascript/emscripten/animation_encoder_webidl_wrapper.cc"
-    "${draco_src_root}/javascript/emscripten/draco_animation_encoder_glue_wrapper.cc"
-)
-
 list(APPEND draco_unity_plug_sources
             "${draco_src_root}/unity/draco_unity_plugin.cc"
             "${draco_src_root}/unity/draco_unity_plugin.h")
@@ -622,137 +596,6 @@ endif()
 #
 # Draco targets.
 #
-  list(
-    APPEND draco_decoder_src
-           ${draco_attributes_sources}
-           ${draco_compression_attributes_dec_sources}
-           ${draco_compression_attributes_pred_schemes_dec_sources}
-           ${draco_compression_bit_coders_sources}
-           ${draco_compression_decode_sources}
-           ${draco_compression_entropy_sources}
-           ${draco_compression_mesh_traverser_sources}
-           ${draco_compression_mesh_dec_sources}
-           ${draco_compression_options_sources}
-           ${draco_compression_point_cloud_dec_sources}
-           ${draco_core_sources}
-           ${draco_dec_config_sources}
-           ${draco_js_dec_sources}
-           ${draco_mesh_sources}
-           ${draco_metadata_dec_sources}
-           ${draco_metadata_sources}
-           ${draco_point_cloud_sources}
-           ${draco_points_dec_sources})
-
-  list(
-    APPEND draco_encoder_src
-           ${draco_attributes_sources}
-           ${draco_compression_attributes_enc_sources}
-           ${draco_compression_attributes_pred_schemes_enc_sources}
-           ${draco_compression_bit_coders_sources}
-           ${draco_compression_encode_sources}
-           ${draco_compression_entropy_sources}
-           ${draco_compression_mesh_traverser_sources}
-           ${draco_compression_mesh_enc_sources}
-           ${draco_compression_options_sources}
-           ${draco_compression_point_cloud_enc_sources}
-           ${draco_core_sources}
-           ${draco_enc_config_sources}
-           ${draco_js_enc_sources}
-           ${draco_mesh_sources}
-           ${draco_metadata_enc_sources}
-           ${draco_metadata_sources}
-           ${draco_point_cloud_sources}
-           ${draco_points_enc_sources})
-
-  list(APPEND draco_js_dec_idl
-              "${draco_src_root}/javascript/emscripten/draco_web_decoder.idl")
-  list(APPEND draco_js_enc_idl
-              "${draco_src_root}/javascript/emscripten/draco_web_encoder.idl")
-  list(
-    APPEND
-      draco_animation_js_dec_idl
-      "${draco_src_root}/javascript/emscripten/draco_animation_web_decoder.idl")
-  list(
-    APPEND
-      draco_animation_js_enc_idl
-      "${draco_src_root}/javascript/emscripten/draco_animation_web_encoder.idl")
-  list(APPEND draco_pre_link_js_sources
-              "${draco_src_root}/javascript/emscripten/prepareCallbacks.js"
-              "${draco_src_root}/javascript/emscripten/version.js")
-  list(APPEND draco_post_link_js_sources
-              "${draco_src_root}/javascript/emscripten/finalize.js")
-  list(APPEND draco_post_link_js_decoder_sources ${draco_post_link_js_sources}
-              "${draco_src_root}/javascript/emscripten/decoder_functions.js")
-
-  set(draco_decoder_glue_path "${draco_build}/glue_decoder")
-  set(draco_encoder_glue_path "${draco_build}/glue_encoder")
-
-  draco_generate_emscripten_glue(INPUT_IDL ${draco_js_dec_idl}
-                                 OUTPUT_PATH ${draco_decoder_glue_path})
-  draco_generate_emscripten_glue(INPUT_IDL ${draco_js_enc_idl}
-                                 OUTPUT_PATH ${draco_encoder_glue_path})
-
-  if(DRACO_DECODER_ATTRIBUTE_DEDUPLICATION)
-    list(APPEND draco_decoder_features
-                "DRACO_ATTRIBUTE_INDICES_DEDUPLICATION_SUPPORTED"
-                "DRACO_ATTRIBUTE_VALUES_DEDUPLICATION_SUPPORTED")
-  endif()
-
-  draco_add_emscripten_executable(
-    NAME draco_decoder
-    SOURCES ${draco_decoder_src}
-    DEFINES ${draco_defines}
-    FEATURES ${draco_decoder_features}
-    INCLUDES ${draco_include_paths}
-    LINK_FLAGS "-sEXPORT_NAME=\"DracoDecoderModule\""
-    GLUE_PATH ${draco_decoder_glue_path}
-    PRE_LINK_JS_SOURCES ${draco_pre_link_js_sources}
-    POST_LINK_JS_SOURCES ${draco_post_link_js_decoder_sources})
-
-  draco_add_emscripten_executable(
-    NAME draco_encoder
-    SOURCES ${draco_encoder_src}
-    DEFINES ${draco_defines}
-    FEATURES DRACO_ATTRIBUTE_INDICES_DEDUPLICATION_SUPPORTED
-             DRACO_ATTRIBUTE_VALUES_DEDUPLICATION_SUPPORTED
-    INCLUDES ${draco_include_paths}
-    LINK_FLAGS "-sEXPORT_NAME=\"DracoEncoderModule\""
-    GLUE_PATH ${draco_encoder_glue_path}
-    PRE_LINK_JS_SOURCES ${draco_pre_link_js_sources}
-    POST_LINK_JS_SOURCES ${draco_post_link_js_sources})
-
-  if(DRACO_ANIMATION_ENCODING)
-    set(draco_anim_decoder_glue_path "${draco_build}/glue_animation_decoder")
-    set(draco_anim_encoder_glue_path "${draco_build}/glue_animation_encoder")
-
-    draco_generate_emscripten_glue(INPUT_IDL ${draco_animation_js_dec_idl}
-                                   OUTPUT_PATH ${draco_anim_decoder_glue_path})
-    draco_generate_emscripten_glue(INPUT_IDL ${draco_animation_js_enc_idl}
-                                   OUTPUT_PATH ${draco_anim_encoder_glue_path})
-
-    draco_add_emscripten_executable(
-      NAME draco_animation_decoder
-      SOURCES ${draco_animation_dec_sources} ${draco_animation_js_dec_sources}
-              ${draco_animation_sources} ${draco_decoder_src}
-      DEFINES ${draco_defines}
-      INCLUDES ${draco_include_paths}
-      LINK_FLAGS "-sEXPORT_NAME=\"DracoAnimationDecoderModule\""
-      GLUE_PATH ${draco_anim_decoder_glue_path}
-      PRE_LINK_JS_SOURCES ${draco_pre_link_js_sources}
-      POST_LINK_JS_SOURCES ${draco_post_link_js_decoder_sources})
-
-    draco_add_emscripten_executable(
-      NAME draco_animation_encoder
-      SOURCES ${draco_animation_enc_sources} ${draco_animation_js_enc_sources}
-              ${draco_animation_sources} ${draco_encoder_src}
-      DEFINES ${draco_defines}
-      INCLUDES ${draco_include_paths}
-      LINK_FLAGS "-sEXPORT_NAME=\"DracoAnimationEncoderModule\""
-      GLUE_PATH ${draco_anim_encoder_glue_path}
-      PRE_LINK_JS_SOURCES ${draco_pre_link_js_sources}
-      POST_LINK_JS_SOURCES ${draco_post_link_js_sources})
-  endif()
-else()
   # Standard Draco libs, encoder and decoder. Object collections that mirror the
   # Draco directory structure.
   draco_add_library(
@@ -1135,7 +978,6 @@ else()
 
   draco_setup_install_target()
   draco_setup_test_targets()
-endif()
 
 if(DRACO_VERBOSE)
   draco_dump_cmake_flag_variables()
