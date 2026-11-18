@@ -243,8 +243,18 @@ void RenderPass::appendCommands(FEngine const& engine, backend::DriverApi& drive
 
     // Go over all the commands and call prepareProgram().
     // This must be done from the main thread.
+    bool const filterUnsupportedGBuffer =
+            any(commandTypeFlags & CommandTypeFlags::FILTER_UNSUPPORTED_GBUFFER);
     for (Command const* first = curr, *last = curr + commandCount ; first != last ; ++first) {
         if (UTILS_LIKELY((first->key & CUSTOM_MASK) == uint64_t(CustomCommand::PASS))) {
+            if (filterUnsupportedGBuffer &&
+                    Variant::isGBufferVariant(first->info.materialVariant) &&
+                    !first->info.mi->getMaterial()->isValidProgram(first->info.materialVariant,
+                            first->info.dynamicSpecConstKey, engine.getShaderModel(),
+                            engine.isStereoSupported())) {
+                const_cast<Command*>(first)->key = uint64_t(Pass::SENTINEL);
+                continue;
+            }
             first->info.mi->prepareProgram(driver, first->info.materialVariant,
                     first->info.dynamicSpecConstKey, CompilerPriorityQueue::CRITICAL);
         }
@@ -564,6 +574,8 @@ RenderPass::Command* RenderPass::generateCommandsImpl(CommandTypeFlags extraFlag
 
     bool const filterTranslucentObjects =
             bool(extraFlags & CommandTypeFlags::FILTER_TRANSLUCENT_OBJECTS);
+    bool const filterOpaqueObjects =
+            bool(extraFlags & CommandTypeFlags::FILTER_OPAQUE_OBJECTS);
 
     bool const isMotionVectorsPass =
             bool(extraFlags & CommandTypeFlags::MOTION_VECTORS);
@@ -671,7 +683,9 @@ RenderPass::Command* RenderPass::generateCommandsImpl(CommandTypeFlags extraFlag
 
         // We can't have SSR and shadowing together by construction.
         assert_invariant(!Variant::isSSRVariant(variant) || !hasShadowing);
-        renderableVariant.setShadowReceiver(soaVisibility[i].receiveShadows && hasShadowing);
+        renderableVariant.setShadowReceiver(
+                !Variant::isGBufferVariant(variant) &&
+                soaVisibility[i].receiveShadows && hasShadowing);
 
         renderableVariant.setSkinning(hasSkinningOrMorphing);
 
@@ -792,6 +806,10 @@ RenderPass::Command* RenderPass::generateCommandsImpl(CommandTypeFlags extraFlag
                             (mode == TransparencyMode::TWO_PASSES_TWO_SIDES) ?
                             CullingMode::BACK : cmd.info.rasterState.culling;
 
+                    if (filterOpaqueObjects) {
+                        cmd.info.rasterState.depthWrite = false;
+                    }
+
                     uint64_t key = cmd.key;
 
                     // draw this command AFTER THE NEXT ONE
@@ -805,6 +823,9 @@ RenderPass::Command* RenderPass::generateCommandsImpl(CommandTypeFlags extraFlag
 
                     // cancel command if both front and back faces are culled
                     key |= select(mi->getCullingMode() == CullingMode::FRONT_AND_BACK);
+                    // A read-only depth overlay pass must not emit the depth-only half of a
+                    // TWO_PASSES_ONE_SIDE transparent draw.
+                    key |= select(filterOpaqueObjects && !cmd.info.rasterState.colorWrite);
 
                     *curr = cmd;
                     curr->key = key;
@@ -821,6 +842,9 @@ RenderPass::Command* RenderPass::generateCommandsImpl(CommandTypeFlags extraFlag
                     cmd.info.rasterState.depthFunc =
                             (mode == TransparencyMode::TWO_PASSES_ONE_SIDE) ?
                             SamplerCompareFunc::GE : cmd.info.rasterState.depthFunc;
+                    if (filterOpaqueObjects) {
+                        cmd.info.rasterState.depthWrite = false;
+                    }
                 } else {
                     // color pass:
                     // This will bucket objects by Z, front-to-back and then sort by material
@@ -832,7 +856,8 @@ RenderPass::Command* RenderPass::generateCommandsImpl(CommandTypeFlags extraFlag
 
                 *curr = cmd;
                 // cancel command if both front and back faces are culled
-                curr->key |= select(mi->getCullingMode() == CullingMode::FRONT_AND_BACK);
+                curr->key |= select((mi->getCullingMode() == CullingMode::FRONT_AND_BACK) |
+                        filterOpaqueObjects);
 
             } else if constexpr (isDepthPass) {
                 const CullingMode cullingMode = useShadowCulling ?

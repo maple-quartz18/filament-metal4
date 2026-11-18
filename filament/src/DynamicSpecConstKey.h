@@ -113,14 +113,16 @@ struct DynamicSpecConstKey {
     static constexpr bool canSupportDynamicLighting(Variant const variant,
         MaterialDomain const materialDomain, bool const isLit) noexcept {
         return materialDomain == MaterialDomain::SURFACE && isLit &&
-               !Variant::isValidDepthVariant(variant) && !Variant::isSSRVariant(variant);
+               !Variant::isValidDepthVariant(variant) && !Variant::isSSRVariant(variant) &&
+               !Variant::isGBufferVariant(variant);
     }
 
     static constexpr bool canSupportDirectionalLighting(Variant const variant,
         MaterialDomain const materialDomain, bool const isLit) noexcept {
         // the directional-lighting bit is only meaningful on standard variants
         return materialDomain == MaterialDomain::SURFACE && isLit &&
-               !Variant::isValidDepthVariant(variant) && !Variant::isSSRVariant(variant);
+               !Variant::isValidDepthVariant(variant) && !Variant::isSSRVariant(variant) &&
+               !Variant::isGBufferVariant(variant);
     }
 
     static constexpr bool canSupportExtraDirectionalLights(Variant const variant,
@@ -134,7 +136,8 @@ struct DynamicSpecConstKey {
         // variants. Whether the material was compiled with fog support at all (variantFilter:
         // [fog]) is handled by MaterialDefinition::filterProgramSpecKey() and isValidProgram().
         return materialDomain == MaterialDomain::SURFACE &&
-               !Variant::isValidDepthVariant(variant) && !Variant::isSSRVariant(variant);
+               !Variant::isValidDepthVariant(variant) && !Variant::isSSRVariant(variant) &&
+               !Variant::isGBufferVariant(variant);
     }
 
     static constexpr bool isValidProgramSpecKey(Variant const variant,

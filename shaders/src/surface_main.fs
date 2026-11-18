@@ -37,6 +37,92 @@ void applyAlphaMask(inout vec4 baseColor) {
 void applyAlphaMask(inout vec4 baseColor) {}
 #endif
 
+#if defined(VARIANT_HAS_GBUFFER)
+vec3 getMetalFxDiffuseAlbedo(const MaterialInputs material) {
+#if defined(SHADING_MODEL_UNLIT)
+    return material.baseColor.rgb;
+#elif defined(SHADING_MODEL_SPECULAR_GLOSSINESS)
+    return computeDiffuseColor(material.baseColor,
+            computeMetallicFromSpecularColor(material.specularColor));
+#elif defined(SHADING_MODEL_CLOTH) || defined(SHADING_MODEL_SUBSURFACE)
+    return material.baseColor.rgb;
+#else
+    return computeDiffuseColor(material.baseColor, material.metallic);
+#endif
+}
+
+vec3 getMetalFxSpecularAlbedo(const MaterialInputs material) {
+#if defined(SHADING_MODEL_UNLIT)
+    return vec3(0.0);
+#elif defined(SHADING_MODEL_SPECULAR_GLOSSINESS)
+    return material.specularColor;
+#elif defined(SHADING_MODEL_CLOTH)
+    return material.sheenColor;
+#else
+#if !defined(MATERIAL_HAS_REFLECTANCE) && defined(MATERIAL_HAS_IOR)
+    float reflectance = iorToF0(max(1.0, material.ior), 1.0);
+#else
+    float reflectance = computeDielectricF0(material.reflectance);
+#endif
+#if !defined(MATERIAL_HAS_SPECULAR_FACTOR) && !defined(MATERIAL_HAS_SPECULAR_COLOR_FACTOR)
+    return computeF0(material.baseColor, material.metallic, reflectance);
+#else
+    vec3 dielectricSpecularF0 = vec3(0.0);
+    float dielectricSpecularF90 = 0.0;
+#if defined(MATERIAL_HAS_SPECULAR_COLOR_FACTOR)
+    dielectricSpecularF0 = min(reflectance * material.specularColorFactor, vec3(1.0));
+#endif
+#if defined(MATERIAL_HAS_SPECULAR_FACTOR)
+    dielectricSpecularF0 *= material.specularFactor;
+    dielectricSpecularF90 = material.specularFactor;
+#endif
+    return material.baseColor.rgb * material.metallic +
+            dielectricSpecularF0 * (1.0 - material.metallic);
+#endif
+#endif
+}
+
+float getMetalFxRoughness(const MaterialInputs material) {
+#if defined(SHADING_MODEL_UNLIT)
+    return 1.0;
+#elif defined(SHADING_MODEL_SPECULAR_GLOSSINESS)
+    return computeRoughnessFromGlossiness(material.glossiness);
+#else
+    return material.roughness;
+#endif
+}
+
+vec3 getMetalFxWorldNormal() {
+#if defined(HAS_ATTRIBUTE_TANGENTS)
+    return normalize(shading_normal);
+#else
+    return vec3(0.0, 0.0, 1.0);
+#endif
+}
+
+vec4 getMetalFxTransparencyOverlay(const MaterialInputs material) {
+#if defined(BLEND_MODE_TRANSPARENT) || defined(BLEND_MODE_FADE) || \
+        defined(BLEND_MODE_ADD) || defined(BLEND_MODE_MULTIPLY) || \
+        defined(BLEND_MODE_SCREEN) || defined(BLEND_MODE_CUSTOM)
+    return vec4(material.baseColor.rgb, saturate(material.baseColor.a));
+#else
+    return vec4(0.0);
+#endif
+}
+
+float getMetalFxReactiveMask(const MaterialInputs material) {
+#if defined(BLEND_MODE_MASKED)
+    return 1.0 - saturate(material.baseColor.a);
+#elif defined(BLEND_MODE_TRANSPARENT) || defined(BLEND_MODE_FADE) || \
+        defined(BLEND_MODE_ADD) || defined(BLEND_MODE_MULTIPLY) || \
+        defined(BLEND_MODE_SCREEN) || defined(BLEND_MODE_CUSTOM)
+    return saturate(material.baseColor.a);
+#else
+    return 0.0;
+#endif
+}
+#endif
+
 void main() {
     filament_lodBias = frameUniforms.lodBias;
 #if defined(FILAMENT_HAS_FEATURE_INSTANCING)
@@ -58,6 +144,19 @@ void main() {
 
     applyAlphaMask(inputs.baseColor);
 
+#if defined(VARIANT_HAS_GBUFFER)
+#if defined(VARIANT_HAS_GBUFFER_OVERLAY)
+    FRAG_OUTPUT_AT0 = getMetalFxReactiveMask(inputs);
+    FRAG_OUTPUT_AT1 = getMetalFxTransparencyOverlay(inputs);
+#else
+    FRAG_OUTPUT_AT0 = vec4(getMetalFxWorldNormal() * 0.5 + 0.5, 1.0);
+    FRAG_OUTPUT_AT1 = vec4(getMetalFxDiffuseAlbedo(inputs), 1.0);
+    FRAG_OUTPUT_AT2 = vec4(getMetalFxSpecularAlbedo(inputs), 1.0);
+    FRAG_OUTPUT_AT3 = getMetalFxRoughness(inputs);
+    FRAG_OUTPUT_AT4 = getMetalFxReactiveMask(inputs);
+    FRAG_OUTPUT_AT5 = vec4(0.0);
+#endif
+#else
     fragColor = evaluateMaterial(inputs);
 
 #if defined(MATERIAL_HAS_POST_LIGHTING_COLOR) && !defined(MATERIAL_HAS_REFLECTIONS)
@@ -128,6 +227,7 @@ void main() {
         }
     }
 #endif
+#endif
 
 
     // Some GLES drivers (e.g. Qualcomm Adreno) ignore precision qualifiers on
@@ -139,7 +239,8 @@ void main() {
     // directly to the fragment output `FRAG_OUTPUT_AT0` and define
     // `FILAMENT_WORKAROUND_BYPASS_FRAG_OUTPUT_COPY` to skip the copy below and
     // avoid routing the writes through a struct field.
-#if defined(HAS_CUSTOM_OUTPUT) && !defined(FILAMENT_WORKAROUND_BYPASS_FRAG_OUTPUT_COPY)
+#if defined(HAS_CUSTOM_OUTPUT) && !defined(VARIANT_HAS_GBUFFER) && \
+        !defined(FILAMENT_WORKAROUND_BYPASS_FRAG_OUTPUT_COPY)
     FRAG_OUTPUT_AT0 = inputs.FRAG_OUTPUT0;
 #endif
 }

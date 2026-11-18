@@ -383,7 +383,7 @@ ViewerGui::ViewerGui(filament::Engine* engine, filament::Scene* scene, filament:
     mSettings.view.vsmShadowOptions.anisotropy = 0;
     mSettings.view.dithering = Dithering::TEMPORAL;
     mSettings.view.antiAliasing = AntiAliasing::FXAA;
-    mSettings.view.msaa = { .enabled = false, .sampleCount = 1 };
+    mSettings.view.msaa = { .enabled = false, .sampleCount = 0 };
     mSettings.view.ssao.enabled = true;
     mSettings.view.bloom.enabled = true;
     const char* const metal4Denoised = std::getenv("FILAMENT_METAL4_TEMPORAL_DENOISED");
@@ -780,18 +780,12 @@ void ViewerGui::updateUserInterface() {
             enableFxaa(fxaa);
         ImGui::Unindent();
 
-        if (mMetal4Temporal || mMetal4TemporalDenoised) {
-            ImGui::BeginDisabled();
+        if (!mMetal4Temporal && !mMetal4TemporalDenoised) {
+            ImGui::Checkbox("MSAA 4x", &mSettings.view.msaa.enabled);
+            ImGui::Indent();
+                ImGui::Checkbox("Custom resolve", &mSettings.view.msaa.customResolve);
+            ImGui::Unindent();
         }
-        ImGui::Checkbox((mMetal4Temporal || mMetal4TemporalDenoised) ?
-                        "MSAA 4x (MetalFX uses 1x)" : "MSAA 4x",
-                &mSettings.view.msaa.enabled);
-        if (mMetal4Temporal || mMetal4TemporalDenoised) {
-            ImGui::EndDisabled();
-        }
-        ImGui::Indent();
-            ImGui::Checkbox("Custom resolve", &mSettings.view.msaa.customResolve);
-        ImGui::Unindent();
 
         ImGui::Checkbox("SSAO", &mSettings.view.ssao.enabled);
 

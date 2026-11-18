@@ -87,13 +87,17 @@ FILAMENT_METAL4_TEMPORAL_DENOISED=1
 It reuses Filament's existing TAA `FrameHistory`, camera jitter, unjittered matrices and object
 motion-vector pass. Each scaler is cached and encoded through `Metal4CommandBatch`; all input/output
 allocations are resident on the existing Metal 4 timeline, with an `MTLFence` retained by the
-batch. The first configuration forces `MSAA=1x`; removing both environment variables restores the
+batch. The first configuration forces `MSAA=0x` (`enabled=false`, `sampleCount=0`); removing both
+environment variables restores the
 existing TAA/MSAA fallback.
 
-The current semantic textures are neutral clear targets required by the denoised scaler. They make
-the pipeline executable but are not a material-correct normal/albedo/roughness G-buffer. Reactive
-mask and transparency overlay producers are not yet wired; true translucent views therefore use
-the fallback path. Do not call this first pass final denoising-quality validation.
+The Denoised path now builds a real material semantic MRT using internal `GBUF` and
+`GBUF_OVERLAY` variants. Opaque/masked draws write normal, diffuse albedo, specular albedo and
+perceptual roughness; alpha-blended draws write the reactive mask and linear transparency overlay.
+The normal is world-space encoded to `[0,1]` and the roughness is the material's perceptual value
+(`[INFERENCE]`; the public SDK header does not define these encodings). Old/custom `.filamat`
+packages without the optional variants retain the clear fallback for their pixels. A
+`TRANSLUCENT` view still uses the existing fallback.
 
 The macOS viewer UI no longer exposes the implementation name `TAA`: its View panel exposes
 `TEMPORAL` and `DENOISED`. The two controls are mutually exclusive and toggle the registered

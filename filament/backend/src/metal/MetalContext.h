@@ -172,6 +172,8 @@ struct MetalContext {
     MTLPixelFormat metal4TemporalDenoisedDiffuseAlbedoFormat = MTLPixelFormatInvalid;
     MTLPixelFormat metal4TemporalDenoisedSpecularAlbedoFormat = MTLPixelFormatInvalid;
     MTLPixelFormat metal4TemporalDenoisedRoughnessFormat = MTLPixelFormatInvalid;
+    MTLPixelFormat metal4TemporalDenoisedReactiveMaskFormat = MTLPixelFormatInvalid;
+    MTLPixelFormat metal4TemporalDenoisedTransparencyOverlayFormat = MTLPixelFormatInvalid;
     MTLPixelFormat metal4TemporalDenoisedOutputFormat = MTLPixelFormatInvalid;
     id metal4TemporalDenoisedFence = nil;
     bool metal4TemporalDenoisedLogged = false;

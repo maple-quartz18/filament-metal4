@@ -847,6 +847,7 @@ void FRenderer::renderJob(DriverApi& driver, LinearAllocatorArena& arena, FView&
             taaOptions.enabled = true;
             view.setMotionVectorsOptions({ .enabled = true });
             msaaOptions.enabled = false;
+            msaaOptions.sampleCount = 0;
         }
     }
     // FIXME: This is to override some settings that are not supported for multiview at the moment.
@@ -1390,6 +1391,7 @@ void FRenderer::renderJob(DriverApi& driver, LinearAllocatorArena& arena, FView&
     // sets) because the layout can change based on the material used, and that's only known
     // at execution time.
     passBuilder.colorPassDescriptorSet(&view.getColorPassDescriptorSet());
+    RenderPassBuilder materialSemanticPassBuilder = passBuilder;
 
     // generate custom commands to clear the depth buffer before each channel
     // TODO: don't generate this command if there are no content in this channel or if it's the
@@ -1631,7 +1633,8 @@ void FRenderer::renderJob(DriverApi& driver, LinearAllocatorArena& arena, FView&
     if (useMetal4TemporalDenoised || useMetal4Temporal) {
         auto const objectMotionVectors = blackboard.get<FrameGraphTexture>("objectMotionVectors");
         if (useMetal4TemporalDenoised) {
-            input = ppm.metal4TemporalDenoised(fg, colorPassOutput.linearColor, depth,
+            input = ppm.metal4TemporalDenoised(fg, materialSemanticPassBuilder, renderFlags,
+                    variant.hasStereo(), colorPassOutput.linearColor, depth,
                     objectMotionVectors, xvp, vp, cameraInfo, view.getFrameHistory(),
                     !view.getFrameHistory().getPrevious().taa.color.handle);
         } else {

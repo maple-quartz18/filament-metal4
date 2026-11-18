@@ -117,7 +117,7 @@ struct App {
     float currentFrameRate = -1.0f;
 
     MaterialProvider* materials;
-    MaterialSource materialSource = JITSHADER;
+    MaterialSource materialSource = UBERSHADER;
 
     gltfio::ResourceLoader* resourceLoader = nullptr;
     gltfio::TextureProvider* stbDecoder = nullptr;
@@ -451,7 +451,10 @@ std::unique_ptr<FilamentApp2> createSampleApp(SampleConfig config,
 #if defined(__EMSCRIPTEN__)
     app->materialSource = UBERSHADER;
 #else
-    app->materialSource = config.getBool("ubershader") ? UBERSHADER : JITSHADER;
+    // Keep runtime material loading on the precompiled archive by default. JIT compilation pulls
+    // filamat, glslang, SPIRV-Tools and SPIRV-Cross into the process; it remains available only
+    // when explicitly requested for material development.
+    app->materialSource = config.getBool("jit-materials") ? JITSHADER : UBERSHADER;
 #endif
     app->actualSize = config.getBool("actual-size");
     app->recomputeAabb = config.getBool("recompute-aabb");
@@ -731,10 +734,10 @@ std::unique_ptr<FilamentApp2> createSampleApp(SampleConfig config,
         app->materials = createUbershaderProvider(engine, UBERARCHIVE_DEFAULT_DATA,
                 UBERARCHIVE_DEFAULT_SIZE);
 #else
-        app->materials = (app->materialSource == JITSHADER)
-                                 ? createJitShaderProvider(engine, OPTIMIZE_MATERIALS, {})
-                                 : createUbershaderProvider(engine, UBERARCHIVE_DEFAULT_DATA,
-                                           UBERARCHIVE_DEFAULT_SIZE);
+        app->materials = app->materialSource == JITSHADER
+                ? createJitShaderProvider(engine, OPTIMIZE_MATERIALS, {})
+                : createUbershaderProvider(engine, UBERARCHIVE_DEFAULT_DATA,
+                        UBERARCHIVE_DEFAULT_SIZE);
 #endif
 
         app->assetLoader = AssetLoader::create({ engine, app->materials, app->names });
@@ -1311,7 +1314,8 @@ std::unique_ptr<FilamentApp2> createSampleApp(SampleConfig config,
 
 samples::SampleParameters createAppParameters() {
     return {
-        samples::Parameter::makeBool("ubershader", 'u', "Enable ubershader", false),
+        samples::Parameter::makeBool("jit-materials", 'j',
+                "Compile glTF materials at runtime with JIT", false),
         samples::Parameter::makeBool("actual-size", 's', "Set window size to actual asset size",
                 false),
         samples::Parameter::makeBool("recompute-aabb", 'r', "Recompute bounding box", false),

@@ -291,6 +291,8 @@ public:
             bool resetHistory) noexcept;
 
     FrameGraphId<FrameGraphTexture> metal4TemporalDenoised(FrameGraph& fg,
+            RenderPassBuilder const& materialPassBuilder, uint8_t renderFlags,
+            bool stereo,
             FrameGraphId<FrameGraphTexture> input,
             FrameGraphId<FrameGraphTexture> depth,
             FrameGraphId<FrameGraphTexture> motion,

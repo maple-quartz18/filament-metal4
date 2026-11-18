@@ -71,6 +71,12 @@ void ShaderGenerator::generateSurfaceMaterialVariantDefines(io::sstream& out,
     if (filament::Variant::isMotionVectorsVariant(variant)) {
         CodeGenerator::generateDefine(out, "VARIANT_HAS_MOT");
     }
+    if (filament::Variant::isGBufferVariant(variant)) {
+        CodeGenerator::generateDefine(out, "VARIANT_HAS_GBUFFER");
+        if (filament::Variant::isGBufferOverlayVariant(variant)) {
+            CodeGenerator::generateDefine(out, "VARIANT_HAS_GBUFFER_OVERLAY");
+        }
+    }
 
     switch (stage) {
         case ShaderStage::VERTEX:
@@ -582,7 +588,8 @@ std::string ShaderGenerator::createSurfaceFragmentProgram(ShaderModel const shad
     bool const materialHasFog =
             !(variantFilter & UserVariantFilterMask(UserVariantFilterBit::FOG)) &&
             !filament::Variant::isValidDepthVariant(variant) &&
-            !filament::Variant::isSSRVariant(variant);
+            !filament::Variant::isSSRVariant(variant) &&
+            !filament::Variant::isGBufferVariant(variant);
     if (materialHasFog) {
         CodeGenerator::generateDefine(fs, "MATERIAL_HAS_FOG");
     }
@@ -654,7 +661,36 @@ std::string ShaderGenerator::createSurfaceFragmentProgram(ShaderModel const shad
             material.uib);
 
     if (!filament::Variant::isValidDepthVariant(variant)) {
-        if (!mOutputs.empty()) {
+        if (filament::Variant::isGBufferVariant(variant)) {
+            CodeGenerator::generateValueDefine(fs, "HAS_CUSTOM_OUTPUT", 1u);
+            if (filament::Variant::isGBufferOverlayVariant(variant)) {
+                cg.generateOutput(fs, ShaderStage::FRAGMENT, "metalfxReactiveMask", 0,
+                        MaterialBuilder::VariableQualifier::OUT, MaterialBuilder::Precision::DEFAULT,
+                        MaterialBuilder::OutputType::FLOAT);
+                cg.generateOutput(fs, ShaderStage::FRAGMENT, "metalfxTransparencyOverlay", 1,
+                        MaterialBuilder::VariableQualifier::OUT, MaterialBuilder::Precision::DEFAULT,
+                        MaterialBuilder::OutputType::FLOAT4);
+            } else {
+                cg.generateOutput(fs, ShaderStage::FRAGMENT, "metalfxNormal", 0,
+                        MaterialBuilder::VariableQualifier::OUT, MaterialBuilder::Precision::DEFAULT,
+                        MaterialBuilder::OutputType::FLOAT4);
+                cg.generateOutput(fs, ShaderStage::FRAGMENT, "metalfxDiffuseAlbedo", 1,
+                        MaterialBuilder::VariableQualifier::OUT, MaterialBuilder::Precision::DEFAULT,
+                        MaterialBuilder::OutputType::FLOAT4);
+                cg.generateOutput(fs, ShaderStage::FRAGMENT, "metalfxSpecularAlbedo", 2,
+                        MaterialBuilder::VariableQualifier::OUT, MaterialBuilder::Precision::DEFAULT,
+                        MaterialBuilder::OutputType::FLOAT4);
+                cg.generateOutput(fs, ShaderStage::FRAGMENT, "metalfxRoughness", 3,
+                        MaterialBuilder::VariableQualifier::OUT, MaterialBuilder::Precision::DEFAULT,
+                        MaterialBuilder::OutputType::FLOAT);
+                cg.generateOutput(fs, ShaderStage::FRAGMENT, "metalfxReactiveMask", 4,
+                        MaterialBuilder::VariableQualifier::OUT, MaterialBuilder::Precision::DEFAULT,
+                        MaterialBuilder::OutputType::FLOAT);
+                cg.generateOutput(fs, ShaderStage::FRAGMENT, "metalfxTransparencyOverlay", 5,
+                        MaterialBuilder::VariableQualifier::OUT, MaterialBuilder::Precision::DEFAULT,
+                        MaterialBuilder::OutputType::FLOAT4);
+            }
+        } else if (!mOutputs.empty()) {
             CodeGenerator::generateValueDefine(fs, "HAS_CUSTOM_OUTPUT", 1u);
             for (const auto& output: mOutputs) {
                 cg.generateOutput(fs, ShaderStage::FRAGMENT, output.name, output.location,
@@ -712,7 +748,10 @@ std::string ShaderGenerator::createSurfaceFragmentProgram(ShaderModel const shad
         CodeGenerator::generateSurfaceDepthMain(fs, ShaderStage::FRAGMENT);
     } else {
         appendShader(fs, mMaterialFragmentCode, mMaterialLineOffset);
-        if (material.isLit) {
+        if (filament::Variant::isGBufferVariant(variant)) {
+            // G-buffer variants evaluate the user's material only. Their entry point writes
+            // semantic attachments instead of running the lighting model.
+        } else if (material.isLit) {
             if (filament::Variant::isSSRVariant(variant)) {
                 CodeGenerator::generateSurfaceReflections(fs, ShaderStage::FRAGMENT);
             } else {
@@ -917,7 +956,8 @@ bool ShaderGenerator::hasStereo(filament::Variant const variant,
 bool ShaderGenerator::hasLighting(MaterialInfo const& material,
         filament::Variant const variant) noexcept {
     return (material.isLit || material.hasShadowMultiplier) &&
-           !filament::Variant::isSSRVariant(variant);
+           !filament::Variant::isSSRVariant(variant) &&
+           !filament::Variant::isGBufferVariant(variant);
 }
 
 } // namespace filament

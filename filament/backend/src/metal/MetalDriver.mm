@@ -428,16 +428,10 @@ void MetalDriver::metal4TemporalDenoised(Metal4TemporalDenoisedConfig config) no
         id<MTLTexture> motion = getTexture(config.motion, false);
         id<MTLTexture> normal = getTexture(config.normal, false);
         id<MTLTexture> output = getTexture(config.output, true);
+        id<MTLTexture> reactiveMask = getTexture(config.reactiveMask, false);
+        id<MTLTexture> transparencyOverlay = getTexture(config.transparencyOverlay, false);
         if (!color || !depth || !motion || !normal || !output) {
             LOG(ERROR) << "MetalFX temporal denoised scaler received an invalid texture handle.";
-            mContext->metal4TemporalDenoisedFailed = true;
-            return;
-        }
-
-        // The initial bridge supplies neutral raster semantic targets. Reactive/transparency
-        // attachments remain opt-in until their producer paths are wired.
-        if (config.reactiveMask || config.transparencyOverlay) {
-            LOG(ERROR) << "MetalFX temporal denoised semantic attachments are not wired yet.";
             mContext->metal4TemporalDenoisedFailed = true;
             return;
         }
@@ -460,6 +454,11 @@ void MetalDriver::metal4TemporalDenoised(Metal4TemporalDenoisedConfig config) no
                                 MTLPixelFormatInvalid) &&
                 mContext->metal4TemporalDenoisedRoughnessFormat ==
                         (config.roughness ? getTexture(config.roughness, false).pixelFormat :
+                                MTLPixelFormatInvalid) &&
+                mContext->metal4TemporalDenoisedReactiveMaskFormat ==
+                        (reactiveMask ? reactiveMask.pixelFormat : MTLPixelFormatInvalid) &&
+                mContext->metal4TemporalDenoisedTransparencyOverlayFormat ==
+                        (transparencyOverlay ? transparencyOverlay.pixelFormat :
                                 MTLPixelFormatInvalid) &&
                 mContext->metal4TemporalDenoisedOutputFormat == output.pixelFormat;
 
@@ -485,7 +484,12 @@ void MetalDriver::metal4TemporalDenoised(Metal4TemporalDenoisedConfig config) no
             descriptor.roughnessTextureFormat = roughness.pixelFormat;
             descriptor.specularHitDistanceTextureFormat = MTLPixelFormatInvalid;
             descriptor.denoiseStrengthMaskTextureFormat = MTLPixelFormatInvalid;
-            descriptor.transparencyOverlayTextureFormat = MTLPixelFormatInvalid;
+            descriptor.reactiveMaskTextureEnabled = reactiveMask != nil;
+            descriptor.reactiveMaskTextureFormat = reactiveMask ?
+                    reactiveMask.pixelFormat : MTLPixelFormatInvalid;
+            descriptor.transparencyOverlayTextureEnabled = transparencyOverlay != nil;
+            descriptor.transparencyOverlayTextureFormat = transparencyOverlay ?
+                    transparencyOverlay.pixelFormat : MTLPixelFormatInvalid;
             descriptor.outputTextureFormat = output.pixelFormat;
             descriptor.inputWidth = config.inputWidth;
             descriptor.inputHeight = config.inputHeight;
@@ -515,6 +519,10 @@ void MetalDriver::metal4TemporalDenoised(Metal4TemporalDenoisedConfig config) no
             mContext->metal4TemporalDenoisedDiffuseAlbedoFormat = diffuseAlbedo.pixelFormat;
             mContext->metal4TemporalDenoisedSpecularAlbedoFormat = specularAlbedo.pixelFormat;
             mContext->metal4TemporalDenoisedRoughnessFormat = roughness.pixelFormat;
+            mContext->metal4TemporalDenoisedReactiveMaskFormat = reactiveMask ?
+                    reactiveMask.pixelFormat : MTLPixelFormatInvalid;
+            mContext->metal4TemporalDenoisedTransparencyOverlayFormat = transparencyOverlay ?
+                    transparencyOverlay.pixelFormat : MTLPixelFormatInvalid;
             mContext->metal4TemporalDenoisedOutputFormat = output.pixelFormat;
             mContext->metal4TemporalDenoisedFence = [mContext->device newFence];
             config.shouldResetHistory = true;
@@ -532,6 +540,8 @@ void MetalDriver::metal4TemporalDenoised(Metal4TemporalDenoisedConfig config) no
                 !batch.addAllocation(getTexture(config.diffuseAlbedo, false)) ||
                 !batch.addAllocation(getTexture(config.specularAlbedo, false)) ||
                 !batch.addAllocation(getTexture(config.roughness, false)) ||
+                (reactiveMask && !batch.addAllocation(reactiveMask)) ||
+                (transparencyOverlay && !batch.addAllocation(transparencyOverlay)) ||
                 !batch.addAllocation(output) ||
                 !batch.retainObject(scaler)) {
             LOG(ERROR) << "Could not make Metal 4 batch resident for MetalFX denoised scaling.";
@@ -549,6 +559,8 @@ void MetalDriver::metal4TemporalDenoised(Metal4TemporalDenoisedConfig config) no
         scaler.diffuseAlbedoTexture = getTexture(config.diffuseAlbedo, false);
         scaler.specularAlbedoTexture = getTexture(config.specularAlbedo, false);
         scaler.roughnessTexture = getTexture(config.roughness, false);
+        scaler.reactiveMaskTexture = reactiveMask;
+        scaler.transparencyOverlayTexture = transparencyOverlay;
         scaler.outputTexture = output;
         scaler.worldToViewMatrix = toSimdMatrix(config.worldToView);
         scaler.viewToClipMatrix = toSimdMatrix(config.viewToClip);

@@ -30,6 +30,16 @@ namespace filament {
 
 Variant Variant::filterUserVariant(
         Variant variant, UserVariantFilterMask filterMask) noexcept {
+    if (isGBufferVariant(variant)) {
+        if (filterMask & uint32_t(UserVariantFilterBit::SKINNING)) {
+            variant.key &= ~SKN;
+        }
+        if (filterMask & uint32_t(UserVariantFilterBit::STE)) {
+            variant.key &= ~STE;
+        }
+        return variant;
+    }
+
     // SSR is a special sentinel (MNT | PCK | DEP | STE); only the SSR and skinning filters apply
     // to it.
     if (isSSRVariant(variant)) {
@@ -209,10 +219,10 @@ static auto const gDepthVariants{ details::get_depth_variants() };
 static auto const gPostProcessVariants{ details::get_post_process_variants() };
 
 static_assert(reserved_is_not_valid());
-static_assert(reserved_variant_count() == 36);
-static_assert(valid_variant_count() == 28);
-static_assert(vertex_variant_count() == 8 + 8 + 2);                   // 18
-static_assert(fragment_variant_count() == (4 - 1) + 1 + (2 + 1) + 1); // 8
+static_assert(reserved_variant_count() == 28);
+static_assert(valid_variant_count() == 36);
+static_assert(vertex_variant_count() == 8 + 8 + 8 + 2);               // 26
+static_assert(fragment_variant_count() == (4 - 1) + 1 + (2 + 1) + 1 + 2); // 10
 
 } // namespace details
 

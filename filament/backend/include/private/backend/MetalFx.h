@@ -30,8 +30,8 @@ namespace filament::backend {
  *
  * The denoiser semantic textures are deliberately handles rather than native Metal objects.
  * MetalDriver resolves them and registers every allocation with Metal4CommandBatch. The current
- * denoised path requires normal, diffuseAlbedo, specularAlbedo, and roughness; reactiveMask and
- * transparencyOverlay remain optional until their producers are wired.
+ * producer supplies normal, diffuseAlbedo, specularAlbedo, roughness, reactiveMask, and
+ * transparencyOverlay; optional handles remain valid for fallback callers.
  */
 struct Metal4TemporalConfig {
     TextureHandle color;

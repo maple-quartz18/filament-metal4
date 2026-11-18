@@ -474,7 +474,6 @@ endif()
 
 if (FILAMENT_SUPPORTS_VULKAN)
     target_link_libraries(${TARGET} PUBLIC bluevk vkmemalloc smol-v)
-    target_link_libraries(${TARGET} PRIVATE SPIRV-Headers)
 endif()
 
 if (FILAMENT_SUPPORTS_WEBGPU AND NOT WASM)
@@ -674,9 +673,6 @@ if (FILAMENT_BUILD_TESTING)
             filamat
             SPIRV
             spirv-cross-glsl)
-        if (FILAMENT_SUPPORTS_VULKAN)
-            list(APPEND BACKEND_TEST_LIBS SPIRV-Headers)
-        endif()
         # imageio drives the golden-image comparison and is only built for host
         # platforms (see the IS_HOST_PLATFORM block in the root CMakeLists).
         # NOTE: this must not be `if (TARGET imageio)` — imageio is added after

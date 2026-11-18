@@ -346,7 +346,8 @@ io::sstream& CodeGenerator::generateCommonProlog(io::sstream& out, ShaderStage c
                 +ReservedSpecializationConstants::CONFIG_SRGB_SWAPCHAIN_EMULATION, false);
     }
 
-    bool const isDepthVariant = filament::Variant::isValidDepthVariant(v);
+    bool const isDepthVariant = filament::Variant::isValidDepthVariant(v) ||
+            filament::Variant::isGBufferVariant(v);
     if (isDepthVariant) {
         out << "const bool RUNTIME_CONFIG_HAS_DYNAMIC_LIGHTING = false;\n";
         out << "const bool RUNTIME_CONFIG_HAS_EXTRA_DIRECTIONAL_LIGHTS = false;\n";

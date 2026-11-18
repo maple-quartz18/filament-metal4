@@ -209,31 +209,72 @@ TEST(Variant, SsrPreservesSkinningAndSharesFragmentShader) {
     }
 }
 
-TEST(Variant, PickingBitIsReservedInStandardVariants) {
+TEST(Variant, GBufferUsesTheReservedPickingBitInStandardVariants) {
     using V = filament::Variant;
 
-    // PCK is only meaningful in depth variants.
+    // PCK is reserved in ordinary standard variants, but the material semantic variants use it
+    // deliberately: PCK is GBUF and S2D|PCK is GBUF_OVERLAY.
     auto const isStandardWithPicking = [](V const variant) {
         return !(variant.key & V::DEP) && (variant.key & V::PCK);
     };
     for (size_t key = 0; key < filament::VARIANT_COUNT; ++key) {
         V const variant(static_cast<V::type_t>(key));
         if (isStandardWithPicking(variant)) {
-            EXPECT_FALSE(V::isValidStandardVariant(variant)) << +variant.key;
-            EXPECT_FALSE(V::isPickingVariant(variant)) << +variant.key;
-            EXPECT_TRUE(V::isReserved(variant)) << +variant.key;
+            if (V::isGBufferVariant(variant)) {
+                EXPECT_TRUE(V::isValidStandardVariant(variant)) << +variant.key;
+                EXPECT_TRUE(V::isValidSurfaceVariant(variant)) << +variant.key;
+                EXPECT_FALSE(V::isReserved(variant)) << +variant.key;
+            } else {
+                EXPECT_FALSE(V::isValidStandardVariant(variant)) << +variant.key;
+                EXPECT_FALSE(V::isPickingVariant(variant)) << +variant.key;
+                EXPECT_TRUE(V::isReserved(variant)) << +variant.key;
+            }
         }
     }
 
     for (bool const isLit : { false, true }) {
         for (Variant const& item : determineSurfaceVariants(0, isLit, false)) {
-            EXPECT_FALSE(isStandardWithPicking(item.variant)) << +item.variant.key;
+            EXPECT_TRUE(!isStandardWithPicking(item.variant) ||
+                    filament::Variant::isGBufferVariant(item.variant)) << +item.variant.key;
         }
     }
 
     V const picking(V::PCK | V::DEP);
     EXPECT_TRUE(V::isPickingVariant(picking));
     EXPECT_TRUE(V::isValidDepthVariant(picking));
+}
+
+TEST(Variant, GBufferVariantsPreserveSkinningAndStereo) {
+    using V = filament::Variant;
+    using filament::backend::ShaderStage;
+
+    for (V const variant : {
+            V(V::GBUF),
+            V(V::GBUF | V::SKN),
+            V(V::GBUF | V::STE),
+            V(V::GBUF | V::SKN | V::STE),
+            V(V::GBUF | V::S2D),
+            V(V::GBUF | V::S2D | V::SKN | V::STE) }) {
+        EXPECT_TRUE(V::isGBufferVariant(variant));
+        EXPECT_TRUE(V::isValidGBufferVariant(variant));
+        EXPECT_TRUE(V::isValidSurfaceVariant(variant));
+        EXPECT_FALSE(V::isValidDepthVariant(variant));
+        EXPECT_FALSE(V::isShadowSampler2DVariant(variant));
+        EXPECT_EQ(V::filterVariant(variant, true), variant);
+        EXPECT_EQ(V::filterVariant(variant, false), variant);
+        EXPECT_EQ(V::filterVariantVertex(variant), variant);
+        EXPECT_EQ(V::filterVariantFragment(variant),
+                V(variant.key & (V::S2D | V::PCK)));
+        EXPECT_TRUE(V::isVertexVariant(variant));
+        EXPECT_EQ(V::isFragmentVariant(variant),
+                !variant.hasSkinningOrMorphing() && !variant.hasStereo());
+    }
+
+    auto const shaders = determineSurfaceVariants(0, true, false);
+    EXPECT_TRUE(containsVariant(shaders, V(V::GBUF), ShaderStage::VERTEX));
+    EXPECT_TRUE(containsVariant(shaders, V(V::GBUF), ShaderStage::FRAGMENT));
+    EXPECT_TRUE(containsVariant(shaders, V(V::GBUF | V::S2D), ShaderStage::FRAGMENT));
+    EXPECT_FALSE(containsVariant(shaders, V(V::GBUF | V::S2D), ShaderStage::VERTEX));
 }
 
 TEST(Variant, SurfaceShaderEnumerationKeepsShadowVariantsWhenSsrIsFiltered) {
@@ -370,8 +411,8 @@ TEST(Variant, VariantCountsIncludeMotionVectors) {
             ++motionVectorsCount;
         }
     }
-    // 12 standard + 2 SSR + 12 depth + 2 motion vectors
-    EXPECT_EQ(validCount, 28u);
+    // 8 G-buffer + 12 standard + 2 SSR + 12 depth + 2 motion vectors
+    EXPECT_EQ(validCount, 36u);
     EXPECT_EQ(depthCount, 14u);
     EXPECT_EQ(motionVectorsCount, 2u);
 

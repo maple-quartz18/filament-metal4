@@ -100,9 +100,7 @@ std::unique_ptr<FilamentApp2> createSampleApp(SampleConfig config,
     app->config = config;
     app->instanceToAnimate = config.getInt("animate", -1);
     app->instances.resize(config.getInt("num", 1));
-    if (config.getBool("ubershader")) {
-        app->materialSource = UBERSHADER;
-    }
+    app->materialSource = config.getBool("jit-materials") ? JITSHADER : UBERSHADER;
 
     auto loadAsset = [app, appLoader]() {
         utils::Path filename(!app->config.positionalArgs.empty() ?
@@ -293,7 +291,8 @@ samples::SampleParameters createAppParameters() {
         samples::Parameter::makeInt("num", 'n', "Number of instances to create", 1, 1),
         samples::Parameter::makeInt("animate", 'm', "Index of instance to animate (-1 for all)",
                 -1, -1),
-        samples::Parameter::makeBool("ubershader", 'u', "Enable ubershader", false),
+        samples::Parameter::makeBool("jit-materials", 'j',
+                "Compile glTF materials at runtime with JIT", false),
     };
 }
 

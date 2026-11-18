@@ -215,6 +215,10 @@ public:
 
         // alpha-blended objects are not rendered in the depth buffer
         FILTER_TRANSLUCENT_OBJECTS = 0x10,
+        // opaque and masked objects are not rendered in the color pass
+        FILTER_OPAQUE_OBJECTS = 0x100,
+        // skip materials that do not carry the optional material semantic variants
+        FILTER_UNSUPPORTED_GBUFFER = 0x200,
 
         // depth pass that also writes object motion vectors for renderables that moved
         // (must be combined with DEPTH, see OBJECT_MOTION_VECTORS)

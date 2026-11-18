@@ -463,13 +463,23 @@ existing FrameGraph and `Metal4CommandBatch` abstraction:
   queries `supportsMetal4FX:`, assigns the scaler fence, registers color/depth/motion/semantic/output allocations in
   `Metal4CommandBatch`, encodes an `id<MTL4CommandBuffer>`, and submits through
   `submitMetal4HybridBatch`. It does not bypass the existing Metal 4 residency/timeline path.
-- The initial semantic bridge creates neutral `RGBA16F` normal, diffuse-albedo and specular-albedo
-  targets plus `R16F` roughness targets, so the public denoised scaler's required semantic inputs
-  are non-null. These are **placeholder semantic targets**, not material-correct G-buffer outputs;
-  a later pass must produce real normal/albedo/roughness and reactive/transparency data before
-  claiming full denoising quality. True translucent views are excluded from the opt-in path and
-  retain the existing fallback.
-- When the opt-in is active, the initial scene configuration forces `MSAA=1x` and disables
+- The denoised path now adds a material semantic MRT producer using two internal surface variants:
+  `GBUF` writes world-space normal (encoded to `[0,1]`), diffuse/specular albedo, perceptual
+  roughness, reactive mask, and a cleared overlay; `GBUF_OVERLAY` writes reactive mask plus the
+  linear transparency overlay for alpha-blended materials. The pass reuses the scene's material
+  code, skinning/instancing, color-pass descriptor set, and a separate semantic depth buffer.
+  The normal encoding and perceptual-roughness choice are integration conventions (`[INFERENCE]`);
+  the SDK header does not define their material-space encoding.
+- Older or custom `.filamat` packages that do not contain these optional variants are skipped by
+  the semantic pass and retain the neutral clear value for those pixels. This is an explicit
+  compatibility fallback, not a claim that those pixels have material-correct semantics. A
+  `TRANSLUCENT` view still uses the existing fallback; blended materials inside an otherwise
+  opaque view use the overlay pass.
+- The backend now enables and binds `reactiveMaskTexture` and `transparencyOverlayTexture` on
+  `MTL4FXTemporalDenoisedScaler`, includes their formats in the scaler cache key, and registers
+  both allocations in `Metal4CommandBatch`.
+- When the opt-in is active, the initial scene configuration forces `MSAA=0x` (`enabled=false`,
+  `sampleCount=0`) and disables
   buffer padding so MetalFX input and output sizes do not trigger unsupported downscaling.
   Output textures receive `ShaderWrite` usage through the existing `BLIT_DST` mapping only while
   this opt-in is enabled.
@@ -479,15 +489,18 @@ existing FrameGraph and `Metal4CommandBatch` abstraction:
 On Apple M6/macOS 27.2 with Metal API and shader validation, the actual
 `kdr_scene.glb` was run headless through `samples/gltf_viewer`:
 
+- current semantic producer: DENOISED 2 frames, exit 0, non-black `584x640` screenshot;
+- current ordinary Temporal path: 5 frames, exit 0, non-black `584x640` screenshot;
 - static orbit: 60 frames, exit 0, non-black `584x640` screenshot;
 - orbit motion: 120 frames at fixed `0.016` s timestep, exit 0;
 - fast flight: 240 frames at fixed `0.004` s timestep, exit 0;
-- the scene contains 5 `MASK` materials; these ran through the opaque/alpha-mask path, not a
-  true `BLEND` transparency overlay path;
+- the scene contains 5 `MASK` materials; these use the opaque/alpha-mask semantic producer. A
+  separate true `BLEND` quality scene is still required to validate overlay accumulation;
 - opt-in off in pure Metal 4 and opt-in on with Metal 3 both produced no MetalFX encode and exited
   without validation errors, preserving fallback behavior.
 
-This proves scaler creation, encoder/residency wiring, FrameHistory/motion-vector plumbing and
-fallback stability. It does not yet prove image-quality parity with Cinema 4D, true transparent
-overlay quality, or correct material semantic denoising. The next required step is a real semantic
-G-buffer producer plus static/camera/object/alpha-blend reference-image comparison.
+This proves scaler creation, encoder/residency wiring, FrameHistory/motion-vector plumbing,
+material-pass execution, optional mask/overlay binding, and fallback stability. It does not yet
+prove image-quality parity with Cinema 4D, true transparent overlay quality, or the SDK's exact
+normal/roughness semantic convention. The next required step is static/camera/object/alpha-blend
+reference-image comparison plus a material package containing the new variants.

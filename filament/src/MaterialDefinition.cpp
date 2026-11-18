@@ -1083,10 +1083,13 @@ bool MaterialDefinition::isValidProgram(Variant const variant, DynamicSpecConstK
             // TODO: implement MaterialDomain::COMPUTE
             return false;
     }
-    if (!mMaterialParser->hasShader(sm, vertexVariant, ShaderStage::VERTEX)) {
+    bool const hasVertexShader = mMaterialParser->hasShader(sm, vertexVariant, ShaderStage::VERTEX);
+    bool const hasFragmentShader = mMaterialParser->hasShader(sm, fragmentVariant,
+            ShaderStage::FRAGMENT);
+    if (!hasVertexShader) {
         return false;
     }
-    if (!mMaterialParser->hasShader(sm, fragmentVariant, ShaderStage::FRAGMENT)) {
+    if (!hasFragmentShader) {
         // Materials with a custom vertex shader but a standard fragment shader omit the motion
         // vectors fragment shader from their package and share the default material's one.
         if (!isMotionVectorsVariant(variant)) {

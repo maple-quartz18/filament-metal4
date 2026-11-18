@@ -3522,11 +3522,181 @@ FrameGraphId<FrameGraphTexture> PostProcessManager::metal4Temporal(
 }
 
 FrameGraphId<FrameGraphTexture> PostProcessManager::metal4TemporalDenoised(
-        FrameGraph& fg, FrameGraphId<FrameGraphTexture> input,
+        FrameGraph& fg, RenderPassBuilder const& materialPassBuilder,
+        uint8_t const renderFlags, bool const stereo,
+        FrameGraphId<FrameGraphTexture> input,
         FrameGraphId<FrameGraphTexture> depth, FrameGraphId<FrameGraphTexture> motion,
         filament::Viewport const& xvp, filament::Viewport const& vp,
         CameraInfo const& cameraInfo,
         FrameHistory& frameHistory, bool resetHistory) noexcept {
+    auto const& current = frameHistory.getCurrent().taa;
+    auto const& inputDesc = fg.getDescriptor(input);
+
+    struct ClearData {
+        FrameGraphId<FrameGraphTexture> texture;
+    };
+    auto addClearPass = [&fg](utils::StaticString passName, utils::StaticString textureName,
+            FrameGraphTexture::Descriptor const descriptor, ClearColorValue const clearColor) {
+        auto const& pass = fg.addPass<ClearData>(passName.c_str(),
+                [=](FrameGraph::Builder& builder, ClearData& data) {
+                    data.texture = builder.createTexture(textureName, descriptor);
+                    data.texture = builder.write(data.texture, TextureUsage::COLOR_ATTACHMENT);
+                    builder.declareRenderPass(passName, {
+                            .attachments = { .color = { data.texture } },
+                            .clearColor = clearColor,
+                            .clearFlags = TargetBufferFlags::COLOR0
+                    });
+                },
+                [](FrameGraphResources const& resources, ClearData const&, DriverApi& driver) {
+                    auto const renderPass = resources.getRenderPassInfo();
+                    driver.beginRenderPass(renderPass.target, renderPass.params);
+                    driver.endRenderPass();
+                });
+        return pass->texture;
+    };
+
+    auto const normalClear = addClearPass("MetalFX Normal Clear", "MetalFX Normal", {
+            .width = inputDesc.width, .height = inputDesc.height, .format = TextureFormat::RGBA16F
+    }, { 0.5f, 0.5f, 1.0f, 1.0f });
+    auto const diffuseClear = addClearPass("MetalFX Diffuse Albedo Clear",
+            "MetalFX Diffuse Albedo", {
+                    .width = inputDesc.width, .height = inputDesc.height,
+                    .format = TextureFormat::RGBA16F
+            }, { 1.0f, 1.0f, 1.0f, 1.0f });
+    auto const specularClear = addClearPass("MetalFX Specular Albedo Clear",
+            "MetalFX Specular Albedo", {
+                    .width = inputDesc.width, .height = inputDesc.height,
+                    .format = TextureFormat::RGBA16F
+            }, { 0.04f, 0.04f, 0.04f, 1.0f });
+    auto const roughnessClear = addClearPass("MetalFX Roughness Clear", "MetalFX Roughness", {
+            .width = inputDesc.width, .height = inputDesc.height, .format = TextureFormat::R16F
+    }, { 1.0f, 1.0f, 1.0f, 1.0f });
+    auto const reactiveClear = addClearPass("MetalFX Reactive Mask Clear",
+            "MetalFX Reactive Mask", {
+                    .width = inputDesc.width, .height = inputDesc.height,
+                    .format = TextureFormat::R16F
+            }, { 0.0f, 0.0f, 0.0f, 0.0f });
+    auto const overlayClear = addClearPass("MetalFX Transparency Overlay Clear",
+            "MetalFX Transparency Overlay", {
+                    .width = inputDesc.width, .height = inputDesc.height,
+                    .format = TextureFormat::RGBA16F
+            }, { 0.0f, 0.0f, 0.0f, 0.0f });
+
+    struct DepthClearData {
+        FrameGraphId<FrameGraphTexture> depth;
+    };
+    auto const& depthClearPass = fg.addPass<DepthClearData>("MetalFX Semantic Depth Clear",
+            [&](FrameGraph::Builder& builder, DepthClearData& data) {
+                data.depth = builder.createTexture("MetalFX Semantic Depth", {
+                        .width = inputDesc.width, .height = inputDesc.height,
+                        .format = TextureFormat::DEPTH32F
+                });
+                data.depth = builder.write(data.depth, TextureUsage::DEPTH_ATTACHMENT);
+                builder.declareRenderPass("MetalFX Semantic Depth Target", {
+                        .attachments = { .depth = data.depth },
+                        .clearFlags = TargetBufferFlags::DEPTH
+                });
+            },
+            [](FrameGraphResources const& resources, DepthClearData const&, DriverApi& driver) {
+                auto const renderPass = resources.getRenderPassInfo();
+                driver.beginRenderPass(renderPass.target, renderPass.params);
+                driver.endRenderPass();
+            });
+
+    struct SemanticData {
+        FrameGraphId<FrameGraphTexture> normal;
+        FrameGraphId<FrameGraphTexture> diffuseAlbedo;
+        FrameGraphId<FrameGraphTexture> specularAlbedo;
+        FrameGraphId<FrameGraphTexture> roughness;
+        FrameGraphId<FrameGraphTexture> reactiveMask;
+        FrameGraphId<FrameGraphTexture> transparencyOverlay;
+        FrameGraphId<FrameGraphTexture> depth;
+    };
+    auto const& semanticPass = fg.addPass<SemanticData>("MetalFX Material Semantic G-buffer",
+            [&](FrameGraph::Builder& builder, SemanticData& data) {
+                data.normal = builder.write(builder.read(normalClear, TextureUsage::COLOR_ATTACHMENT),
+                        TextureUsage::COLOR_ATTACHMENT);
+                data.diffuseAlbedo = builder.write(
+                        builder.read(diffuseClear, TextureUsage::COLOR_ATTACHMENT),
+                        TextureUsage::COLOR_ATTACHMENT);
+                data.specularAlbedo = builder.write(
+                        builder.read(specularClear, TextureUsage::COLOR_ATTACHMENT),
+                        TextureUsage::COLOR_ATTACHMENT);
+                data.roughness = builder.write(
+                        builder.read(roughnessClear, TextureUsage::COLOR_ATTACHMENT),
+                        TextureUsage::COLOR_ATTACHMENT);
+                data.reactiveMask = builder.write(
+                        builder.read(reactiveClear, TextureUsage::COLOR_ATTACHMENT),
+                        TextureUsage::COLOR_ATTACHMENT);
+                data.transparencyOverlay = builder.write(
+                        builder.read(overlayClear, TextureUsage::COLOR_ATTACHMENT),
+                        TextureUsage::COLOR_ATTACHMENT);
+                data.depth = builder.write(
+                        builder.read(depthClearPass->depth, TextureUsage::DEPTH_ATTACHMENT),
+                        TextureUsage::DEPTH_ATTACHMENT);
+                builder.declareRenderPass("MetalFX Material Semantic Target", {
+                        .attachments = { .color = { data.normal, data.diffuseAlbedo,
+                                data.specularAlbedo, data.roughness, data.reactiveMask,
+                                data.transparencyOverlay }, .depth = data.depth }
+                });
+            },
+            [=, this, passBuilder = materialPassBuilder](FrameGraphResources const& resources,
+                    SemanticData const&, DriverApi& driver) mutable {
+                auto builder = passBuilder;
+                builder.renderFlags(renderFlags);
+                Variant variant{ Variant::GBUF };
+                variant.setStereo(stereo);
+                builder.variant(variant).dynamicSpecConstKey({});
+                builder.commandTypeFlags(RenderPass::CommandTypeFlags::COLOR |
+                        RenderPass::CommandTypeFlags::FILTER_TRANSLUCENT_OBJECTS |
+                        RenderPass::CommandTypeFlags::FILTER_UNSUPPORTED_GBUFFER);
+                RenderPass pass{ builder.build(mEngine, driver) };
+                pass.setScissorViewport(xvp);
+                pass.finalize(mEngine, driver);
+                auto const out = resources.getRenderPassInfo();
+                driver.beginRenderPass(out.target, out.params);
+                pass.getExecutor().execute(mEngine, driver);
+                driver.endRenderPass();
+            });
+
+    struct OverlayData {
+        FrameGraphId<FrameGraphTexture> reactiveMask;
+        FrameGraphId<FrameGraphTexture> transparencyOverlay;
+        FrameGraphId<FrameGraphTexture> depth;
+    };
+    auto const& overlayPass = fg.addPass<OverlayData>("MetalFX Transparency Overlay",
+            [&](FrameGraph::Builder& builder, OverlayData& data) {
+                data.reactiveMask = builder.write(
+                        builder.read(semanticPass->reactiveMask, TextureUsage::COLOR_ATTACHMENT),
+                        TextureUsage::COLOR_ATTACHMENT);
+                data.transparencyOverlay = builder.write(builder.read(
+                        semanticPass->transparencyOverlay, TextureUsage::COLOR_ATTACHMENT),
+                        TextureUsage::COLOR_ATTACHMENT);
+                data.depth = builder.read(semanticPass->depth, TextureUsage::DEPTH_ATTACHMENT);
+                builder.declareRenderPass("MetalFX Transparency Overlay Target", {
+                        .attachments = { .color = { data.reactiveMask, data.transparencyOverlay },
+                                .depth = data.depth }
+                });
+            },
+            [=, this, passBuilder = materialPassBuilder](FrameGraphResources const& resources,
+                    OverlayData const&, DriverApi& driver) mutable {
+                auto builder = passBuilder;
+                builder.renderFlags(renderFlags);
+                Variant variant{ Variant::GBUF | Variant::S2D };
+                variant.setStereo(stereo);
+                builder.variant(variant).dynamicSpecConstKey({});
+                builder.commandTypeFlags(RenderPass::CommandTypeFlags::COLOR |
+                        RenderPass::CommandTypeFlags::FILTER_OPAQUE_OBJECTS |
+                        RenderPass::CommandTypeFlags::FILTER_UNSUPPORTED_GBUFFER);
+                RenderPass pass{ builder.build(mEngine, driver) };
+                pass.setScissorViewport(xvp);
+                pass.finalize(mEngine, driver);
+                auto const out = resources.getRenderPassInfo();
+                driver.beginRenderPass(out.target, out.params);
+                pass.getExecutor().execute(mEngine, driver);
+                driver.endRenderPass();
+            });
+
     struct MetalFxData {
         FrameGraphId<FrameGraphTexture> color;
         FrameGraphId<FrameGraphTexture> depth;
@@ -3535,85 +3705,22 @@ FrameGraphId<FrameGraphTexture> PostProcessManager::metal4TemporalDenoised(
         FrameGraphId<FrameGraphTexture> diffuseAlbedo;
         FrameGraphId<FrameGraphTexture> specularAlbedo;
         FrameGraphId<FrameGraphTexture> roughness;
+        FrameGraphId<FrameGraphTexture> reactiveMask;
+        FrameGraphId<FrameGraphTexture> transparencyOverlay;
         FrameGraphId<FrameGraphTexture> output;
     };
-
-    auto const& current = frameHistory.getCurrent().taa;
-    auto const& inputDesc = fg.getDescriptor(input);
-    struct NeutralNormalData {
-        FrameGraphId<FrameGraphTexture> normal;
-    };
-    auto const& neutralNormalPass = fg.addPass<NeutralNormalData>(
-            "MetalFX Neutral Normal",
-            [&](FrameGraph::Builder& builder, NeutralNormalData& data) {
-                data.normal = builder.createTexture("MetalFX Normal", {
-                        .width = inputDesc.width,
-                        .height = inputDesc.height,
-                        .format = TextureFormat::RGBA16F
-                });
-                data.normal = builder.write(data.normal, TextureUsage::COLOR_ATTACHMENT);
-                builder.declareRenderPass("MetalFX Normal Target", {
-                        .attachments = { .color = { data.normal } },
-                        .clearColor = ClearColorValue{ 0.5f, 0.5f, 1.0f, 1.0f },
-                        .clearFlags = TargetBufferFlags::COLOR0
-                });
-            },
-            [](FrameGraphResources const& resources, NeutralNormalData const&, DriverApi& driver) {
-                auto const renderPass = resources.getRenderPassInfo();
-                driver.beginRenderPass(renderPass.target, renderPass.params);
-                driver.endRenderPass();
-            });
-
-    struct NeutralSemanticData {
-        FrameGraphId<FrameGraphTexture> texture;
-    };
-    auto addNeutralSemanticPass = [&](utils::StaticString name, utils::StaticString textureName,
-            FrameGraphTexture::Descriptor descriptor, ClearColorValue clearColor) {
-        return &fg.addPass<NeutralSemanticData>(name.c_str(),
-                [=](FrameGraph::Builder& builder, NeutralSemanticData& data) {
-                    data.texture = builder.createTexture(textureName, descriptor);
-                    data.texture = builder.write(data.texture, TextureUsage::COLOR_ATTACHMENT);
-                    builder.declareRenderPass(name, {
-                            .attachments = { .color = { data.texture } },
-                            .clearColor = clearColor,
-                            .clearFlags = TargetBufferFlags::COLOR0
-                    });
-                },
-                [](FrameGraphResources const& resources, NeutralSemanticData const&,
-                        DriverApi& driver) {
-                    auto const renderPass = resources.getRenderPassInfo();
-                    driver.beginRenderPass(renderPass.target, renderPass.params);
-                    driver.endRenderPass();
-                });
-    };
-    auto const* diffuseAlbedoPass = addNeutralSemanticPass("MetalFX Diffuse Albedo",
-            "MetalFX Diffuse Albedo", {
-                    .width = inputDesc.width,
-                    .height = inputDesc.height,
-                    .format = TextureFormat::RGBA16F
-            }, ClearColorValue{ 1.0f, 1.0f, 1.0f, 1.0f });
-    auto const* specularAlbedoPass = addNeutralSemanticPass("MetalFX Specular Albedo",
-            "MetalFX Specular Albedo", {
-                    .width = inputDesc.width,
-                    .height = inputDesc.height,
-                    .format = TextureFormat::RGBA16F
-            }, ClearColorValue{ 0.04f, 0.04f, 0.04f, 1.0f });
-    auto const* roughnessPass = addNeutralSemanticPass("MetalFX Roughness",
-            "MetalFX Roughness", {
-                    .width = inputDesc.width,
-                    .height = inputDesc.height,
-                    .format = TextureFormat::R16F
-            }, ClearColorValue{ 1.0f, 1.0f, 1.0f, 1.0f });
 
     auto const& pass = fg.addPass<MetalFxData>("MetalFX Temporal Denoised",
             [&](FrameGraph::Builder& builder, MetalFxData& data) {
                 data.color = builder.sample(input);
                 data.depth = builder.sample(depth);
                 data.motion = builder.sample(motion);
-                data.normal = builder.sample(neutralNormalPass->normal);
-                data.diffuseAlbedo = builder.sample(diffuseAlbedoPass->getData().texture);
-                data.specularAlbedo = builder.sample(specularAlbedoPass->getData().texture);
-                data.roughness = builder.sample(roughnessPass->getData().texture);
+                data.normal = builder.sample(semanticPass->normal);
+                data.diffuseAlbedo = builder.sample(semanticPass->diffuseAlbedo);
+                data.specularAlbedo = builder.sample(semanticPass->specularAlbedo);
+                data.roughness = builder.sample(semanticPass->roughness);
+                data.reactiveMask = builder.sample(overlayPass->reactiveMask);
+                data.transparencyOverlay = builder.sample(overlayPass->transparencyOverlay);
                 data.output = builder.createTexture("MetalFX Temporal Denoised Output", {
                         .width = vp.width,
                         .height = vp.height,
@@ -3635,6 +3742,8 @@ FrameGraphId<FrameGraphTexture> PostProcessManager::metal4TemporalDenoised(
                 config.diffuseAlbedo = resources.getTexture(data.diffuseAlbedo);
                 config.specularAlbedo = resources.getTexture(data.specularAlbedo);
                 config.roughness = resources.getTexture(data.roughness);
+                config.reactiveMask = resources.getTexture(data.reactiveMask);
+                config.transparencyOverlay = resources.getTexture(data.transparencyOverlay);
                 config.output = resources.getTexture(data.output);
                 config.inputWidth = resources.getDescriptor(data.color).width;
                 config.inputHeight = resources.getDescriptor(data.color).height;

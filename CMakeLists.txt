@@ -636,6 +636,10 @@ endif()
 
 # Vulkan is off by default on all platforms; enable it explicitly with -DFILAMENT_SUPPORTS_VULKAN=ON.
 option(FILAMENT_SUPPORTS_VULKAN "Include the Vulkan backend" OFF)
+if (FILAMENT_SUPPORTS_VULKAN AND NOT EXISTS "${EXTERNAL}/vkmemalloc/tnt")
+    message(WARNING "Vulkan requested but third_party/vkmemalloc is unavailable; disabling Vulkan.")
+    set(FILAMENT_SUPPORTS_VULKAN OFF CACHE BOOL "Include the Vulkan backend" FORCE)
+endif()
 if (FILAMENT_SUPPORTS_VULKAN)
     add_definitions(-DFILAMENT_DRIVER_SUPPORTS_VULKAN)
 endif()
@@ -1001,7 +1005,6 @@ add_subdirectory(${LIBRARIES}/geometry)
 if (FILAMENT_BUILD_FILAMAT OR IS_HOST_PLATFORM)
     # spirv-tools must come before filamat, as filamat relies on the presence of the
     # spirv-tools_SOURCE_DIR variable.
-    set(SPIRV-Headers_SOURCE_DIR ${EXTERNAL}/spirv-headers)
     add_subdirectory(${EXTERNAL}/spirv-tools)
     add_subdirectory(${EXTERNAL}/glslang/tnt)
     add_subdirectory(${EXTERNAL}/spirv-cross/tnt)

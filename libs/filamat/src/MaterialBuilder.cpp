@@ -959,6 +959,11 @@ bool MaterialBuilder::generateShaders(JobSystem& jobSystem, const std::vector<Va
         JobSystem::Job* parent = jobSystem.createJob();
 
         for (const auto& v : variants) {
+            if (isSurfaceDomain && filament::Variant::isGBufferVariant(v.variant) &&
+                    (!mOutputs.empty() || params.featureLevel == FeatureLevel::FEATURE_LEVEL_0)) {
+                continue;
+            }
+
             if (isSurfaceDomain && !mIsDefaultMaterial &&
                     filament::Variant::isMotionVectorsVariant(v.variant)) {
                 if (v.stage == ShaderStage::VERTEX && !hasCustomDepthShader) {

@@ -59,6 +59,10 @@ struct Variant {
     //                              MNT   PCK
     //                              \--MOT--/
     //
+    // Standard G-buffer variants reuse the otherwise-reserved PCK bit:
+    //   GBUF      = PCK
+    //   GBUF_OVER = S2D | PCK
+    //
     // Note that public UserVariantFilterBit keeps the old 8-bit values for API compatibility.
     // Public MOTION_VECTORS (0x100) is translated to the internal MOT encoding below.
     //
@@ -88,7 +92,8 @@ struct Variant {
     //    Fragment motion            1     1     1     0     0     0
     //                SSR            1     1     1     X     0     1      [  -2]
     //
-    // 28 variants used (12 standard + 2 SSR + 12 depth + 2 motion vectors), 36 reserved
+    // 36 variants used (8 G-buffer + 12 standard + 2 SSR + 12 depth + 2 motion vectors),
+    // 28 reserved
     //
     // note: a valid variant can be neither a valid vertex nor a valid fragment variant
     //       (e.g.: S2D|SRE|SKN variants), the proper bits are filtered appropriately,
@@ -106,6 +111,7 @@ struct Variant {
     static constexpr type_t S2D   = 0x20; // sampler type
     static constexpr type_t MNT   = 0x20; // variance shadow maps
     static constexpr type_t MOT   = MNT | PCK; // motion vectors (depth variants only, mono only)
+    static constexpr type_t GBUF  = PCK;       // material semantic G-buffer
 
     static constexpr type_t NO_VARIANT         = 0u;
 
@@ -117,6 +123,8 @@ struct Variant {
     static constexpr type_t SPECIAL_MOT_VARIANT = MNT | PCK | DEP;
     static constexpr type_t SPECIAL_MOT_MASK =
         STE | MNT | PCK | DEP | SRE;
+
+    static constexpr type_t GBUFFER_MASK = STE | SKN | S2D | PCK;
 
     // PCK is only meaningful in depth variants, standard variants must not have it.
     static constexpr type_t STANDARD_MASK      = DEP | PCK;
@@ -148,6 +156,18 @@ struct Variant {
         return (variant.key & SPECIAL_MOT_MASK) == SPECIAL_MOT_VARIANT;
     }
 
+    static constexpr bool isGBufferVariant(Variant variant) noexcept {
+        return !(variant.key & DEP) && (variant.key & PCK);
+    }
+
+    static constexpr bool isGBufferOverlayVariant(Variant variant) noexcept {
+        return isGBufferVariant(variant) && (variant.key & S2D);
+    }
+
+    static constexpr bool isValidGBufferVariant(Variant variant) noexcept {
+        return isGBufferVariant(variant) && !(variant.key & ~GBUFFER_MASK);
+    }
+
     static constexpr bool isValidDepthVariant(Variant variant) noexcept {
         // (MNT | PCK | DEP), with or without SKN, is a motion vectors variant (STE = 0).
         // (MNT | PCK | DEP | STE), with or without SKN, is an SSR variant.
@@ -155,6 +175,10 @@ struct Variant {
    }
 
     static constexpr bool isValidStandardVariant(Variant variant) noexcept {
+        if (isGBufferVariant(variant)) {
+            return isValidGBufferVariant(variant);
+        }
+
         // can't have VSM without shadow receiver
         constexpr type_t RESERVED_MASK = S2D | SRE;
         constexpr type_t RESERVED_VALUE = S2D;
@@ -188,7 +212,7 @@ struct Variant {
     }
 
     static constexpr bool isShadowSampler2DVariant(Variant variant) noexcept {
-        return (variant.key & (S2D | DEP)) == S2D;
+        return !isGBufferVariant(variant) && (variant.key & (S2D | DEP)) == S2D;
     }
 
     static constexpr bool isDepthMomentsVariant(Variant variant) noexcept {
@@ -208,6 +232,10 @@ struct Variant {
     }
 
     static constexpr Variant filterVariantVertex(Variant variant) noexcept {
+        if (isGBufferVariant(variant)) {
+            return variant & GBUFFER_MASK;
+        }
+
         // Filter out vertex variants that are not needed. For e.g. the shadow sampler type
         // doesn't affect the vertex shader.
         if (isValidSurfaceVariant(variant)) {
@@ -228,6 +256,10 @@ struct Variant {
     }
 
     static constexpr Variant filterVariantFragment(Variant variant) noexcept {
+        if (isGBufferVariant(variant)) {
+            return variant & (S2D | PCK);
+        }
+
         // filter out fragment variants that are not needed. For e.g. skinning doesn't
         // affect the fragment shader.
         if (isSSRVariant(variant)) {
@@ -246,6 +278,10 @@ struct Variant {
     }
 
     static constexpr Variant filterVariant(Variant variant, bool isLit) noexcept {
+        if (isGBufferVariant(variant)) {
+            return variant;
+        }
+
         if (isSSRVariant(variant) || isValidDepthVariant(variant)) {
             return variant;
         }
@@ -281,6 +317,12 @@ struct Variant {
     UTILS_NOINLINE friend T& operator<<(T& out, Variant variant) noexcept {
         if (variant.key == 0) {
             return out << "(none)";
+        }
+        if (isGBufferOverlayVariant(variant)) {
+            return out << "(GBUF_OVERLAY)";
+        }
+        if (isGBufferVariant(variant)) {
+            return out << "(GBUF)";
         }
         if (isSSRVariant(variant)) {
             return out << "(SSR)";
