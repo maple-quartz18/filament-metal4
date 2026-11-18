@@ -44,11 +44,7 @@ set(MATERIAL_SRCS
         materials/uvmorph.mat
 )
 
-# Tint does not support setting gl_PointSize, disable the relevant sample if using WebGPU
-# https://github.com/gpuweb/gpuweb/issues/1190
-if (NOT FILAMENT_SUPPORTS_WEBGPU)
-    set(MATERIAL_SRCS ${MATERIAL_SRCS} materials/pointSprites.mat)
-endif ()
+set(MATERIAL_SRCS ${MATERIAL_SRCS} materials/pointSprites.mat)
 
 if (CMAKE_CROSSCOMPILING OR FILAMENT_IMPORT_PREBUILT_EXECUTABLES)
     include(${IMPORT_EXECUTABLES})
@@ -254,12 +250,9 @@ endif()
 # Compiler flags
 # ==================================================================================================
 
-if (MSVC)
-else()
-    set(COMPILER_FLAGS
-            -Wno-extern-c-compat
-            $<$<NOT:$<PLATFORM_ID:Linux>>:-Wno-address-of-packed-member>)
-endif()
+set(COMPILER_FLAGS
+        -Wno-extern-c-compat
+        -Wno-address-of-packed-member)
 
 # ==================================================================================================
 # Test apps
@@ -283,72 +276,7 @@ function(add_demo NAME)
     set_property(GLOBAL APPEND PROPERTY FILAMENT_SAMPLES_LIST ${NAME})
 endfunction()
 
-# ==================================================================================================
-# WASM samples
-#
-# Each sample links to a <name>.js / <name>.wasm pair plus a generic HTML shell. The module is
-# MODULARIZE'd and INVOKE_RUN=0, so the page controls when and with which argv main() runs. WebGPU
-# needs that to install its device first, and the renderdiff harness to stage inputs into MEMFS.
-# ==================================================================================================
-
-function(add_wasm_demo NAME)
-    include_directories(${GENERATION_ROOT})
-    add_executable(${NAME} ${NAME}.cpp)
-    target_link_libraries(${NAME} PRIVATE sample-resources samples-common)
-    target_compile_options(${NAME} PRIVATE ${COMPILER_FLAGS})
-    set_target_properties(${NAME} PROPERTIES FOLDER Samples)
-
-    set(LOPTS "")
-    string(APPEND LOPTS " -s MODULARIZE=1")
-    string(APPEND LOPTS " -s EXPORT_NAME=FilamentSample")
-    string(APPEND LOPTS " -s ALLOW_MEMORY_GROWTH=1")
-    # Filament allocates large staging buffers up front; growing from the 16MB default thrashes.
-    string(APPEND LOPTS " -s INITIAL_MEMORY=268435456")
-    string(APPEND LOPTS " -s STACK_SIZE=4194304")
-    # main() is called explicitly by the page, and the runtime must survive it: the app runs on
-    # requestAnimationFrame callbacks long after main() has unwound.
-    string(APPEND LOPTS " -s INVOKE_RUN=0")
-    string(APPEND LOPTS " -s EXIT_RUNTIME=0")
-    string(APPEND LOPTS " -s FORCE_FILESYSTEM=1")
-    string(APPEND LOPTS " -s EXPORTED_RUNTIME_METHODS=['callMain','FS','HEAPU8']")
-    string(APPEND LOPTS " -s EXPORTED_FUNCTIONS=['_main','_malloc','_free']")
-    string(APPEND LOPTS " -s USE_WEBGL2=1")
-    string(APPEND LOPTS " -s FULL_ES3=1")
-    string(APPEND LOPTS " -s MIN_WEBGL_VERSION=2")
-    string(APPEND LOPTS " -s MAX_WEBGL_VERSION=2")
-
-    set_target_properties(${NAME} PROPERTIES LINK_FLAGS "${LOPTS}")
-
-    # The .js/.wasm pair is not loadable on its own: MODULARIZE=1 requires a page to instantiate the
-    # factory, and INVOKE_RUN=0 requires it to call main(). @ONLY is required because the template
-    # is mostly JavaScript, which CMake would otherwise mangle wherever it contains ${...}.
-    set(SAMPLE_NAME ${NAME})
-    configure_file(
-            ${CMAKE_CURRENT_SOURCE_DIR}/wasm_shell.html.in
-            ${CMAKE_CURRENT_BINARY_DIR}/${NAME}.html
-            @ONLY)
-
-    set_property(GLOBAL APPEND PROPERTY FILAMENT_SAMPLES_LIST ${NAME})
-endfunction()
-
-if (WASM)
-    add_wasm_demo(hellotriangle)
-
-    add_wasm_demo(gltf_viewer)
-    target_link_libraries(gltf_viewer PRIVATE gltf-demo-resources uberarchive gltfio_core viewer)
-
-    # gltf_viewer needs the ImGui font and the default IBL before it can show anything. Both are
-    # baked into MEMFS at the paths a desktop build would find them under, so no code has to know it
-    # is running in a browser. Models are staged into MEMFS by whoever drives the page instead.
-    target_link_options(gltf_viewer PRIVATE
-            "SHELL:--preload-file ${PROJECT_BINARY_DIR}/assets/fonts@/assets/fonts"
-            "SHELL:--preload-file ${PROJECT_BINARY_DIR}/assets/ibl@/assets/ibl")
-
-    get_property(ALL_SAMPLES GLOBAL PROPERTY FILAMENT_SAMPLES_LIST)
-    add_custom_target(filament-samples DEPENDS ${ALL_SAMPLES})
-    set_target_properties(filament-samples PROPERTIES FOLDER Samples)
-
-elseif (NOT ANDROID)
+if (TRUE)
     add_demo(animation)
     add_demo(async_stream_bench)
     add_demo(depthtesting)
@@ -370,12 +298,7 @@ elseif (NOT ANDROID)
     add_demo(lightbulb)
     add_demo(material_sandbox)
     add_demo(materialinstancestress)
-    add_demo(multiple_windows)
-    # Tint does not support setting gl_PointSize, disable the relevant sample if using WebGPU
-    # https://github.com/gpuweb/gpuweb/issues/1190
-    if (NOT FILAMENT_SUPPORTS_WEBGPU)
-        add_demo(point_sprites)
-    endif ()
+    add_demo(point_sprites)
     add_demo(procedural_effect)
     add_demo(procedural_texture_quad)
     add_demo(rendertarget)
@@ -402,7 +325,6 @@ elseif (NOT ANDROID)
     target_link_libraries(hellostereo PRIVATE filameshio suzanne-resources)
     target_link_libraries(image_viewer PRIVATE viewer)
     target_link_libraries(materialinstancestress PRIVATE filameshio suzanne-resources)
-    target_link_libraries(multiple_windows PRIVATE filameshio suzanne-resources)
     target_link_libraries(rendertarget PRIVATE filameshio suzanne-resources)
     target_link_libraries(sample_cloth PRIVATE filameshio)
     target_link_libraries(sample_normal_map PRIVATE filameshio suzanne-resources)
@@ -423,55 +345,6 @@ elseif (NOT ANDROID)
     # Install resources
     install(DIRECTORY ${PROJECT_BINARY_DIR}/assets/fonts DESTINATION bin/assets)
     install(DIRECTORY ${PROJECT_BINARY_DIR}/assets/ibl/ DESTINATION bin/assets/ibl)
-else()
-    # ==============================================================================================
-    # Android libfilament-samples.a
-    # ==============================================================================================
-
-    # Extract samples from FILAMENT_SAMPLES_LIST macro in SampleDispatcher.cpp (single source of truth)
-    # Ensure CMake reconfigures if SampleDispatcher.cpp is modified (e.g. samples added or removed).
-    set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS "${CMAKE_CURRENT_SOURCE_DIR}/SampleDispatcher.cpp")
-    file(READ ${CMAKE_CURRENT_SOURCE_DIR}/SampleDispatcher.cpp _sample_dispatcher_src)
-    string(REGEX MATCH "FILAMENT_SAMPLES_LIST\\\(V\\\)([^#]+)" _macro_content "${_sample_dispatcher_src}")
-    string(REGEX REPLACE "//[^\n\r]*" "" _macro_content "${_macro_content}")
-    string(REGEX MATCHALL "V\\\([a-zA-Z0-9_]+\\\)" _v_matches "${_macro_content}")
-    set(ANDROID_SAMPLES "")
-    foreach(_match ${_v_matches})
-        string(REGEX REPLACE "V\\\(([a-zA-Z0-9_]+)\\\)" "\\1" _sample_name "${_match}")
-        list(APPEND ANDROID_SAMPLES ${_sample_name})
-    endforeach()
-
-    if (NOT ANDROID_SAMPLES)
-        message(FATAL_ERROR "No samples parsed from FILAMENT_SAMPLES_LIST in SampleDispatcher.cpp")
-    endif()
-
-    add_library(filament-samples STATIC
-        SampleDispatcher.cpp
-        include/samples/SampleDispatcher.h
-    )
-    target_include_directories(filament-samples PUBLIC include)
-    target_link_libraries(filament-samples PRIVATE sample-resources samples-common filamentapp)
-
-    foreach(SAMPLE ${ANDROID_SAMPLES})
-        add_library(obj_${SAMPLE} OBJECT ${SAMPLE}.cpp)
-        target_compile_definitions(obj_${SAMPLE} PRIVATE
-            createSampleApp=create_${SAMPLE}_App
-            createAppParameters=create_${SAMPLE}_AppParameters)
-        target_include_directories(obj_${SAMPLE} PRIVATE ${GENERATION_ROOT} ${FILAMENT}/filament/include ${FILAMENT}/libs/math/include ${FILAMENT}/libs/filameshio/include ${FILAMENT}/libs/ktxreader/include)
-        target_compile_options(obj_${SAMPLE} PRIVATE ${COMPILER_FLAGS})
-        target_link_libraries(obj_${SAMPLE} PRIVATE sample-resources suzanne-resources samples-common filamentapp filament)
-
-        target_sources(filament-samples PRIVATE $<TARGET_OBJECTS:obj_${SAMPLE}>)
-    endforeach()
-
-    target_link_libraries(filament-samples PRIVATE filameshio suzanne-resources ktxreader)
-    target_link_libraries(filament-samples PRIVATE android log)
-
-    install(TARGETS filament-samples ARCHIVE DESTINATION lib/${DIST_DIR})
-    install(TARGETS sample-resources ARCHIVE DESTINATION lib/${DIST_DIR})
-    install(TARGETS suzanne-resources ARCHIVE DESTINATION lib/${DIST_DIR})
-    install(TARGETS samples-common ARCHIVE DESTINATION lib/${DIST_DIR})
-    install(DIRECTORY include/samples DESTINATION include)
 endif()
 
 # ==================================================================================================
@@ -499,13 +372,4 @@ set_target_properties(assets PROPERTIES FOLDER Samples/Assets)
 add_custom_target(envs DEPENDS ${target_envmaps})
 set_target_properties(envs PROPERTIES FOLDER Samples/Assets)
 
-if (WASM)
-    # filament is shared with filament.js, so it must not depend on sample assets here: that would
-    # pull cmgen and the asset copies into every WASM build. The sample that needs them depends on
-    # them instead. --preload-file reads the assets at link time, so they have to be generated by
-    # then. The fonts are copied at configure time, but the IBL is produced by cmgen during the
-    # build.
-    add_dependencies(gltf_viewer assets envs)
-else()
-    add_dependencies(filament textures assets envs)
-endif()
+add_dependencies(filament textures assets envs)

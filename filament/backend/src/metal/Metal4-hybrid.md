@@ -1,21 +1,9 @@
-# Experimental Metal 4 paths
+# Metal 4 backend
 
-`FILAMENT_METAL4_PURE=1` selects the experimental strict Metal 4 driver on a supported device and
-OS. It does not create a Metal 3 command queue; an unmigrated Metal 3 command-buffer path fails
-explicitly instead of silently falling back. MSL libraries and render/compute pipeline states use
-`MTL4Compiler`; resource objects, argument encoders, and specialized `MTLFunction` objects still
-use their common Metal interfaces. This is **not yet a complete production Metal 4 backend**.
-
-`FILAMENT_METAL4_HYBRID=1` selects the older mixed-queue path. Without either switch, the existing
-Metal 3 backend remains the default. The individual hybrid switches
-`FILAMENT_METAL4_HYBRID_RENDER`, `FILAMENT_METAL4_HYBRID_UPLOADS`,
-`FILAMENT_METAL4_HYBRID_MIPMAPS`, `FILAMENT_METAL4_HYBRID_BLITS`, and
-`FILAMENT_METAL4_HYBRID_CV` each accept `1` and can be used independently for testing.
-Enabling hybrid rendering also enables the Metal 4 CV path.
-
-The hybrid driver retains its Metal 3 queue for ordering and fallback. An `MTLEvent` orders work
-across its queues. The first occurrence of each remaining Metal 3 blit category is logged; a managed
-descriptor resource disables hybrid rendering for that driver.
+Metal 4 is the only GPU submission path. It requires macOS 26 or later and a Metal 4-capable GPU.
+No runtime switch is needed. MSL libraries and render/compute pipeline states use `MTL4Compiler`;
+resource objects, argument encoders, and specialized `MTLFunction` objects use the shared Metal
+interfaces. Unsupported configurations are not routed to a second backend.
 
 ## Submission and completion
 
@@ -32,16 +20,14 @@ tested in disposable processes; recovery from an actual GPU failure has not been
 Consecutive driver-thread buffer uploads share one compute encoder and residency set, with
 intra-encoder device-visible barriers for overlapping writes. The batch is submitted before other
 GPU operations and on driver flush, or when it reaches 128 uploads or 16 MiB of staging data.
-The strict mode uses a separate Metal 4 worker queue and waits on the main queue's shared event
-before async uploads. Hybrid worker-thread uploads still use Metal 3, and pending driver uploads
-and their Metal 3 wait are submitted before the worker job is launched.
+Async uploads use a separate Metal 4 worker queue that waits on the main queue's shared event.
+Pending driver uploads are submitted before the worker job is launched.
 
 Eligible texture readbacks use Metal 4 feedback; a separate empty marker is currently submitted
 for each. The readback waits for successful feedback through the preceding copy as well as the
 marker; a reported copy or marker error leaves the CPU output unchanged. The descriptor release
 callback does not carry an error status, so it must not by itself be interpreted as proof of valid
-output after a driver error. Fences also use a Metal 4 marker; hybrid fences still cross the Metal
-3 bridge.
+output after a driver error. Fences also use a Metal 4 marker.
 These markers favor correctness over throughput. Native drawable blits/readbacks use the
 `CAMetalLayer.residencySet` and drawable wait/signal contract. On the tested M6/macOS 27.2, the
 drawable reported managed storage even though the layer-managed residency path passed Metal
@@ -65,22 +51,19 @@ timeline waits on reported errors; production shutdown publishes `SHUTTING_DOWN`
 strict finish enters `WORKLOAD_STALLED` quarantine without fabricating an event signal or resetting
 resource pools. The quarantine is process-lifetime when retirement is not proven, so it is safe but
 not an in-process recovery mechanism. Some platform APIs and pre-existing Metal backend features
-remain unimplemented. Do not treat the strict switch as proof that all Filament workloads or
-platforms are supported.
+remain unimplemented.
 
 ## MetalFX Temporal Denoised
 
 The ordinary Temporal opt-in path is enabled with:
 
 ```text
-FILAMENT_METAL4_PURE=1
 FILAMENT_METAL4_TEMPORAL=1
 ```
 
 The Denoised variant uses:
 
 ```text
-FILAMENT_METAL4_PURE=1
 FILAMENT_METAL4_TEMPORAL_DENOISED=1
 ```
 
@@ -121,13 +104,12 @@ The supported formats are the same as the existing backend:
 
 If CoreVideo cannot create the requested shared mapping, the Metal 4 CV path reports an error
 rather than passing a managed resource to Metal 4. Metal-incompatible CV buffers and formats not
-already supported by the backend are not made compatible by this switch.
+already supported by the backend are not made compatible by this path.
 
 For a focused regression run on a Metal 4-capable macOS host:
 
 ```sh
 MTL_DEBUG_LAYER=1 MTL_SHADER_VALIDATION=1 MTL_SHADER_VALIDATION_REPORT_TO_STDERR=1 \
-FILAMENT_METAL4_HYBRID=1 \
 out/cmake-debug/filament/backend/backend_test_mac -a metal -k \
   --gtest_filter='BackendTest.RenderExternalImage*:BackendTest.ReadExternal420PlanesAfterDestroy:BackendTest.ExternalBGRAReflectsLaterCPUUpdate:BackendTest.ReadConverted420AfterDestroy:BackendTest.RenderToCVPixelBufferSwapChain'
 ```

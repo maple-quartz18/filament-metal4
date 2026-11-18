@@ -43,7 +43,7 @@ class NodeManager;
  * \struct AssetConfigurationExtended AssetLoader.h gltfio/AssetLoader.h
  * \brief extends struct AssetConfiguration
  * Useful if client needs mikktspace tangent space computation.
- * NOTE: Android, iOS, Web are not supported. And only disk-local glTF resources are supported.
+ * Only disk-local glTF resources are supported.
  */
 struct AssetConfigurationExtended {
     //! Optional The same parameter as provided to \struct ResourceConfiguration ResourceLoader.h

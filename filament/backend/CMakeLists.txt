@@ -5,19 +5,6 @@ set(TARGET backend)
 set(PUBLIC_HDR_DIR include)
 set(GENERATION_ROOT ${CMAKE_CURRENT_BINARY_DIR})
 
-option(INSTALL_BACKEND_TEST "Install the backend test library so it can be consumed on iOS" OFF)
-
-# On iOS-family platforms backend_test is opt-in (INSTALL_BACKEND_TEST): it is only useful
-# embedded in a runner app, and ImageExpectations needs std::filesystem, which requires a 13.0+
-# deployment target (the default iOS device floor is 11.0). backend_test links filamat, which
-# already requires 13.0, so this raises no floor that wasn't already implied. Gated on
-# INSTALL_BACKEND_TEST so that default builds keep the 11.0 floor.
-# Like filamat and glslang, this is included before any target is declared: the deployment
-# target is directory-scoped, so in test-runner builds it applies to `backend` as well.
-if (IOS AND INSTALL_BACKEND_TEST)
-    include(${EXTERNAL}/clang/usage_ios_13.cmake)
-endif()
-
 # ==================================================================================================
 # Sources and headers
 # ==================================================================================================
@@ -79,81 +66,6 @@ set(PRIVATE_HDRS
 )
 
 # ==================================================================================================
-# OpenGL / OpenGL ES Sources
-# ==================================================================================================
-
-if (FALSE)
-    list(APPEND SRCS
-            include/backend/platforms/OpenGLPlatform.h
-            src/opengl/BindingMap.h
-            src/opengl/gl_headers.cpp
-            src/opengl/gl_headers.h
-            src/opengl/GLBufferObject.h
-            src/opengl/GLDescriptorSet.cpp
-            src/opengl/GLDescriptorSet.h
-            src/opengl/GLDescriptorSetLayout.h
-            src/opengl/GLTexture.h
-            src/opengl/GLUtils.cpp
-            src/opengl/GLUtils.h
-            src/opengl/GLMemoryMappedBuffer.cpp
-            src/opengl/GLMemoryMappedBuffer.h
-            src/opengl/OpenGLBlobCache.cpp
-            src/opengl/OpenGLBlobCache.h
-            src/opengl/OpenGLContext.cpp
-            src/opengl/OpenGLContext.h
-            src/opengl/OpenGLState.cpp
-            src/opengl/OpenGLState.h
-            src/opengl/OpenGLDriver.cpp
-            src/opengl/OpenGLDriver.h
-            src/opengl/OpenGLDriverFactory.h
-            src/opengl/OpenGLProgram.cpp
-            src/opengl/OpenGLProgram.h
-            src/opengl/OpenGLPlatform.cpp
-            src/opengl/OpenGLTimerQuery.cpp
-            src/opengl/OpenGLTimerQuery.h
-            src/opengl/ShaderCompilerService.cpp
-            src/opengl/ShaderCompilerService.h
-    )
-    if (EGL)
-        list(APPEND SRCS src/opengl/platforms/PlatformEGL.cpp)
-    endif()
-    if (ANDROID)
-        # FIXME: this should be included when we build for JAVA (which is implied by ANDROID)
-        #        but is not specific to ANDROID
-        list(APPEND SRCS src/VirtualMachineEnv.cpp)
-    endif ()
-    if (ANDROID)
-        list(APPEND SRCS src/AndroidNdk.cpp)
-        list(APPEND SRCS src/AndroidNativeWindow.cpp)
-        list(APPEND SRCS src/AndroidSwapChainHelper.cpp)
-        list(APPEND SRCS src/opengl/platforms/ExternalStreamManagerAndroid.cpp)
-        list(APPEND SRCS src/opengl/platforms/PlatformEGLAndroid.cpp)
-    elseif (IOS)
-        list(APPEND SRCS src/opengl/platforms/PlatformCocoaTouchGL.mm)
-        list(APPEND SRCS src/opengl/platforms/CocoaTouchExternalImage.mm)
-    elseif (APPLE)
-        if (FILAMENT_SUPPORTS_OSMESA)
-            list(APPEND SRCS src/opengl/platforms/PlatformOSMesa.cpp)
-        else()
-            list(APPEND SRCS src/opengl/platforms/PlatformCocoaGL.mm)
-            list(APPEND SRCS src/opengl/platforms/CocoaExternalImage.mm)
-        endif()
-    elseif (WASM)
-        list(APPEND SRCS src/opengl/platforms/PlatformWebGL.cpp)
-    elseif (LINUX)
-        if (FILAMENT_SUPPORTS_X11)
-            list(APPEND SRCS src/opengl/platforms/PlatformGLX.cpp)
-        elseif (FILAMENT_SUPPORTS_EGL_ON_LINUX)
-            list(APPEND SRCS src/opengl/platforms/PlatformEGLHeadless.cpp)
-        elseif (FILAMENT_SUPPORTS_OSMESA)
-            list(APPEND SRCS src/opengl/platforms/PlatformOSMesa.cpp)
-        endif()
-    elseif (WIN32)
-        list(APPEND SRCS src/opengl/platforms/PlatformWGL.cpp)
-    endif()
-endif()
-
-# ==================================================================================================
 # Metal Sources
 # ==================================================================================================
 
@@ -163,7 +75,6 @@ if (FILAMENT_SUPPORTS_METAL)
             src/metal/Metal4RenderAdapter.mm
             src/metal/MetalBlitter.mm
             src/metal/MetalBuffer.mm
-            src/metal/MetalBufferPool.mm
             src/metal/MetalContext.mm
             src/metal/MetalDriver.mm
             src/metal/MetalEnums.mm
@@ -176,25 +87,11 @@ if (FILAMENT_SUPPORTS_METAL)
             src/metal/PlatformMetal.mm
     )
 
-    set(METAL_CPP_SRCS
-            src/metal/MetalResourceTracker.cpp
-    )
-
-    list(APPEND SRCS ${METAL_OBJC_SRCS} ${METAL_CPP_SRCS})
-
-    if (IOS)
-        # Objective-C++ sources need an additional compiler flag on iOS to disable exceptions.
-        set_property(SOURCE
-            ${METAL_OBJC_SRCS}
-                src/opengl/platforms/PlatformCocoaTouchGL.mm
-                src/opengl/platforms/CocoaTouchExternalImage.mm
-                src/opengl/platforms/PlatformCocoaGL.mm
-            PROPERTY COMPILE_FLAGS -fno-objc-exceptions)
-    endif()
+    list(APPEND SRCS ${METAL_OBJC_SRCS})
 
     option(FILAMENT_METAL_PROFILING "Enable profiling for the Metal backend" OFF)
     option(FILAMENT_METAL4_TEST_SEAM "Enable Metal 4 feedback fault injection for test builds" OFF)
-    if (FILAMENT_METAL4_TEST_SEAM AND (NOT FILAMENT_BUILD_TESTING OR IOS OR
+    if (FILAMENT_METAL4_TEST_SEAM AND (NOT FILAMENT_BUILD_TESTING OR
             CMAKE_CONFIGURATION_TYPES OR NOT CMAKE_BUILD_TYPE STREQUAL "Debug"))
         message(FATAL_ERROR "FILAMENT_METAL4_TEST_SEAM requires a single-config macOS Debug test build")
     endif()
@@ -229,18 +126,11 @@ target_include_directories(${TARGET}_headers INTERFACE ${PUBLIC_HDR_DIR})
 # Dependencies
 # ==================================================================================================
 
-if (ANDROID)
-    if (FILAMENT_SUPPORTS_OPENGL)
-        target_link_libraries(${TARGET} PUBLIC GLESv3 EGL)
-    endif()
-    target_link_libraries(${TARGET} PUBLIC android)
-endif()
-
 if (FILAMENT_USE_SWIFTSHADER)
     target_link_libraries(${TARGET} PUBLIC ${SWIFTSHADER_VK})
 endif()
 
-if (APPLE AND NOT IOS)
+if (APPLE)
     target_link_libraries(${TARGET} PRIVATE "-framework Cocoa")
     target_link_libraries(${TARGET} PRIVATE "-framework QuartzCore")
 endif()
@@ -252,84 +142,32 @@ if (FILAMENT_USE_ABSEIL_LOGGING)
     target_link_libraries(${TARGET} PRIVATE absl::log)
 endif()
 
-# Android, iOS, and WASM do not use bluegl.
-if(FILAMENT_SUPPORTS_OPENGL AND NOT IOS AND NOT ANDROID AND NOT WASM)
-    target_link_libraries(${TARGET} PRIVATE bluegl)
-endif()
-
 if (FILAMENT_SUPPORTS_METAL)
     target_link_libraries(${TARGET} PUBLIC "-framework Metal -framework CoreVideo -framework MetalFX")
-endif()
-
-if (LINUX)
-    target_link_libraries(${TARGET} PRIVATE dl)
-    if(FILAMENT_SUPPORTS_EGL_ON_LINUX)
-       target_link_libraries(${TARGET} PUBLIC EGL)
-    endif()
 endif()
 
 # ==================================================================================================
 # Compiler flags
 # ==================================================================================================
-if (MSVC)
-    set(OPTIMIZATION_FLAGS
-        /fp:fast
-    )
-elseif(WASM)
-    # Avoid strict-vtable-pointers here, it is broken in WebAssembly.
-    set(OPTIMIZATION_FLAGS -fvisibility-inlines-hidden)
-else()
-    set(OPTIMIZATION_FLAGS
-        -ffast-math
-        -fno-finite-math-only
-        -ffp-contract=fast
-        # TODO: aggressive vectorization is currently broken on Android
-        #        -fslp-vectorize-aggressive
-        -fvisibility-inlines-hidden
-        $<$<CXX_COMPILER_ID:Clang,AppleClang>:-fstrict-vtable-pointers>
-    )
-endif()
-
-set(LINUX_LINKER_OPTIMIZATION_FLAGS
-        -Wl,--exclude-libs,bluegl
+set(OPTIMIZATION_FLAGS
+    -ffast-math
+    -fno-finite-math-only
+    -ffp-contract=fast
+    -fvisibility-inlines-hidden
+    -fstrict-vtable-pointers
 )
-
-if (FILAMENT_SUPPORTS_OSMESA)
-    if (LINUX)
-        set(OSMESA_COMPILE_FLAGS -I${FILAMENT_OSMESA_PATH}/include/GL)
-    elseif (APPLE)
-        set(OSMESA_COMPILE_FLAGS -I${FILAMENT_OSMESA_PATH}/include)
-    endif()
-endif()
-
-if (MSVC)
-    set(FILAMENT_WARNINGS /W3)
-elseif (FILAMENT_USING_GCC)
-    # GCC is not officially supported, so use a weaker set of warnings (incl. not using -Werror)
-    set(FILAMENT_WARNINGS
-            -Wall -Wno-unused-parameter -Wno-missing-field-initializers
-            -Wdeprecated -Wnon-virtual-dtor -Wno-strict-aliasing
-            -Wno-invalid-constexpr -Wno-parentheses -Wno-unused-variable
-    )
-else()
-    set(FILAMENT_WARNINGS
-            -Wall -Wextra -Wno-unused-parameter -Wno-missing-field-initializers
-            -Wextra-semi -Wnewline-eof -Wdeprecated -Wundef
-            -Wgnu-conditional-omitted-operand
-            -Wweak-vtables -Wnon-virtual-dtor -Wclass-varargs -Wimplicit-fallthrough
-            -Wover-aligned -Wreorder-init-list
-            -Werror
-    )
-endif()
-
-if (APPLE)
-    # Turn on Automatic Reference Counting.
-    target_compile_options(${TARGET} PRIVATE "-fobjc-arc")
-endif()
+set(FILAMENT_WARNINGS
+    -Wall -Wextra -Wno-unused-parameter -Wno-missing-field-initializers
+    -Wextra-semi -Wnewline-eof -Wdeprecated -Wundef
+    -Wgnu-conditional-omitted-operand
+    -Wweak-vtables -Wnon-virtual-dtor -Wclass-varargs -Wimplicit-fallthrough
+    -Wover-aligned -Wreorder-init-list
+    -Werror
+)
+target_compile_options(${TARGET} PRIVATE "-fobjc-arc")
 
 target_compile_options(${TARGET} PRIVATE
         ${FILAMENT_WARNINGS}
-        ${OSMESA_COMPILE_FLAGS}
         $<$<CONFIG:Release>:${OPTIMIZATION_FLAGS}>
         $<$<AND:$<PLATFORM_ID:Darwin>,$<CONFIG:Release>>:${DARWIN_OPTIMIZATION_FLAGS}>
 )
@@ -347,9 +185,7 @@ endif()
 # Linker flags
 # ==================================================================================================
 
-target_link_libraries(${TARGET} PRIVATE
-        $<$<AND:$<PLATFORM_ID:Linux>,$<CONFIG:Release>>:${LINUX_LINKER_OPTIMIZATION_FLAGS}>
-)
+
 
 # ==================================================================================================
 # Installation
@@ -363,7 +199,7 @@ install(DIRECTORY ${PUBLIC_HDR_DIR}/backend DESTINATION include)
 # Test
 # ==================================================================================================
 if (FILAMENT_BUILD_TESTING AND FALSE)
-    if (APPLE OR LINUX)
+    if (APPLE)
         set(BACKEND_TEST_SRC
             test/BackendTest.cpp
             test/TrianglePrimitive.cpp
@@ -433,23 +269,13 @@ if (FILAMENT_BUILD_TESTING AND FALSE)
         file(COPY test/expected_images DESTINATION ${CMAKE_CURRENT_BINARY_DIR}/images)
     endif()
 
-    if (APPLE AND (NOT IOS OR INSTALL_BACKEND_TEST))
-        if (NOT IOS)
-            # Uses CVPixelBuffer-backed external images; host-only.
-            # TODO: we should expand this test to Linux and other platforms.
-            list(APPEND BACKEND_TEST_SRC
-                test/test_RenderExternalImage.cpp)
-        endif()
+    if (APPLE)
+        list(APPEND BACKEND_TEST_SRC
+            test/test_RenderExternalImage.cpp)
         add_library(backend_test STATIC ${BACKEND_TEST_SRC})
         target_link_libraries(backend_test PUBLIC ${BACKEND_TEST_LIBS})
         target_compile_options(backend_test PRIVATE "-fobjc-arc")
         target_compile_definitions(backend_test PRIVATE $<$<BOOL:${FILAMENT_METAL4_TEST_SEAM}>:FILAMENT_METAL4_TEST_SEAM>)
-        if (IOS)
-            # Match the backend target: without this, ObjC++ files define __EXCEPTIONS
-            # (via ObjC exceptions) while C++ exceptions are disabled, which breaks
-            # headers like robin-map that key their throw usage off __EXCEPTIONS.
-            target_compile_options(backend_test PRIVATE "-fno-objc-exceptions")
-        endif()
 
         set(BACKEND_TEST_DEPS
                 OSDependent
@@ -458,10 +284,8 @@ if (FILAMENT_BUILD_TESTING AND FALSE)
                 gtest
                 )
 
-        if (NOT IOS)
-            target_link_libraries(backend_test PRIVATE image imageio)
-            list(APPEND BACKEND_TEST_DEPS image)
-        endif()
+        target_link_libraries(backend_test PRIVATE image imageio)
+        list(APPEND BACKEND_TEST_DEPS image)
 
         set(BACKEND_TEST_COMBINED_OUTPUT "${CMAKE_CURRENT_BINARY_DIR}/libbackendtest_combined.a")
         combine_static_libs(backend_test "${BACKEND_TEST_COMBINED_OUTPUT}" "${BACKEND_TEST_DEPS}")
@@ -475,7 +299,7 @@ if (FILAMENT_BUILD_TESTING AND FALSE)
 
         set_target_properties(backend_test PROPERTIES FOLDER Tests)
 
-        if (APPLE AND NOT IOS)
+        if (APPLE)
             add_executable(backend_test_mac test/mac_runner.mm)
             target_link_libraries(backend_test_mac PRIVATE
                     "-framework Metal -framework MetalFX -framework AppKit -framework QuartzCore")
@@ -490,25 +314,10 @@ if (FILAMENT_BUILD_TESTING AND FALSE)
         endif()
     endif()
 
-    if (LINUX)
-        add_executable(backend_test_linux test/linux_runner.cpp ${BACKEND_TEST_SRC})
-        target_link_libraries(backend_test_linux PRIVATE ${BACKEND_TEST_LIBS})
-        set_target_properties(backend_test_linux PROPERTIES FOLDER Tests)
-    endif()
-
-    if (ANDROID)
-        add_executable(test_ThreadPriorityOverride
-                test/test_ThreadPriorityOverride.cpp
-                ${LIBRARIES}/utils/test/test_utils_main.cpp)
-        target_link_libraries(test_ThreadPriorityOverride PRIVATE backend gtest utils android log)
-        target_include_directories(test_ThreadPriorityOverride PRIVATE ${FILAMENT}/filament/backend/src)
-        set_target_properties(test_ThreadPriorityOverride PROPERTIES FOLDER Tests)
-    endif()
 
     # ==================================================================================================
     # Compute tests
     #
-    #if (NOT IOS AND NOT WASM)
     #
     #add_executable(compute_test
     #        test/ComputeTest.cpp
@@ -526,20 +335,13 @@ if (FILAMENT_BUILD_TESTING AND FALSE)
     #
     #endif()
 
-    # ==================================================================================================
-    # Metal utils tests
+endif()
 
-    if (APPLE AND NOT IOS)
-        add_executable(metal_utils_test test/MetalTest.mm)
-
-        target_compile_options(metal_utils_test PRIVATE "-fobjc-arc")
-        target_compile_definitions(metal_utils_test PRIVATE $<$<BOOL:${FILAMENT_METAL4_TEST_SEAM}>:FILAMENT_METAL4_TEST_SEAM>)
-
-        target_link_libraries(metal_utils_test PRIVATE
-                backend
-                gtest
-                )
-
-        set_target_properties(metal_utils_test PROPERTIES FOLDER Tests)
-    endif()
+if (FILAMENT_BUILD_TESTING AND FILAMENT_SUPPORTS_METAL AND APPLE)
+    add_executable(metal_utils_test test/MetalTest.mm)
+    target_compile_options(metal_utils_test PRIVATE "-fobjc-arc")
+    target_compile_definitions(metal_utils_test PRIVATE
+            $<$<BOOL:${FILAMENT_METAL4_TEST_SEAM}>:FILAMENT_METAL4_TEST_SEAM>)
+    target_link_libraries(metal_utils_test PRIVATE backend gtest)
+    set_target_properties(metal_utils_test PROPERTIES FOLDER Tests)
 endif()

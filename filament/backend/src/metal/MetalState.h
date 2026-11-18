@@ -33,6 +33,8 @@
 
 #include <memory>
 
+@class FilamentMetal4RenderEncoder;
+
 namespace filament {
 namespace backend {
 
@@ -511,8 +513,8 @@ public:
         }
     }
     void setBuffer(const id<MTLBuffer> buffer, NSUInteger offset, NSUInteger index);
-    void bindBuffers(id<MTLCommandEncoder> encoder, NSUInteger startIndex);
-#if defined(__MAC_26_0) || defined(__IPHONE_26_0) || defined(__TVOS_26_0)
+    void bindBuffers(FilamentMetal4RenderEncoder* encoder, NSUInteger startIndex);
+#if defined(__MAC_26_0)
     // The caller owns the table and retains all referenced resources until GPU completion.
     void bindArgumentTable(id<MTL4ArgumentTable> table, NSUInteger startIndex)
             API_AVAILABLE(macos(26.0), ios(26.0));

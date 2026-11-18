@@ -35,9 +35,6 @@
 #include <string_view>
 #include <utility>
 
-#ifdef __ANDROID__
-#include <sys/system_properties.h>
-#endif
 
 using namespace utils;
 
@@ -78,11 +75,6 @@ CommandStream::CommandStream(Driver& driver, CircularBuffer& buffer) noexcept
           , mThreadId(ThreadUtils::getThreadId())
 #endif
 {
-#ifdef __ANDROID__
-    char property[PROP_VALUE_MAX];
-    __system_property_get("debug.filament.perfcounters", property);
-    mUsePerformanceCounter = bool(atoi(property));
-#endif
 }
 
 void CommandStream::execute(void* buffer) {

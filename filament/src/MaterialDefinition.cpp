@@ -240,7 +240,7 @@ bool MaterialDefinition::checkSamplerLimits(FEngine& engine) const noexcept {
     DriverApi& driver = engine.getDriverApi();
 
     // A sampler descriptor consumes one texture and one sampler, except for external samplers
-    // whose cost depends on the backend (e.g. 4 textures and 1 sampler on WebGPU).
+    // whose cost depends on the backend.
     struct Usage {
         size_t textures = 0;
         size_t samplers = 0;

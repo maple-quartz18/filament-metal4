@@ -114,9 +114,7 @@ MTLPixelFormat getMetalFormat(MetalContext* context, TextureFormat format) noexc
             }
     }
 
-    if (@available(iOS 13.0, *)) {
-        if (format == TextureFormat::DEPTH16) return MTLPixelFormatDepth16Unorm;
-    }
+    if (format == TextureFormat::DEPTH16) return MTLPixelFormatDepth16Unorm;
 
 #if TARGET_OS_OSX
     if (context->highestSupportedGpuFamily.mac >= 1 &&
@@ -127,8 +125,7 @@ MTLPixelFormat getMetalFormat(MetalContext* context, TextureFormat format) noexc
     }
 #endif
 
-    // Only iOS 13.0 and Apple Silicon support the ASTC HDR profile. Older OS versions fallback to
-    // LDR. The HDR profile is a superset of the LDR profile.
+    // Apple Silicon supports the ASTC HDR profile. The HDR profile is a superset of the LDR profile.
     if (context->highestSupportedGpuFamily.apple >= 2) {
         // sRGB ASTC shares the LDR family requirement; the GPU decodes sRGB on sample.
         switch (format) {
@@ -148,8 +145,7 @@ MTLPixelFormat getMetalFormat(MetalContext* context, TextureFormat format) noexc
             case TextureFormat::SRGB8_ALPHA8_ASTC_12x12: return MTLPixelFormatASTC_12x12_sRGB;
             default: break;
         }
-        if (@available(iOS 13, *)) {
-            switch (format) {
+        switch (format) {
                 case TextureFormat::RGBA_ASTC_4x4: return MTLPixelFormatASTC_4x4_HDR;
                 case TextureFormat::RGBA_ASTC_5x4: return MTLPixelFormatASTC_5x4_HDR;
                 case TextureFormat::RGBA_ASTC_5x5: return MTLPixelFormatASTC_5x5_HDR;
@@ -183,7 +179,6 @@ MTLPixelFormat getMetalFormat(MetalContext* context, TextureFormat format) noexc
                 case TextureFormat::RGBA_ASTC_12x10: return MTLPixelFormatASTC_12x10_LDR;
                 case TextureFormat::RGBA_ASTC_12x12: return MTLPixelFormatASTC_12x12_LDR;
                 default: break;
-            }
         }
     }
 

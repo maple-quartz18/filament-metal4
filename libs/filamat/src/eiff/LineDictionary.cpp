@@ -31,7 +31,7 @@
  * Triple-Stream Topology (Base + String Extension + Numeric Literal):
  * Achieving the lowest uncompressed RAM footprint requires
  * aggressively splitting strings based on a broad set of keywords. However, ZLib
- * (used in Android `.aar` packaging) inherently struggles with fragmented token
+ * (used in packaged binary distributions) inherently struggles with fragmented token
  * layouts. When strings are highly fragmented, ZLib loses predictive "sliding
  * window" sequence continuity. Generating unique String Dictionary ID hashes for 
  * every dynamic numerical variable prevents cross-shader Zlib ZIP deduplication.

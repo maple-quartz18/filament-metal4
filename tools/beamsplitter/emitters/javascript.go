@@ -161,10 +161,8 @@ func createJsCodeGenerator(namespace string) func(*os.File, string, db.TypeDefin
 	// These template extensions are used to transmogrify C++ symbols and value literals into
 	// JavaScript. We mostly don't need to do anything since the parser has already done some
 	// massaging and verification (e.g. it removed the trailing "f" from floating point literals).
-	// However enums need some special care here. Emscripten bindings are flat, so our own
-	// convention is to use $ for the scoping delimiter, which is a legal symbol character in JS.
-	// However we still use . to separate the enum value from the enum type, because emscripten has
-	// first-class support for class enums.
+	// Enums need special handling: use $ for the scoping delimiter, which is legal in JS,
+	// while retaining . between the enum value and enum type.
 	customExtensions := template.FuncMap{
 		"qualifiedtype": func(typename string) string {
 			typename = strings.ReplaceAll(typename, "::", "$")

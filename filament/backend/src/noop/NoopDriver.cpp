@@ -44,11 +44,7 @@ Dispatcher NoopDriver::getDispatcher() const noexcept {
 }
 
 ShaderModel NoopDriver::getShaderModel() const noexcept {
-#if defined(__ANDROID__) || defined(FILAMENT_IOS) || defined(__EMSCRIPTEN__)
-    return ShaderModel::MOBILE;
-#else
     return ShaderModel::DESKTOP;
-#endif
 }
 
 utils::FixedCapacityVector<ShaderLanguage> NoopDriver::getShaderLanguages(

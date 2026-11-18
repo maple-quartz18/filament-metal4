@@ -156,27 +156,6 @@ find_package(WebP)
 
 which will define the CMake variables WebP_INCLUDE_DIRS and WebP_LIBRARIES.
 
-## Gradle
-
-The support for Gradle is minimal: it only helps you compile libwebp, cwebp and
-dwebp and webpmux_example.
-
-Prerequisites: a compiler (e.g., gcc with autotools) and gradle.
-
-On a Debian-like system the following should install everything you need for a
-minimal build:
-
-```shell
-$ sudo apt-get install build-essential gradle
-```
-
-When building from git sources, you will need to run the Gradle wrapper with the
-appropriate target, e.g. :
-
-```shell
-./gradlew buildAllExecutables
-```
-
 ## SWIG bindings
 
 To generate language bindings from swig/libwebp.swig at least swig-1.3
@@ -213,19 +192,8 @@ WebPEncodeLosslessBGR
 See also the [swig documentation](../swig/README.md) for more detailed build
 instructions and usage examples.
 
-### Java bindings
-
-To build the swig-generated JNI wrapper code at least JDK-1.5 (or equivalent) is
-necessary for enum support. The output is intended to be a shared object / DLL
-that can be loaded via `System.loadLibrary("webp_jni")`.
-
 ### Python bindings
 
 To build the swig-generated Python extension code at least Python 2.6 is
 required. Python < 2.6 may build with some minor changes to libwebp.swig or the
 generated code, but is untested.
-
-## Javascript decoder
-
-Libwebp can be compiled into a JavaScript decoder using Emscripten and CMake.
-See the [corresponding documentation](../webp_js/README.md)

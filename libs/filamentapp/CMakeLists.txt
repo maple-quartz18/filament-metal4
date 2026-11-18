@@ -8,29 +8,10 @@ endif()
 set(TARGET filamentapp)
 set(PUBLIC_HDR_DIR include)
 
-# MeshAssimp depends on assimp and on filamat, neither of which is available for WASM. The samples
-# that use it are host-only anyway.
-if (WASM)
-    set(FILAMENTAPP_HAS_ASSIMP FALSE)
-else()
-    set(FILAMENTAPP_HAS_ASSIMP TRUE)
-endif()
+set(FILAMENTAPP_HAS_ASSIMP TRUE)
 
-# SDL and the civetweb-based remote web UI are desktop-only. ImGui, on the other hand, is also
-# needed for WASM: batch (automation) mode is driven from the ImGui callback.
-if (IS_HOST_PLATFORM)
-    set(FILAMENTAPP_HAS_SDL TRUE)
-    set(FILAMENTAPP_HAS_WEB_UI TRUE)
-else()
-    set(FILAMENTAPP_HAS_SDL FALSE)
-    set(FILAMENTAPP_HAS_WEB_UI FALSE)
-endif()
-
-if (IS_HOST_PLATFORM OR WASM)
-    set(FILAMENTAPP_HAS_IMGUI TRUE)
-else()
-    set(FILAMENTAPP_HAS_IMGUI FALSE)
-endif()
+# ImGui is used by the desktop application and sample tooling.
+set(FILAMENTAPP_HAS_IMGUI TRUE)
 
 set(ROOT_DIR ${CMAKE_CURRENT_SOURCE_DIR}/..)
 set(GENERATION_ROOT ${CMAKE_CURRENT_BINARY_DIR})
@@ -54,9 +35,12 @@ set(PUBLIC_HDRS
         include/filamentapp/HeadlessDisplayManager.h
         include/filamentapp/IBL.h
         include/filamentapp/IcoSphere.h
-        include/filamentapp/NativeWindowHelper.h
         include/filamentapp/Sphere.h
 )
+
+if (APPLE)
+    list(APPEND PUBLIC_HDRS include/filamentapp/MacDisplayManager.h)
+endif()
 
 set(SRCS
         src/Cube.cpp
@@ -86,24 +70,8 @@ if (FILAMENTAPP_HAS_ASSIMP)
     )
 endif()
 
-if (IS_HOST_PLATFORM)
-    list(APPEND PUBLIC_HDRS
-            include/filamentapp/SDLDisplayManager.h
-            include/filamentapp/HtmlDisplayManager.h
-    )
-    list(APPEND SRCS
-            src/display_managers/SDLDisplayManager.cpp
-            src/display_managers/HtmlDisplayManager.cpp
-    )
-endif()
-
-if (WASM)
-    list(APPEND PUBLIC_HDRS
-            include/filamentapp/EmscriptenDisplayManager.h
-    )
-    list(APPEND SRCS
-            src/display_managers/EmscriptenDisplayManager.cpp
-    )
+if (APPLE)
+    list(APPEND SRCS src/display_managers/MacDisplayManager.mm)
 endif()
 
 set(LIBS
@@ -138,7 +106,6 @@ if (IS_HOST_PLATFORM)
     list(APPEND LIBS
         civetweb
         imageio
-        sdl2
     )
 endif()
 
@@ -150,22 +117,7 @@ set(MATERIAL_SRCS
 )
 
 if (APPLE)
-    list(APPEND SRCS src/display_managers/NativeWindowHelperCocoa.mm)
     list(APPEND LIBS "-framework Cocoa -framework QuartzCore")
-endif()
-
-if (LINUX)
-    list(APPEND SRCS src/display_managers/NativeWindowHelperLinux.cpp)
-endif()
-
-if (WIN32)
-    list(APPEND SRCS src/display_managers/NativeWindowHelperWindows.cpp)
-
-
-    list(APPEND LIBS sdl2main)
-endif()
-
-if (ANDROID)
 endif()
 
 # ==================================================================================================
@@ -224,35 +176,6 @@ add_custom_command(OUTPUT ${DUMMY_SRC} COMMAND echo "//" > ${DUMMY_SRC})
 add_library(filamentapp-resources ${DUMMY_SRC} ${RESGEN_SOURCE})
 set_target_properties(filamentapp-resources PROPERTIES FOLDER Samples/Resources)
 
-# Web Display Manager resources
-set(WEB_RESOURCE_DIR "${GENERATION_ROOT}/generated/web_resources")
-file(MAKE_DIRECTORY ${WEB_RESOURCE_DIR})
-
-set(WEB_RESOURCE_BINS
-        ${CMAKE_CURRENT_SOURCE_DIR}/src/display_managers/web/index.html
-        ${CMAKE_CURRENT_SOURCE_DIR}/src/display_managers/web/style.css
-        ${CMAKE_CURRENT_SOURCE_DIR}/src/display_managers/web/app.js
-)
-
-get_resgen_vars(${WEB_RESOURCE_DIR} filamentapp_web_resources)
-
-add_custom_command(
-        OUTPUT ${RESGEN_OUTPUTS}
-        COMMAND resgen -t ${RESGEN_FLAGS} ${WEB_RESOURCE_BINS}
-        DEPENDS resgen ${WEB_RESOURCE_BINS}
-        COMMENT "Bundling display manager web resources"
-)
-
-if (DEFINED RESGEN_SOURCE_FLAGS)
-    set_source_files_properties(${RESGEN_SOURCE} PROPERTIES COMPILE_FLAGS ${RESGEN_SOURCE_FLAGS})
-endif()
-
-set(WEB_DUMMY_SRC "${WEB_RESOURCE_DIR}/dummy.c")
-add_custom_command(OUTPUT ${WEB_DUMMY_SRC} COMMAND echo "//" > ${WEB_DUMMY_SRC})
-
-add_library(filamentapp-web-resources ${WEB_DUMMY_SRC} ${RESGEN_SOURCE})
-set_target_properties(filamentapp-web-resources PROPERTIES FOLDER Samples/Resources)
-
 # ==================================================================================================
 # Include and target definitions
 # ==================================================================================================
@@ -261,11 +184,7 @@ include_directories(${PUBLIC_HDR_DIR})
 
 add_library(${TARGET} STATIC ${PUBLIC_HDRS} ${SRCS})
 
-if (IS_HOST_PLATFORM)
-    target_link_libraries(${TARGET} PUBLIC ${LIBS} filamentapp-resources filamentapp-web-resources)
-else()
-    target_link_libraries(${TARGET} PUBLIC ${LIBS} filamentapp-resources)
-endif()
+target_link_libraries(${TARGET} PUBLIC ${LIBS} filamentapp-resources)
 
 target_include_directories(${TARGET} PUBLIC ${PUBLIC_HDR_DIR})
 set_target_properties(${TARGET} PROPERTIES FOLDER Libs)
@@ -284,22 +203,13 @@ endif()
 # Compiler flags
 # ==================================================================================================
 
-if (MSVC)
-else()
-    target_compile_options(${TARGET} PRIVATE -Wno-deprecated-register)
-endif()
+target_compile_options(${TARGET} PRIVATE -Wno-deprecated-register)
 
 if (FILAMENTAPP_HAS_ASSIMP)
     target_compile_definitions(${TARGET} PRIVATE FILAMENTAPP_HAS_ASSIMP)
 endif()
 if (FILAMENTAPP_HAS_IMGUI)
     target_compile_definitions(${TARGET} PRIVATE FILAMENTAPP_HAS_IMGUI)
-endif()
-if (FILAMENTAPP_HAS_SDL)
-    target_compile_definitions(${TARGET} PRIVATE FILAMENTAPP_HAS_SDL)
-endif()
-if (FILAMENTAPP_HAS_WEB_UI)
-    target_compile_definitions(${TARGET} PRIVATE FILAMENTAPP_HAS_WEB_UI)
 endif()
 
 

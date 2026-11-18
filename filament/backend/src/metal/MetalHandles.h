@@ -157,7 +157,7 @@ public:
     bool isHeadlessSurface() const { return type == SwapChainType::HEADLESS; }
     bool isNativeSurface() const { return type == SwapChainType::CAMETALLAYER; }
 
-#if defined(__MAC_26_0) || defined(__IPHONE_26_0) || defined(__TVOS_26_0)
+#if defined(__MAC_26_0)
     API_AVAILABLE(macos(26.0), ios(26.0))
     id<CAMetalDrawable> getMetal4Drawable() const noexcept { return drawable; }
     API_AVAILABLE(macos(26.0), ios(26.0))
@@ -180,7 +180,7 @@ private:
 
     void scheduleFrameScheduledCallback(int64_t presentationTimeNs);
     void scheduleFrameCompletedCallback();
-#if defined(__MAC_26_0) || defined(__IPHONE_26_0) || defined(__TVOS_26_0)
+#if defined(__MAC_26_0)
     API_AVAILABLE(macos(26.0), ios(26.0))
     void finishMetal4Drawable() noexcept;
     bool metal4DrawableUsed = false;
@@ -334,7 +334,7 @@ struct PixelBufferShape {
             MTLSize size, uint32_t byteOffset);
 };
 
-#if defined(__MAC_26_0) || defined(__IPHONE_26_0) || defined(__TVOS_26_0)
+#if defined(__MAC_26_0)
 class API_AVAILABLE(macos(26.0), ios(26.0)) Metal4CommandBatch;
 #endif
 
@@ -371,9 +371,9 @@ public:
 
     std::shared_ptr<MetalExternalImage> getExternalImage() const noexcept { return externalImage; }
 
-    void loadImage(id<MTLCommandBuffer> cmdBuffer, uint32_t level, MTLRegion region,
+    void loadImage(uint32_t level, MTLRegion region,
             PixelBufferDescriptor& p) noexcept;
-#if defined(__MAC_26_0) || defined(__IPHONE_26_0) || defined(__TVOS_26_0)
+#if defined(__MAC_26_0)
     API_AVAILABLE(macos(26.0), ios(26.0))
     bool encodeMetal4Upload(Metal4CommandBatch& batch, uint32_t level, MTLRegion region,
             PixelBufferDescriptor& data) noexcept;
@@ -402,11 +402,11 @@ public:
     MTLPixelFormat devicePixelFormat;
 
 private:
-    void loadSlice(id<MTLCommandBuffer> cmdBuffer, uint32_t level, MTLRegion region,
+    void loadSlice(uint32_t level, MTLRegion region,
             uint32_t byteOffset, uint32_t slice, PixelBufferDescriptor const& data) noexcept;
-    void loadWithCopyBuffer(id<MTLCommandBuffer> cmdBuffer, uint32_t level, uint32_t slice,
+    void loadWithCopyBuffer(uint32_t level, uint32_t slice,
             MTLRegion region, PixelBufferDescriptor const& data, const PixelBufferShape& shape);
-    void loadWithBlit(id<MTLCommandBuffer> cmdBuffer, uint32_t level, uint32_t slice,
+    void loadWithBlit(uint32_t level, uint32_t slice,
             MTLRegion region, PixelBufferDescriptor const& data, const PixelBufferShape& shape);
 
     id<MTLTexture> texture = nil;
@@ -434,7 +434,7 @@ public:
     explicit MetalRenderTarget(MetalContext* context)
             : HwRenderTarget(0, 0), context(context), defaultRenderTarget(true) {}
 
-    void setUpRenderPassAttachments(MTLRenderPassDescriptor* descriptor, const RenderPassParams& params);
+    void setUpRenderPassAttachments(MTL4RenderPassDescriptor* descriptor, const RenderPassParams& params);
 
     bool involvesAbandonedSwapChain() const noexcept;
     bool isDefaultRenderTarget() const noexcept { return defaultRenderTarget; }
@@ -508,10 +508,10 @@ public:
 
     FenceStatus wait(uint64_t timeoutNs);
 
-    API_AVAILABLE(ios(12.0))
+    API_AVAILABLE(macos(12.0))
     typedef void (^MetalFenceSignalBlock)(id<MTLSharedEvent>, uint64_t value);
 
-    API_AVAILABLE(ios(12.0))
+    API_AVAILABLE(macos(12.0))
     void onSignal(MetalFenceSignalBlock block);
 
     void cancel();
@@ -525,9 +525,9 @@ private:
     };
     std::shared_ptr<State> state { std::make_shared<State>() };
 
-    // MTLSharedEvent is only available on iOS 12.0 and above.
+    // MTLSharedEvent is available on macOS 12.0 and above.
     // The availability annotation ensures we wrap all usages of event in an @availability check.
-    API_AVAILABLE(ios(12.0))
+    API_AVAILABLE(macos(12.0))
     id<MTLSharedEvent> event = nil;
 
     uint64_t value;
@@ -543,7 +543,6 @@ struct MetalTimerQuery : public HwTimerQuery {
     struct Status {
         std::atomic<bool> available {false};
         std::atomic<bool> failed {false};
-        std::atomic<uint64_t> startNs {0};     // GPUStartTime of the begin command buffer
         std::atomic<uint64_t> elapsedNs {0};   // only valid if available is true
     };
 
@@ -608,8 +607,6 @@ struct MetalDescriptorSet : public HwDescriptorSet {
     tsl::robin_map<descriptor_binding_t, BufferBinding> buffers;
     tsl::robin_map<descriptor_binding_t, TextureBinding> textures;
 
-    std::vector<id<MTLResource>> vertexResources;
-    std::vector<id<MTLResource>> fragmentResources;
 
     std::vector<std::shared_ptr<MetalExternalImage>> externalImages;
 

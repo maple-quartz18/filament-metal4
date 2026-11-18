@@ -32,12 +32,8 @@
 #include <fstream>
 #include <vector>
 
-#ifndef FILAMENT_IOS
-
 #include <imageio/ImageEncoder.h>
 #include <image/ColorTransform.h>
-
-#endif
 
 namespace test {
 
@@ -203,10 +199,6 @@ TEST_F(BlitTest, DifferentSizedSwapChainsUseReadSurfaceCoordinates) {
 TEST_F(BlitTest, Metal4CopyBetweenNativeSwapChains) {
     SKIP_IF_NOT(Backend::METAL, "This exercises Metal drawable residency.");
     SKIP_IF(SkipEnvironment(Headless(), Backend::METAL), "Requires a native drawable.");
-    const char* pure = std::getenv("FILAMENT_METAL4_PURE");
-    if (!pure || std::strcmp(pure, "1") != 0) {
-        GTEST_SKIP() << "Requires the strict Metal 4 backend.";
-    }
     auto& api = getDriverApi();
     auto source = addCleanup(createSwapChain());
     auto destination = addCleanup(createSwapChain());

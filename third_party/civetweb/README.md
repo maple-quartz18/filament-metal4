@@ -97,8 +97,7 @@ simplicity by a carefully selected list of features:
   it changed the licence from MIT to commercial + GPL. A lot of enhancements
   have been added since that time, see
   [RELEASE_NOTES.md](https://github.com/civetweb/civetweb/blob/master/RELEASE_NOTES.md).
-- Works on Windows, Mac, Linux, UNIX, iPhone, Android, Buildroot, and many
-  other platforms.
+- Works on Windows, Mac, Linux, UNIX, Buildroot, and many other platforms.
 - Scripting and database support (Lua scripts, Lua Server Pages, CGI + SQLite
   database, Server side javascript).
   This provides a ready to go, powerful web development platform in a one
@@ -173,4 +172,3 @@ A list of authors can be found in [CREDITS.md](https://github.com/civetweb/civet
 Using the CivetWeb project ensures the MIT licenses terms are applied and
 GPL cannot be imposed on any of this code, as long as it is sourced from
 here. This code will remain free with the MIT license protection.
-

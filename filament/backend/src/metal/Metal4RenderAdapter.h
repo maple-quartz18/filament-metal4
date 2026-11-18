@@ -22,29 +22,51 @@
 #import <Metal/Metal.h>
 #import <QuartzCore/CAMetalLayer.h>
 
-#if defined(__MAC_26_0) || defined(__IPHONE_26_0) || defined(__TVOS_26_0)
+// Owns a native render encoder and its argument tables, transient data, and residency.
+@interface FilamentMetal4RenderEncoder : NSObject
+@property (nonatomic, copy) NSString* label;
+- (filament::backend::Metal4CommandBatch*)batch;
+- (void)setViewport:(MTLViewport)viewport;
+- (void)setScissorRect:(MTLScissorRect)rect;
+- (void)setCullMode:(MTLCullMode)mode;
+- (void)setFrontFacingWinding:(MTLWinding)winding;
+- (void)setDepthClipMode:(MTLDepthClipMode)mode;
+- (void)setDepthBias:(float)bias slopeScale:(float)slope clamp:(float)clamp;
+- (void)setStencilFrontReferenceValue:(uint32_t)front backReferenceValue:(uint32_t)back;
+- (void)setRenderPipelineState:(id<MTLRenderPipelineState>)pipeline;
+- (void)setDepthStencilState:(id<MTLDepthStencilState>)state;
+- (void)setVertexBuffer:(id<MTLBuffer>)buffer offset:(NSUInteger)offset atIndex:(NSUInteger)index;
+- (void)setFragmentBuffer:(id<MTLBuffer>)buffer offset:(NSUInteger)offset atIndex:(NSUInteger)index;
+- (void)setVertexBufferOffset:(NSUInteger)offset atIndex:(NSUInteger)index;
+- (void)setFragmentBufferOffset:(NSUInteger)offset atIndex:(NSUInteger)index;
+- (void)setVertexBytes:(const void*)bytes length:(NSUInteger)length atIndex:(NSUInteger)index;
+- (void)setFragmentBytes:(const void*)bytes length:(NSUInteger)length atIndex:(NSUInteger)index;
+- (void)setFragmentTexture:(id<MTLTexture>)texture atIndex:(NSUInteger)index;
+- (void)setFragmentSamplerState:(id<MTLSamplerState>)sampler atIndex:(NSUInteger)index;
+- (void)drawPrimitives:(MTLPrimitiveType)type vertexStart:(NSUInteger)start
+           vertexCount:(NSUInteger)count instanceCount:(NSUInteger)instances;
+- (void)drawPrimitives:(MTLPrimitiveType)type vertexStart:(NSUInteger)start
+           vertexCount:(NSUInteger)count;
+- (void)drawIndexedPrimitives:(MTLPrimitiveType)type indexCount:(NSUInteger)count
+                    indexType:(MTLIndexType)indexType indexBuffer:(id<MTLBuffer>)buffer
+            indexBufferOffset:(NSUInteger)offset instanceCount:(NSUInteger)instances;
+- (void)endEncoding;
+@end
+
 namespace filament::backend {
 
 struct MetalContext;
 
-// Transitional adapter for the subset of Metal 3 render-encoder calls used by MetalDriver.
 // For drawable-backed passes the caller supplies the drawable and its layer-owned residency set.
-API_AVAILABLE(macos(26.0), ios(26.0))
-id<MTLRenderCommandEncoder> createMetal4HybridRenderEncoder(
-        MetalContext& context, MTLRenderPassDescriptor* descriptor,
+FilamentMetal4RenderEncoder* createMetal4RenderEncoder(
+        MetalContext& context, MTL4RenderPassDescriptor* descriptor,
         id<CAMetalDrawable> drawable, id<MTLResidencySet> drawableResidency) noexcept;
 
 // Encodes into an existing batch without submitting it; safe for a worker-owned batch.
-API_AVAILABLE(macos(26.0), ios(26.0))
-id<MTLRenderCommandEncoder> createMetal4BatchRenderEncoder(
-        MetalContext& context, MTLRenderPassDescriptor* descriptor,
+FilamentMetal4RenderEncoder* createMetal4BatchRenderEncoder(
+        MetalContext& context, MTL4RenderPassDescriptor* descriptor,
         Metal4CommandBatch& batch) noexcept;
 
-// Returns the active batch only for our transitional adapter.
-API_AVAILABLE(macos(26.0), ios(26.0))
-Metal4CommandBatch* getMetal4RenderBatch(id<MTLRenderCommandEncoder> encoder) noexcept;
-
 } // namespace filament::backend
-#endif
 
 #endif // TNT_METAL4RENDERADAPTER_H

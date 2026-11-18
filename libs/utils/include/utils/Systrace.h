@@ -43,9 +43,7 @@
 #define FILAMENT_APPLE_SYSTRACE 0
 #endif
 
-#if defined(__ANDROID__)
-#include <utils/android/Systrace.h>
-#elif defined(__APPLE__) && FILAMENT_APPLE_SYSTRACE
+#if defined(__APPLE__) && FILAMENT_APPLE_SYSTRACE
 #include <utils/darwin/Systrace.h>
 #else
 
@@ -62,6 +60,6 @@
 #define SYSTRACE_VALUE32(name, val)
 #define SYSTRACE_VALUE64(name, val)
 
-#endif // ANDROID
+#endif
 
 #endif // TNT_UTILS_SYSTRACE_H

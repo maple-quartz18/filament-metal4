@@ -347,27 +347,6 @@ EOF
     "${LIBWEBP_ROOT}/gradlew" -p "${LIBWEBP_ROOT}" buildAllExecutables
     exit 0
     ;;
-  wasm)
-    grep -m 1 -q WEBP_ENABLE_WASM "${LIBWEBP_ROOT}/CMakeLists.txt" || exit 0
-    opts+=("-DCMAKE_C_COMPILER=clang" "-DWEBP_ENABLE_WASM=ON")
-    opts+=("-DWEBP_BUILD_CWEBP=ON" "-DWEBP_BUILD_DWEBP=ON")
-    case "${BUILD_TYPE}" in
-      *debug) opts+=("-DCMAKE_BUILD_TYPE=Debug") ;;
-      *) opts+=("-DCMAKE_BUILD_TYPE=RelWithDebInfo") ;;
-    esac
-    cd "${BUILD_DIR}"
-    cmake "${opts[@]}" "${LIBWEBP_ROOT}"
-    make VERBOSE=1 -j
-    mkdir examples
-    case "${BUILD_TYPE}" in
-      static)
-        mkdir -p examples
-        cp [cd]webp examples
-        ;;
-      *) ;;  # Skip configuration
-    esac
-    exit 0
-    ;;
   *)
     log_err "Invalid TARGET"
     usage

@@ -355,7 +355,6 @@ samples::SampleParameters createAppParameters() {
     };
 }
 
-#ifndef __ANDROID__
 int main(int argc, char** argv) {
     SampleConfig config;
     config.title = "rendertarget";
@@ -370,4 +369,3 @@ int main(int argc, char** argv) {
 
     return 0;
 }
-#endif

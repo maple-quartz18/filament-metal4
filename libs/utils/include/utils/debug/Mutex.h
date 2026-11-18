@@ -22,11 +22,7 @@
 
 #include <atomic>
 
-#if defined(__ANDROID__)
-#include <utils/linux/Mutex.h>
-#else
 #include <utils/generic/Mutex.h>
-#endif
 
 namespace utils::debug {
 
@@ -45,22 +41,13 @@ public:
     CallStack const& getCreationStack() const noexcept;
     void ensureCreationStackCaptured() const noexcept;
 
-#if defined(__ANDROID__)
-    linuxutil::Mutex& getUnderlyingMutex() noexcept { return mUnderlying; }
-    linuxutil::Mutex const& getUnderlyingMutex() const noexcept { return mUnderlying; }
-#else
     generic::Mutex& getUnderlyingMutex() noexcept { return mUnderlying; }
     generic::Mutex const& getUnderlyingMutex() const noexcept { return mUnderlying; }
-#endif
 
 private:
     friend class Condition;
 
-#if defined(__ANDROID__)
-    linuxutil::Mutex mUnderlying;
-#else
     generic::Mutex mUnderlying;
-#endif
 
     mutable CallStack mCreationStack;
     mutable std::atomic<bool> mCreationCaptured = { false };

@@ -78,7 +78,7 @@ constexpr inline MTLVertexFormat getMetalFormat(ElementType type, bool normalize
     if (normalized) {
         switch (type) {
             // Single Component Types
-#if MAC_OS_X_VERSION_MAX_ALLOWED > 101300 || __IPHONE_OS_VERSION_MAX_ALLOWED > 110000
+#if MAC_OS_X_VERSION_MAX_ALLOWED > 101300
             case ElementType::BYTE: return MTLVertexFormatCharNormalized;
             case ElementType::UBYTE: return MTLVertexFormatUCharNormalized;
             case ElementType::SHORT: return MTLVertexFormatShortNormalized;
@@ -106,7 +106,7 @@ constexpr inline MTLVertexFormat getMetalFormat(ElementType type, bool normalize
     }
     switch (type) {
         // Single Component Types
-#if MAC_OS_X_VERSION_MAX_ALLOWED > 101300 || __IPHONE_OS_VERSION_MAX_ALLOWED > 110000
+#if MAC_OS_X_VERSION_MAX_ALLOWED > 101300
         case ElementType::BYTE: return MTLVertexFormatChar;
         case ElementType::UBYTE: return MTLVertexFormatUChar;
         case ElementType::SHORT: return MTLVertexFormatShort;
@@ -200,12 +200,10 @@ inline MTLPixelFormat getMetalFormatLinear(MTLPixelFormat format) {
         case MTLPixelFormatRG8Unorm_sRGB: return MTLPixelFormatRG8Unorm;
         case MTLPixelFormatRGBA8Unorm_sRGB: return MTLPixelFormatRGBA8Unorm;
         case MTLPixelFormatBGRA8Unorm_sRGB: return MTLPixelFormatBGRA8Unorm;
-#if !defined(FILAMENT_IOS)
         case MTLPixelFormatBC1_RGBA_sRGB: return MTLPixelFormatBC1_RGBA;
         case MTLPixelFormatBC2_RGBA_sRGB: return MTLPixelFormatBC2_RGBA;
         case MTLPixelFormatBC3_RGBA_sRGB: return MTLPixelFormatBC3_RGBA;
         case MTLPixelFormatBC7_RGBAUnorm_sRGB: return MTLPixelFormatBC7_RGBAUnorm;
-#endif
         default: break;
     }
     switch (format) {
@@ -223,10 +221,6 @@ inline MTLPixelFormat getMetalFormatLinear(MTLPixelFormat format) {
         case MTLPixelFormatASTC_10x10_sRGB: return MTLPixelFormatASTC_10x10_LDR;
         case MTLPixelFormatASTC_12x10_sRGB: return MTLPixelFormatASTC_12x10_LDR;
         case MTLPixelFormatASTC_12x12_sRGB: return MTLPixelFormatASTC_12x12_LDR;
-        case MTLPixelFormatPVRTC_RGB_2BPP_sRGB: return MTLPixelFormatPVRTC_RGB_2BPP;
-        case MTLPixelFormatPVRTC_RGB_4BPP_sRGB: return MTLPixelFormatPVRTC_RGB_4BPP;
-        case MTLPixelFormatPVRTC_RGBA_2BPP_sRGB: return MTLPixelFormatPVRTC_RGBA_2BPP;
-        case MTLPixelFormatPVRTC_RGBA_4BPP_sRGB: return MTLPixelFormatPVRTC_RGBA_4BPP;
         case MTLPixelFormatEAC_RGBA8_sRGB: return MTLPixelFormatEAC_RGBA8;
         case MTLPixelFormatETC2_RGB8_sRGB: return MTLPixelFormatETC2_RGB8;
         case MTLPixelFormatETC2_RGB8A1_sRGB: return MTLPixelFormatETC2_RGB8A1;
@@ -285,9 +279,7 @@ constexpr inline bool isMetalFormatDepth(MTLPixelFormat format) {
         case MTLPixelFormatDepth16Unorm:
         case MTLPixelFormatDepth32Float:
         case MTLPixelFormatDepth32Float_Stencil8:
-#if !defined(FILAMENT_IOS)
         case MTLPixelFormatDepth24Unorm_Stencil8:
-#endif
             return true;
 
         default:
@@ -300,10 +292,8 @@ constexpr inline bool isMetalFormatStencil(MTLPixelFormat format) {
         case MTLPixelFormatStencil8:
         case MTLPixelFormatDepth32Float_Stencil8:
         case MTLPixelFormatX32_Stencil8:
-#if !defined(FILAMENT_IOS)
         case MTLPixelFormatDepth24Unorm_Stencil8:
         case MTLPixelFormatX24_Stencil8:
-#endif
             return true;
 
         default:
@@ -444,7 +434,7 @@ constexpr inline MTLCompareFunction getCompareFunction(SamplerCompareFunc compar
     }
 }
 
-API_AVAILABLE(ios(13.0))
+API_AVAILABLE(macos(13.0))
 constexpr inline MTLTextureSwizzle getSwizzle(TextureSwizzle swizzle) {
     switch (swizzle) {
         case TextureSwizzle::SUBSTITUTE_ZERO:
@@ -462,7 +452,7 @@ constexpr inline MTLTextureSwizzle getSwizzle(TextureSwizzle swizzle) {
     }
 }
 
-API_AVAILABLE(ios(13.0))
+API_AVAILABLE(macos(13.0))
 inline MTLTextureSwizzleChannels getSwizzleChannels(TextureSwizzle r, TextureSwizzle g, TextureSwizzle b,
         TextureSwizzle a) {
     return MTLTextureSwizzleChannelsMake(getSwizzle(r), getSwizzle(g), getSwizzle(b),

@@ -22,6 +22,7 @@
 - 使用 `MTL4Compiler` 编译 native MSL。
 - 使用 `MTL4ArgumentTable` 绑定资源。
 - 使用 Metal4 command allocator、residency 和 timeline。
+- 渲染、上传和读回只走 Metal 4，不再需要打开严格模式，也不会回退到 Metal 3。
 - 仅保留 MetalFX Temporal／Denoised 作为时域抗锯齿和重建路径；关闭两者后走普通渲染。
 
 ### 验证
@@ -31,8 +32,7 @@
 ```bash
 ninja -C out/cmake-debug
 xcrun -sdk macosx metal -c generated.metal -o generated.air
-FILAMENT_METAL4_PURE=1 \
-  ./out/cmake-debug/filament/test/test_filament \
+./out/cmake-debug/filament/test/test_filament \
   --gtest_filter=MotionVectorsTest.MaterialVertexDisplacement
 ```
 

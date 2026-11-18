@@ -27,24 +27,6 @@
 #if defined(__APPLE__)
 #include <pthread.h>
 #include <sys/qos.h>
-#elif defined(__ANDROID__)
-#include <sys/resource.h>
-#include <unistd.h>
-
-#ifndef ANDROID_PRIORITY_URGENT_DISPLAY
-#define ANDROID_PRIORITY_URGENT_DISPLAY (-8)
-#endif
-#ifndef ANDROID_PRIORITY_DISPLAY
-#define ANDROID_PRIORITY_DISPLAY (-4)
-#endif
-#ifndef ANDROID_PRIORITY_NORMAL
-#define ANDROID_PRIORITY_NORMAL (0)
-#endif
-#ifndef ANDROID_PRIORITY_BACKGROUND
-#define ANDROID_PRIORITY_BACKGROUND (10)
-#endif
-#elif defined(WIN32)
-#include <windows.h>
 #endif
 
 using namespace filament::backend;
@@ -53,10 +35,8 @@ using namespace utils;
 namespace {
 
 constexpr bool isPriorityOverrideSupported() {
-#if defined(__APPLE__) || defined(__ANDROID__) || defined(WIN32)
+#if defined(__APPLE__)
     return true;
-#else
-    return false;
 #endif
 }
 
@@ -74,25 +54,6 @@ PriorityLevel getCurrentThreadPriorityLevel() {
     } else if (qosClass == QOS_CLASS_BACKGROUND) {
         return PriorityLevel::BACKGROUND;
     }
-    return PriorityLevel::DEFAULT_OR_NORMAL;
-#elif defined(__ANDROID__)
-    errno = 0;
-    int const nice = getpriority(PRIO_PROCESS, 0);
-    if (nice <= ANDROID_PRIORITY_DISPLAY) {
-        return PriorityLevel::DISPLAY;
-    } else if (nice >= ANDROID_PRIORITY_BACKGROUND) {
-        return PriorityLevel::BACKGROUND;
-    }
-    return PriorityLevel::DEFAULT_OR_NORMAL;
-#elif defined(WIN32)
-    int const prio = GetThreadPriority(GetCurrentThread());
-    if (prio >= THREAD_PRIORITY_HIGHEST) {
-        return PriorityLevel::DISPLAY;
-    } else if (prio <= THREAD_PRIORITY_BELOW_NORMAL) {
-        return PriorityLevel::BACKGROUND;
-    }
-    return PriorityLevel::DEFAULT_OR_NORMAL;
-#else
     return PriorityLevel::DEFAULT_OR_NORMAL;
 #endif
 }
@@ -374,7 +335,7 @@ TEST(ThreadPriorityOverrideTest, LateOverrideCleanedUpByEndOverride) {
     }
     overrideStarted.store(true, std::memory_order_release);
 
-    // endOverride() must restore the worker's thread priority on Android & Windows.
+    // endOverride() must restore the worker's thread priority.
     override.endOverride();
     overrideEnded.store(true, std::memory_order_release);
     EXPECT_FALSE(override.isOverridden());
@@ -382,7 +343,4 @@ TEST(ThreadPriorityOverrideTest, LateOverrideCleanedUpByEndOverride) {
     worker.join();
     EXPECT_EQ(workerPriorityAfterEndOverride.load(), initialPriority.load());
 }
-
-
-
 

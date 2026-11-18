@@ -387,7 +387,7 @@ bool isUploadableIndexAccessor(cgltf_accessor const* accessor) {
     // Two ceilings apply: IndexBuffer::Builder::indexCount() caps the index count at
     // backend::MAX_INDEX_COUNT, and (count * componentSize) must not wrap size_t. Comparing against
     // the smaller of the two keeps both bounds effective where cgltf_size is 32 bits, as it is on
-    // WASM.
+    // virtualized file-system environments.
     cgltf_size const maxCount = std::min(cgltf_size(backend::MAX_INDEX_COUNT),
             cgltf_size(std::numeric_limits<size_t>::max() / componentSize));
     if (accessor->count > maxCount) {
@@ -403,7 +403,7 @@ bool loadCgltfBuffers(cgltf_data const* gltf, char const* gltfPath,
     FILAMENT_TRACING_NAME_BEGIN(FILAMENT_TRACING_CATEGORY_GLTFIO, "Load buffers");
     cgltf_options options{};
 
-    // For emscripten and Android builds we supply a custom file reader callback that looks inside a
+    // For virtualized resource environments we supply a custom file reader callback that looks inside a
     // cache of externally-supplied data blobs, rather than loading from the filesystem.
 
 #if !GLTFIO_USE_FILESYSTEM

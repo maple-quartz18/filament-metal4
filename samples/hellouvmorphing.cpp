@@ -299,7 +299,6 @@ samples::SampleParameters createAppParameters() {
     };
 }
 
-#ifndef __ANDROID__
 int main(int argc, char** argv) {
     SampleConfig config;
     config.title = "hellouvmorphing";
@@ -313,4 +312,3 @@ int main(int argc, char** argv) {
     app->run();
     return 0;
 }
-#endif

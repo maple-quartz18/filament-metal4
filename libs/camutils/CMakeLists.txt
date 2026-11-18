@@ -36,10 +36,7 @@ set_target_properties(${TARGET} PROPERTIES FOLDER Libs)
 # ==================================================================================================
 # Compiler flags
 # ==================================================================================================
-if (MSVC)
-else()
-    target_compile_options(${TARGET} PRIVATE -Wno-deprecated-register)
-endif()
+target_compile_options(${TARGET} PRIVATE -Wno-deprecated-register)
 
 # ==================================================================================================
 # Installation
@@ -50,7 +47,7 @@ install(DIRECTORY ${PUBLIC_HDR_DIR}/camutils DESTINATION include)
 # ==================================================================================================
 # Tests
 # ==================================================================================================
-if (FILAMENT_BUILD_TESTING AND NOT ANDROID AND NOT WASM AND NOT IOS)
+if (FILAMENT_BUILD_TESTING)
     add_executable(test_${TARGET} tests/test_camutils.cpp)
     target_link_libraries(test_${TARGET} PRIVATE camutils gtest)
     set_target_properties(test_${TARGET} PROPERTIES FOLDER Tests)

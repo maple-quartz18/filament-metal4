@@ -152,7 +152,7 @@ public:
      * the default implementation sleeps, pacing to roughly 60Hz so that an interactive application
      * does not consume a core between frames, whereas another may block on vsync, on a remote
      * client acknowledging the previous frame, or on nothing at all. When the frame source belongs
-     * to the platform instead, as with a browser's requestAnimationFrame or Android's
+     * to the platform instead, as with a display scheduler.
      * Choreographer, there is no loop to run: such an implementation registers `frame` with that
      * source and returns immediately.
      *

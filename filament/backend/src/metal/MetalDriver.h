@@ -115,7 +115,7 @@ private:
     void executeDeferredOps() noexcept;
     std::deque<DeferredTask> mDeferredTasks;
 
-#if defined(__MAC_26_0) || defined(__IPHONE_26_0) || defined(__TVOS_26_0)
+#if defined(__MAC_26_0)
     // Returns true only when all submitted Metal 4 GPU events retired. A false result quarantines
     // the timeline state; it never treats a timeout as proof that the GPU stopped.
     API_AVAILABLE(macos(26.0), ios(26.0))

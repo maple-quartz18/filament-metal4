@@ -6,10 +6,6 @@ if (CMAKE_CXX_COMPILER_ID MATCHES "Clang" OR CMAKE_CXX_COMPILER_ID STREQUAL "GNU
   set(CMAKE_CXX_FLAGS "${CMAKE_CXX_FLAGS} -Wno-deprecated-this-capture")
 endif()
 
-if (ANDROID)
-  set(CMAKE_C_FLAGS "${CMAKE_C_FLAGS} -DANDROID")
-endif()
-
 if (LINUX)
     set(CMAKE_CXX_FLAGS "${CMAKE_CXX_FLAGS} -fPIC")
 endif()

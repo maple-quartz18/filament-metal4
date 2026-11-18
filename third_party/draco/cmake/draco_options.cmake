@@ -68,14 +68,6 @@ macro(draco_set_default_options)
     HELPSTRING "Try to build faster libs."
     VALUE OFF)
   draco_option(
-    NAME DRACO_JS_GLUE
-    HELPSTRING "Enable JS Glue and JS targets when using Emscripten."
-    VALUE ON)
-  draco_option(
-    NAME DRACO_IE_COMPATIBLE
-    HELPSTRING "Enable support for older IE builds when using Emscripten."
-    VALUE OFF)
-  draco_option(
     NAME DRACO_MESH_COMPRESSION
     HELPSTRING "Enable mesh compression."
     VALUE ON)
@@ -102,10 +94,6 @@ macro(draco_set_default_options)
   draco_option(
     NAME DRACO_TESTS
     HELPSTRING "Enables tests."
-    VALUE OFF)
-  draco_option(
-    NAME DRACO_WASM
-    HELPSTRING "Enables WASM support."
     VALUE OFF)
   draco_option(
     NAME DRACO_UNITY_PLUGIN
@@ -171,7 +159,6 @@ macro(draco_check_deprecated_options)
   draco_handle_deprecated_option(OLDNAME ENABLE_DECODER_ATTRIBUTE_DEDUPLICATION
                                  NEWNAME DRACO_DECODER_ATTRIBUTE_DEDUPLICATION)
   draco_handle_deprecated_option(OLDNAME ENABLE_TESTS NEWNAME DRACO_TESTS)
-  draco_handle_deprecated_option(OLDNAME ENABLE_WASM NEWNAME DRACO_WASM)
   draco_handle_deprecated_option(OLDNAME BUILD_UNITY_PLUGIN NEWNAME
                                  DRACO_UNITY_PLUGIN)
   draco_handle_deprecated_option(OLDNAME BUILD_ANIMATION_ENCODING NEWNAME
@@ -215,15 +202,13 @@ macro(draco_set_optional_features)
     endif()
 
 
-    if(NOT EMSCRIPTEN)
-      # For now, enable deduplication for both encoder and decoder.
+    # For now, enable deduplication for both encoder and decoder.
       # TODO(ostava): Support for disabling attribute deduplication for the C++
       # decoder is planned in future releases.
       draco_enable_feature(FEATURE
                            DRACO_ATTRIBUTE_INDICES_DEDUPLICATION_SUPPORTED)
       draco_enable_feature(FEATURE
                            DRACO_ATTRIBUTE_VALUES_DEDUPLICATION_SUPPORTED)
-    endif()
   endif()
 
   if(DRACO_UNITY_PLUGIN)

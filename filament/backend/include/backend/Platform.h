@@ -367,8 +367,7 @@ public:
 
         /**
          * GPU context priority level. Controls GPU work scheduling and preemption.
-         * This is only supported for:
-         *      - PlatformEGL
+         * This legacy compatibility field is retained for source compatibility and is ignored.
          */
         GpuContextPriority gpuContextPriority = GpuContextPriority::DEFAULT;
 
@@ -491,7 +490,7 @@ public:
     /**
      * Whether the specified native window supports frame rate changes.
      *
-     * @param nativeWindow OS-specific native window (e.g. ANativeWindow* on Android).
+     * @param nativeWindow OS-specific native window handle.
      * @return utils::tribool indicating True, False, or Indeterminate
      */
     virtual utils::tribool isFrameRateChangeSupported(void* UTILS_NULLABLE nativeWindow) const noexcept;

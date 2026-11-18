@@ -22,7 +22,7 @@
 # Note this covers every release-only invocation of the desktop wrappers, including the ones the
 # release workflow uses to produce shipped archives. The tools are then built by the main tree
 # instead of the dedicated pass, which is equivalent on desktop: the only flag the tools pass
-# forces is -DFILAMENT_ENABLE_EXCEPTIONS=ON, and that is already the default off iOS.
+# forces is -DFILAMENT_ENABLE_EXCEPTIONS=ON, and that is already the default.
 
 SPLIT_BUILD_OPTION=
 

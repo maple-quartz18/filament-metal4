@@ -21,17 +21,6 @@
 
 #include <utils/compiler.h>
 
-#ifdef __ANDROID__
-#   include <android/log.h>
-#   ifndef UTILS_LOG_TAG
-#       define UTILS_LOG_TAG "Filament"
-#   endif
-#endif
-
-#if defined(__EMSCRIPTEN__)
-#include <emscripten/console.h>
-#endif
-
 #include <mutex>
 
 namespace utils {
@@ -61,33 +50,6 @@ ostream& LogStream::flush() noexcept {
         return *this;
     }
 
-#ifdef __ANDROID__
-    int prio = ANDROID_LOG_UNKNOWN;
-    switch (mPriority) {
-        case LOG_DEBUG:     prio = ANDROID_LOG_DEBUG;   break;
-        case LOG_ERROR:     prio = ANDROID_LOG_ERROR;   break;
-        case LOG_WARNING:   prio = ANDROID_LOG_WARN;    break;
-        case LOG_INFO:      prio = ANDROID_LOG_INFO;    break;
-        case LOG_VERBOSE:   prio = ANDROID_LOG_VERBOSE; break;
-    }
-    __android_log_write(prio, UTILS_LOG_TAG, str);
-#elif defined(__EMSCRIPTEN__)
-    switch (mPriority) {
-        case LOG_DEBUG:
-        case LOG_WARNING:
-        case LOG_INFO:
-            emscripten_out(str);
-            break;
-        case LOG_ERROR:
-            emscripten_err(str);
-            break;
-        case LOG_VERBOSE:
-#ifndef NFIL_DEBUG
-            emscripten_out(str);
-#endif
-            break;
-    }
-#else  // not ANDROID or EMSCRIPTEN
     switch (mPriority) {
         case LOG_DEBUG:
         case LOG_WARNING:
@@ -103,16 +65,13 @@ ostream& LogStream::flush() noexcept {
 #endif
             break;
     }
-#endif  // __ANDROID__ or __EMSCRIPTEN__
     buf.reset();
     return *this;
 }
 
 
 /*
- * We can't use thread_local because on Android we're currently using several dynamic libraries
- * including this .o (via libutils.a), which violates the ODR and ends-up with only one of
- * the thread_local instance initialized.
+ * Keep the stream instances protected by a mutex so logging remains safe across threads.
  * For this reason, ostream is protected by a mutex instead.
  */
 

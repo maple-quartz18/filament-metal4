@@ -625,7 +625,6 @@ TEST(ThreadWorker, WrapJobWrapsEachJobOnTheWorkerThread) {
 // Destroying a worker without calling `terminate()` first is a programming error, and the process
 // must die on it. In debug builds `~ThreadWorker()` asserts, in release builds the assert is
 // compiled out but `std::thread`'s destructor still calls `std::terminate()` on a joinable thread.
-// Death tests are unavailable on iOS-family platforms.
 #if defined(GTEST_HAS_DEATH_TEST) && GTEST_HAS_DEATH_TEST
 TEST(ThreadWorkerDeathTest, DestroyWithoutTerminateAborts) {
 #ifdef NDEBUG

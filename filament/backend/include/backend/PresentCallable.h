@@ -31,8 +31,8 @@ namespace filament::backend {
  * there are certain cases where the application might want to control when a frame is scheduled for
  * presentation.
  *
- * For example, on iOS, UIKit elements can be synchronized to 3D content by scheduling a present
- * within a CATransaction:
+ * Applications can synchronize other UI elements to 3D content by scheduling a present within
+ * their native UI transaction:
  *
  * ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
  * void myFrameScheduledCallback(PresentCallable presentCallable, void* user) {

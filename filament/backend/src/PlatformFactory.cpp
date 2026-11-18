@@ -20,36 +20,6 @@
 
 #include <utils/debug.h>
 
-#if defined(__ANDROID__)
-    #include <sys/system_properties.h>
-#endif
-
-#if defined(FILAMENT_SUPPORTS_OPENGL) && !defined(FILAMENT_USE_EXTERNAL_GLES3)
-    #if defined(__ANDROID__)
-        #include "backend/platforms/PlatformEGLAndroid.h"
-    #elif defined(FILAMENT_IOS)
-        #include "backend/platforms/PlatformCocoaTouchGL.h"
-    #elif defined(__APPLE__)
-        #if defined(FILAMENT_SUPPORTS_OSMESA)
-            #include <backend/platforms/PlatformOSMesa.h>
-        #else
-            #include <backend/platforms/PlatformCocoaGL.h>
-        #endif
-    #elif defined(__linux__)
-        #if defined(FILAMENT_SUPPORTS_X11)
-            #include "backend/platforms/PlatformGLX.h"
-        #elif defined(FILAMENT_SUPPORTS_EGL_ON_LINUX)
-            #include "backend/platforms/PlatformEGLHeadless.h"
-        #elif defined(FILAMENT_SUPPORTS_OSMESA)
-            #include "backend/platforms/PlatformOSMesa.h"
-        #endif
-    #elif defined(WIN32)
-        #include "backend/platforms/PlatformWGL.h"
-    #elif defined(__EMSCRIPTEN__)
-        #include "backend/platforms/PlatformWebGL.h"
-    #endif
-#endif  // FILAMENT_SUPPORTS_OPENGL
-
 #if defined (FILAMENT_SUPPORTS_METAL)
 namespace filament::backend {
 filament::backend::Platform* createDefaultMetalPlatform();
@@ -67,23 +37,11 @@ Platform* PlatformFactory::create(Backend* backend) noexcept {
     FILAMENT_TRACING_CALL(FILAMENT_TRACING_CATEGORY_FILAMENT);
     assert_invariant(backend);
 
-#if defined(__ANDROID__)
-    char scratch[PROP_VALUE_MAX + 1];
-    int length = __system_property_get("debug.filament.backend", scratch);
-    if (length > 0) {
-        *backend = Backend(atoi(scratch));
-    }
-#endif
-
     if (*backend == Backend::DEFAULT) {
-#if defined(__EMSCRIPTEN__)
-        *backend = Backend::OPENGL;
-#elif defined(__ANDROID__)
-        *backend = Backend::OPENGL;
-#elif defined(FILAMENT_IOS) || defined(__APPLE__)
+#if defined(FILAMENT_SUPPORTS_METAL)
         *backend = Backend::METAL;
 #else
-        *backend = Backend::OPENGL;
+        *backend = Backend::NOOP;
 #endif
     }
     if (*backend == Backend::NOOP) {
@@ -96,40 +54,7 @@ Platform* PlatformFactory::create(Backend* backend) noexcept {
         return nullptr;
 #endif
     }
-    assert_invariant(*backend == Backend::OPENGL);
-    #if defined(FILAMENT_SUPPORTS_OPENGL)
-        #if defined(FILAMENT_USE_EXTERNAL_GLES3)
-            return nullptr;
-        #elif defined(__ANDROID__)
-            return new PlatformEGLAndroid();
-        #elif defined(FILAMENT_IOS)
-            return new PlatformCocoaTouchGL();
-        #elif defined(__APPLE__)
-            #if defined(FILAMENT_SUPPORTS_OSMESA)
-                return new PlatformOSMesa();
-            #else
-                return new PlatformCocoaGL();
-            #endif
-        #elif defined(__linux__)
-            #if defined(FILAMENT_SUPPORTS_X11)
-                return new PlatformGLX();
-            #elif defined(FILAMENT_SUPPORTS_EGL_ON_LINUX)
-                return new PlatformEGLHeadless();
-            #elif defined(FILAMENT_SUPPORTS_OSMESA)
-                return new PlatformOSMesa();
-            #else
-                return nullptr;
-            #endif
-        #elif defined(WIN32)
-            return new PlatformWGL();
-        #elif defined(__EMSCRIPTEN__)
-            return new PlatformWebGL();
-        #else
-            return nullptr;
-        #endif
-    #else
-        return nullptr;
-    #endif
+    return nullptr;
 }
 
 // destroys a Platform created by create()

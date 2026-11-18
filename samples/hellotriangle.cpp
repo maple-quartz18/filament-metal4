@@ -149,7 +149,6 @@ std::unique_ptr<FilamentApp2> createSampleApp(SampleConfig config,
 
 samples::SampleParameters createAppParameters() { return {}; }
 
-#ifndef __ANDROID__
 int main(int argc, char** argv) {
     SampleConfig config;
     config.title = "hellotriangle";
@@ -161,4 +160,3 @@ int main(int argc, char** argv) {
     auto app = createSampleApp(config, dm.get(), loader.get());
     return samples::runApp(std::move(app), std::move(dm), std::move(loader));
 }
-#endif

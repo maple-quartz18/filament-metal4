@@ -30,9 +30,6 @@ include_directories(${PUBLIC_HDR_DIR})
 add_library(${TARGET} STATIC ${PUBLIC_HDRS} ${SRCS})
 
 target_link_libraries(${TARGET} PUBLIC math utils)
-if (WIN32)
-    target_link_libraries(${TARGET} PRIVATE wsock32)
-endif()
 
 target_include_directories(${TARGET} PUBLIC ${PUBLIC_HDR_DIR})
 set_target_properties(${TARGET} PROPERTIES FOLDER Libs)
@@ -40,12 +37,8 @@ set_target_properties(${TARGET} PROPERTIES FOLDER Libs)
 # ==================================================================================================
 # Compiler flags
 # ==================================================================================================
-if (MSVC)
-    target_compile_options(${TARGET} PRIVATE $<$<CONFIG:Release>:/fp:fast>)
-else()
-    target_compile_options(${TARGET} PRIVATE $<$<CONFIG:Release>:-ffast-math -fno-finite-math-only>)
-    target_compile_options(${TARGET} PRIVATE -Wno-deprecated-register)
-endif()
+target_compile_options(${TARGET} PRIVATE $<$<CONFIG:Release>:-ffast-math -fno-finite-math-only>)
+target_compile_options(${TARGET} PRIVATE -Wno-deprecated-register)
 
 # ==================================================================================================
 # Installation
@@ -56,7 +49,7 @@ install(DIRECTORY ${PUBLIC_HDR_DIR}/image DESTINATION include)
 # ==================================================================================================
 # Tests
 # ==================================================================================================
-if (FILAMENT_BUILD_TESTING AND NOT ANDROID AND NOT WASM AND NOT IOS AND NOT FILAMENT_SKIP_SDL2)
+if (FILAMENT_BUILD_TESTING)
     add_executable(test_${TARGET} tests/test_image.cpp)
     target_link_libraries(test_${TARGET} PRIVATE imageio gtest)
     set_target_properties(test_${TARGET} PROPERTIES FOLDER Tests)
@@ -65,7 +58,7 @@ endif()
 # ==================================================================================================
 # Benchmarks
 # ==================================================================================================
-if (FILAMENT_BUILD_TESTING AND NOT WASM)
+if (FILAMENT_BUILD_TESTING)
     add_executable(benchmark_${TARGET} benchmarks/benchmark_image.cpp)
     target_link_libraries(benchmark_${TARGET} PRIVATE benchmark_main ${TARGET} utils math)
     set_target_properties(benchmark_${TARGET} PROPERTIES FOLDER Benchmarks)

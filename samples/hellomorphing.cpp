@@ -206,7 +206,6 @@ std::unique_ptr<FilamentApp2> createSampleApp(SampleConfig config,
 
 samples::SampleParameters createAppParameters() { return {}; }
 
-#ifndef __ANDROID__
 int main(int argc, char** argv) {
     SampleConfig config;
     config.title = "helloMorphing";
@@ -218,4 +217,3 @@ int main(int argc, char** argv) {
     app->run();
     return 0;
 }
-#endif

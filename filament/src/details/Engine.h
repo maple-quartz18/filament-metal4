@@ -623,10 +623,6 @@ public:
         return mMaterialInstances;
     }
 
-#if defined(__EMSCRIPTEN__)
-    void resetBackendState() noexcept;
-#endif
-
     backend::Driver& getDriver() const noexcept { return *mDriver; }
 
     utils::Slice<const Engine::FeatureFlag> getFeatureFlags() const noexcept;

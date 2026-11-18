@@ -45,35 +45,29 @@ struct MetalBlitterDepthTest : public BackendTest,
 
 constexpr int kTextureSize = 32;
 
-TEST_F(BackendTest, Metal4StrictDriverHasNoMetal3Queue) {
+TEST_F(BackendTest, Metal4DriverSubmitsWithoutOptIn) {
     SKIP_IF_NOT(Backend::METAL, "Strict Metal 4 is Metal-specific");
     auto& driver = static_cast<MetalDriver&>(getDriver());
     auto& context = *driver.getContext();
-    if (!context.pureMetal4) {
-        GTEST_SKIP() << "Requires FILAMENT_METAL4_PURE=1.";
-    }
-    EXPECT_EQ(context.commandQueue, nil);
-    EXPECT_EQ(context.pendingCommandBuffer, nil);
-    EXPECT_NE(context.hybridQueue, nil);
+    ASSERT_NE(context.metal4Queue, nil);
+    auto timeline = std::static_pointer_cast<Metal4SubmissionTimeline>(context.metal4Timeline);
+    ASSERT_TRUE(timeline);
+    const uint64_t before = timeline->lastSubmitted();
     constexpr uint32_t value = 0x12345678;
     auto buffer = addCleanup(getDriverApi().createBufferObject(sizeof(value),
             BufferObjectBinding::UNIFORM, BufferUsage::STATIC));
     getDriverApi().updateBufferObject(buffer, BufferDescriptor(&value, sizeof(value)), 0);
     flushAndWait();
-    EXPECT_EQ(context.commandQueue, nil);
-    EXPECT_EQ(context.pendingCommandBuffer, nil);
+    EXPECT_GT(timeline->lastSubmitted(), before);
 }
 
-#if defined(__MAC_26_0) || defined(__IPHONE_26_0) || defined(__TVOS_26_0)
+#if defined(__MAC_26_0)
 TEST_F(BackendTest, Metal4ReleasesReadOnlyDrawableAtFrameEnd) {
     SKIP_IF_NOT(Backend::METAL, "This exercises Metal drawable lifetime.");
     SKIP_IF(SkipEnvironment(Headless(), Backend::METAL), "Requires a native drawable.");
-    if (@available(macOS 26.0, iOS 26.0, tvOS 26.0, *)) {
+    if (@available(macOS 26.0, *)) {
         auto& driver = static_cast<MetalDriver&>(getDriver());
         auto& context = *driver.getContext();
-        if (!context.pureMetal4) {
-            GTEST_SKIP() << "Requires FILAMENT_METAL4_PURE=1.";
-        }
         auto& api = getDriverApi();
         auto source = addCleanup(createSwapChain());
         auto destination = addCleanup(createSwapChain());
@@ -101,12 +95,9 @@ TEST_F(BackendTest, Metal4ReleasesReadOnlyDrawableAtFrameEnd) {
 TEST_F(BackendTest, Metal4ReleasesPreviouslyCurrentDrawablesAtFrameEnd) {
     SKIP_IF_NOT(Backend::METAL, "This exercises Metal drawable lifetime.");
     SKIP_IF(SkipEnvironment(Headless(), Backend::METAL), "Requires a native drawable.");
-    if (@available(macOS 26.0, iOS 26.0, tvOS 26.0, *)) {
+    if (@available(macOS 26.0, *)) {
         auto& driver = static_cast<MetalDriver&>(getDriver());
         auto& context = *driver.getContext();
-        if (!context.pureMetal4) {
-            GTEST_SKIP() << "Requires FILAMENT_METAL4_PURE=1.";
-        }
         auto& api = getDriverApi();
         auto first = addCleanup(createSwapChain());
         auto second = addCleanup(createSwapChain());
@@ -139,12 +130,9 @@ TEST_F(BackendTest, Metal4ReleasesPreviouslyCurrentDrawablesAtFrameEnd) {
 TEST_F(BackendTest, Metal4DestroyAcquiredSwapChainBeforeFrameEnd) {
     SKIP_IF_NOT(Backend::METAL, "This exercises Metal drawable lifetime.");
     SKIP_IF(SkipEnvironment(Headless(), Backend::METAL), "Requires a native drawable.");
-    if (@available(macOS 26.0, iOS 26.0, tvOS 26.0, *)) {
+    if (@available(macOS 26.0, *)) {
         auto& driver = static_cast<MetalDriver&>(getDriver());
         auto& context = *driver.getContext();
-        if (!context.pureMetal4) {
-            GTEST_SKIP() << "Requires FILAMENT_METAL4_PURE=1.";
-        }
         auto& api = getDriverApi();
         auto source = createSwapChain();
         auto headless = addCleanup(api.createSwapChainHeadless(16, 16, 0));
@@ -223,9 +211,7 @@ TEST_P(MetalBlitterTest, Blit) {
     desc.height = kTextureSize;
     desc.pixelFormat = srcFormat;
     desc.usage = MTLTextureUsageRenderTarget | MTLTextureUsageShaderRead;
-    if (metalContext.pureMetal4) {
-        desc.storageMode = MTLStorageModeShared;
-    }
+    desc.storageMode = MTLStorageModeShared;
     id<MTLTexture> srcTexture = [metalContext.device newTextureWithDescriptor:desc];
 
     // Create a destination texture with the parameterized format.
@@ -256,22 +242,15 @@ TEST_P(MetalBlitterTest, Blit) {
             FAIL() << "Source format not implemented in test";
     }
 
-    id<MTLCommandBuffer> cmdBuffer =
-            metalContext.pureMetal4 ? nil : [metalContext.commandQueue commandBuffer];
     MetalBlitter::BlitArgs args{};
     args.source.texture = srcTexture;
     args.source.region = MTLRegionMake2D(0, 0, kTextureSize, kTextureSize);
     args.destination.texture = dstTexture;
     args.destination.region = MTLRegionMake2D(0, 0, kTextureSize, kTextureSize);
     args.filter = SamplerMagFilter::NEAREST;
-    blitter.blit(cmdBuffer, args, "MetalBlitterTest");
+    blitter.blit(args, "MetalBlitterTest");
 
-    if (metalContext.pureMetal4) {
-        flushAndWait();
-    } else {
-        [cmdBuffer commit];
-        [cmdBuffer waitUntilCompleted];
-    }
+    flushAndWait();
 
     // Verify the destination texture is red.
     switch (dstFormat) {
@@ -301,12 +280,6 @@ TEST_P(MetalBlitterTest, Blit) {
 TEST_P(MetalBlitterDepthTest, DepthBlit) {
     SKIP_IF_NOT(Backend::METAL, "MetalBlitter only works with the Metal backend");
 
-#if defined(FILAMENT_IOS_SIMULATOR)
-    // fillTexture/verifyTexture need CPU-accessible (shared) textures, but the
-    // simulator cannot allocate depth textures with MTLStorageModeShared.
-    GTEST_SKIP() << "depth textures cannot use shared storage in the simulator";
-#endif
-
     const MTLPixelFormat depthFormat = GetParam();
 
     MetalDriver& metalDriver = static_cast<MetalDriver&>(getDriver());
@@ -320,9 +293,7 @@ TEST_P(MetalBlitterDepthTest, DepthBlit) {
     desc.height = kTextureSize;
     desc.pixelFormat = depthFormat;
     desc.usage = MTLTextureUsageRenderTarget | MTLTextureUsageShaderRead;
-    if (metalContext.pureMetal4) {
-        desc.storageMode = MTLStorageModeShared;
-    }
+    desc.storageMode = MTLStorageModeShared;
     id<MTLTexture> srcTexture = [metalContext.device newTextureWithDescriptor:desc];
 
     // Create a destination depth texture with the matching depth format.
@@ -340,22 +311,15 @@ TEST_P(MetalBlitterDepthTest, DepthBlit) {
             FAIL() << "Depth format not implemented in test";
     }
 
-    id<MTLCommandBuffer> cmdBuffer =
-            metalContext.pureMetal4 ? nil : [metalContext.commandQueue commandBuffer];
     MetalBlitter::BlitArgs args{};
     args.source.texture = srcTexture;
     args.source.region = MTLRegionMake2D(0, 0, kTextureSize, kTextureSize);
     args.destination.texture = dstTexture;
     args.destination.region = MTLRegionMake2D(0, 0, kTextureSize, kTextureSize);
     args.filter = SamplerMagFilter::NEAREST;
-    blitter.blit(cmdBuffer, args, "MetalBlitterDepthTest");
+    blitter.blit(args, "MetalBlitterDepthTest");
 
-    if (metalContext.pureMetal4) {
-        flushAndWait();
-    } else {
-        [cmdBuffer commit];
-        [cmdBuffer waitUntilCompleted];
-    }
+    flushAndWait();
 
     // Verify the destination depth texture matches the source depth values.
     switch (depthFormat) {
@@ -395,7 +359,6 @@ TEST_F(BackendTest, MetalBlitterDepthMismatchSize) {
     desc.height = kTextureSize / 2;
     id<MTLTexture> dstTexture = [metalContext.device newTextureWithDescriptor:desc];
 
-    id<MTLCommandBuffer> cmdBuffer = [metalContext.commandQueue commandBuffer];
     MetalBlitter::BlitArgs args{};
     args.source.texture = srcTexture;
     args.source.region = MTLRegionMake2D(0, 0, kTextureSize, kTextureSize);
@@ -404,11 +367,10 @@ TEST_F(BackendTest, MetalBlitterDepthMismatchSize) {
     args.filter = SamplerMagFilter::NEAREST;
 
 #ifdef __EXCEPTIONS
-    EXPECT_THROW(blitter.blit(cmdBuffer, args, "MetalBlitterDepthMismatchSize"),
+    EXPECT_THROW(blitter.blit(args, "MetalBlitterDepthMismatchSize"),
             utils::PreconditionPanic);
 #elif defined(GTEST_HAS_DEATH_TEST) && GTEST_HAS_DEATH_TEST
-    // Death tests are unavailable on iOS-family platforms.
-    EXPECT_DEATH(blitter.blit(cmdBuffer, args, "MetalBlitterDepthMismatchSize"),
+    EXPECT_DEATH(blitter.blit(args, "MetalBlitterDepthMismatchSize"),
             "MetalBlitter slow path does not support depth formats");
 #endif
 }

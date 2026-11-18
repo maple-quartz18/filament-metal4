@@ -410,7 +410,7 @@ if __name__ == "__main__":
                 if file.endswith(('.cpp', '.h', '.c', '.hpp')):
                     filepath = os.path.join(root, file)
                     # Skip certain external, third_party or test directories
-                    if "third_party" in filepath or "libs/bluegl" in filepath or "libs/bluevk" in filepath or "filament/test" in filepath or "libs/utils/test" in filepath:
+                    if "third_party" in filepath or "filament/test" in filepath or "libs/utils/test" in filepath:
                         continue
                     try:
                         changed = reorganize_file(filepath, dry_run)

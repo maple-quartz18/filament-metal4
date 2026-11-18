@@ -535,10 +535,4 @@ void Engine::compile(CompilerPriorityQueue priority, Material const* material, V
             handler, std::move(callback));
 }
 
-#if defined(__EMSCRIPTEN__)
-void Engine::resetBackendState() noexcept {
-    downcast(this)->resetBackendState();
-}
-#endif
-
 } // namespace filament

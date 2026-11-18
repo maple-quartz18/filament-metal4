@@ -36,7 +36,7 @@ class DisplayManager;
  *
  * Its primary purpose is to abstract the ImGui implementation (filagui::ImGuiHelper)
  * away from the main FilamentApp code. This abstraction allows FilamentApp to be built
- * for platforms (such as Android) where ImGui is not supported or desired, without
+ * for platforms where ImGui is not supported or desired, without
  * littering the main codebase with preprocessor macros (e.g., #if defined(FILAMENTAPP_HAS_IMGUI)).
  *
  * When ImGui is disabled, this class degrades gracefully by acting as a no-op layer,

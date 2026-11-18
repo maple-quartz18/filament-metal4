@@ -1,6 +1,6 @@
 # zbloat
 
-This tool makes it easy to analyze the composition of Android applications that use Filament.
+This tool analyzes the composition of Filament binaries.
 
 - Filament materials are shown in the treemap if `resgen --json` was used in the build.
 - The input path can be a `.so` or `.a` file, a folder, or a zip archive (apk or aar).
@@ -13,7 +13,7 @@ This tool makes it easy to analyze the composition of Android applications that 
 For example, from a mac, you can generate a self-contained HTML file by typing this from the
 Filament repo root:
 
-    ./tools/zbloat/zbloat.py ./android/filament-android
+    ./tools/zbloat/zbloat.py ./out/cmake-final/filament/libfilament.a
     open index.html
 
 This tool uses Python 3, `nm`, and `objdump`.

@@ -18,7 +18,6 @@ AI agents **must** consult and strictly follow the corresponding skill files for
 *   [skills/verification_protocols/SKILL.md](skills/verification_protocols/SKILL.md): Mandatory verification pipeline (include formatting, desktop compilation, core test runs) before concluding a C++ task.
 *   [skills/filament_build_clean/SKILL.md](skills/filament_build_clean/SKILL.md): Clean commands, debug desktop compilation, and release desktop compilation protocols.
 *   [skills/filament_desktop_testing/SKILL.md](skills/filament_desktop_testing/SKILL.md): Instructions for executing and filtering tests and benchmarks on desktop.
-*   [skills/filament_android_development/SKILL.md](skills/filament_android_development/SKILL.md): Android development, compilation with Perfetto, binary deployment, shell invocation, and formatted benchmarking.
 
 ### 3. Code Style
 *   **Code Formatting**: Code formatting in Filament code (not `third_party/`) should follow the formatting convention in [CODE_STYLE.md](CODE_STYLE.md).
@@ -26,13 +25,10 @@ AI agents **must** consult and strictly follow the corresponding skill files for
 ### 4. Commit Conventions
 *   **Commit Messages**: Commit messages should be formatted with the 50/72 rule: 50 is the maximum number of characters of the commit title, and 72 is the maximum character length of the commit body.
 
-### 5. Cross-Platform Language Bindings
-*   [skills/bindings_synchronization/SKILL.md](skills/bindings_synchronization/SKILL.md): Synchronization guidelines for Java/JNI (Android) and JavaScript/TypeScript (Web/WASM) when public C++ APIs change.
-
-### 6. Code Review & Invariant Auditing
+### 5. Code Review & Invariant Auditing
 *   [skills/code_review/SKILL.md](skills/code_review/SKILL.md): Adversarial systems, concurrency, memory-model, and architecture code review protocol.
 
-### 7. Cross-Project Metal 4 Findings
+### 6. Cross-Project Metal 4 Findings
 *   For Metal 4 work, read `/Users/bowes/Documents/metal4-shared/README.md`, the Filament inbox,
     and relevant findings. Continue using the applicable Apple Skill and the current SDK headers.
 *   Record Filament discoveries in `findings/filament.md` with evidence and limitations; send

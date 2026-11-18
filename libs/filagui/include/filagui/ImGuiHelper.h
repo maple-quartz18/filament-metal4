@@ -89,10 +89,6 @@ public:
       filament::Scene* mScene;
       filament::Material* mMaterial2d = nullptr;
       std::vector<filament::MaterialInstance*> mMaterial2dInstances;
-#ifdef __ANDROID__
-      filament::Material* mMaterialExternal = nullptr;
-      std::vector<filament::MaterialInstance*> mMaterialExternalInstances;
-#endif
       filament::Camera* mCamera = nullptr;
       std::vector<filament::VertexBuffer*> mVertexBuffers;
       std::vector<filament::IndexBuffer*> mIndexBuffers;

@@ -42,33 +42,18 @@ target_link_libraries(${TARGET} PRIVATE filament)
 # ==================================================================================================
 # Compiler flags
 # ==================================================================================================
-if (MSVC)
-    set(OPTIMIZATION_FLAGS
-        /fp:fast
-    )
-elseif (WASM)
-    # Avoid strict-vtable-pointers here, it is broken in WebAssembly.
-    set(OPTIMIZATION_FLAGS -fvisibility-inlines-hidden)
-else()
-    set(OPTIMIZATION_FLAGS
-        -ffast-math
-        -fno-finite-math-only
-        -ffp-contract=fast
-        # TODO: aggressive vectorization is currently broken on Android
-        #        -fslp-vectorize-aggressive
-        -fvisibility-inlines-hidden
-        $<$<CXX_COMPILER_ID:Clang,AppleClang>:-fstrict-vtable-pointers>
-    )
-endif()
+set(OPTIMIZATION_FLAGS
+    -ffast-math
+    -fno-finite-math-only
+    -ffp-contract=fast
+    -fvisibility-inlines-hidden
+    -fstrict-vtable-pointers
+)
 
 target_compile_options(${TARGET} PRIVATE
         ${FILAMENT_WARNINGS}
         $<$<CONFIG:Release>:${OPTIMIZATION_FLAGS}>
         $<$<AND:$<PLATFORM_ID:Darwin>,$<CONFIG:Release>>:${DARWIN_OPTIMIZATION_FLAGS}>
-)
-
-target_link_libraries(${TARGET} PRIVATE
-        $<$<AND:$<PLATFORM_ID:Linux>,$<CONFIG:Release>>:${LINUX_LINKER_OPTIMIZATION_FLAGS}>
 )
 
 # ==================================================================================================

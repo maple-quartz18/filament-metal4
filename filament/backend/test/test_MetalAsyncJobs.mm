@@ -133,8 +133,6 @@ TEST_F(BackendTest, Metal4AsyncBufferFeedbackFailureIsReportedOnce) {
     if (!isolated || std::strcmp(isolated, "1") != 0) {
         GTEST_SKIP() << "Requires an explicitly isolated process.";
     }
-    const char* pure = std::getenv("FILAMENT_METAL4_PURE");
-    if (!pure || std::strcmp(pure, "1") != 0) GTEST_SKIP();
     if (@available(macOS 26.0, *)) {
         auto& api = getDriverApi();
         auto* metal = static_cast<MetalDriver*>(&getDriver());
@@ -179,9 +177,7 @@ protected:
     void runFault(Scenario scenario, bool texture) {
         SKIP_IF_NOT(Backend::METAL, "requires Metal");
         const char* isolated = std::getenv("FILAMENT_METAL4_ISOLATED_FAULT_TEST");
-        const char* pure = std::getenv("FILAMENT_METAL4_PURE");
-        if (!isolated || std::strcmp(isolated, "1") != 0 ||
-                !pure || std::strcmp(pure, "1") != 0) {
+        if (!isolated || std::strcmp(isolated, "1") != 0) {
             GTEST_SKIP() << "Requires an explicitly isolated strict Metal 4 process.";
         }
         if (@available(macOS 26.0, *)) {
@@ -191,7 +187,7 @@ protected:
             auto mainTimeline = std::static_pointer_cast<Metal4SubmissionTimeline>(ctx->metal4Timeline);
             auto asyncTimeline =
                     std::static_pointer_cast<Metal4SubmissionTimeline>(ctx->metal4AsyncTimeline);
-            ASSERT_TRUE(ctx->pureMetal4 && terminal && mainTimeline && asyncTimeline);
+            ASSERT_TRUE(terminal && mainTimeline && asyncTimeline);
 
             auto buffer = addCleanup(api.createBufferObject(16, BufferObjectBinding::VERTEX,
                     BufferUsage::STATIC));
@@ -200,8 +196,8 @@ protected:
             executeCommands();
 
             // Give uploads a real, already completed dependency on the main timeline.
-            Metal4CommandBatch mainBatch(ctx->device, ctx->hybridQueue);
-            ASSERT_TRUE(mainBatch && submitMetal4HybridBatch(*ctx, mainBatch, @"fault setup"));
+            Metal4CommandBatch mainBatch(ctx->device, ctx->metal4Queue);
+            ASSERT_TRUE(mainBatch && submitMetal4Batch(*ctx, mainBatch, @"fault setup"));
             uint64_t const dependencyValue = mainTimeline->lastSubmitted();
             ASSERT_GT(dependencyValue, 0u);
             ASSERT_TRUE(mainTimeline->waitUntilFeedback(dependencyValue, 3000));
@@ -358,9 +354,7 @@ protected:
     void runReadback(Scenario scenario) {
         SKIP_IF_NOT(Backend::METAL, "requires Metal");
         const char* isolated = std::getenv("FILAMENT_METAL4_ISOLATED_FAULT_TEST");
-        const char* pure = std::getenv("FILAMENT_METAL4_PURE");
-        if (!isolated || std::strcmp(isolated, "1") != 0 ||
-                !pure || std::strcmp(pure, "1") != 0) {
+        if (!isolated || std::strcmp(isolated, "1") != 0) {
             GTEST_SKIP() << "Requires an explicitly isolated strict Metal 4 process.";
         }
         if (@available(macOS 26.0, *)) {
@@ -368,7 +362,7 @@ protected:
             auto* ctx = static_cast<MetalDriver*>(&getDriver())->getContext();
             auto timeline =
                     std::static_pointer_cast<Metal4SubmissionTimeline>(ctx->metal4Timeline);
-            ASSERT_TRUE(ctx->pureMetal4 && timeline);
+            ASSERT_TRUE(timeline);
             auto image = addCleanup(api.createTexture(SamplerType::SAMPLER_2D, 1,
                     TextureFormat::RGBA8, 1, 2, 2, 1,
                     TextureUsage::SAMPLEABLE | TextureUsage::UPLOADABLE | TextureUsage::BLIT_SRC));
@@ -385,7 +379,7 @@ protected:
             uint8_t untouched[16];
             std::memset(untouched, 0xa5, sizeof(untouched));
             FaultResult result;
-            readbackQueue = ctx->hybridQueue;
+            readbackQueue = ctx->metal4Queue;
             readbackCopyValue = timeline->lastSubmitted() + 1;
             readbackMarkerValue = readbackCopyValue + 1;
             readbackCopyEntered = dispatch_semaphore_create(0);
@@ -489,9 +483,7 @@ TEST_F(Metal4ReadbackFaultTest, MarkerRejectedLeavesOutputUntouched) {
 TEST_F(BackendTest, Metal4FinishTimeoutQuarantinesUnretiredBatch) {
     SKIP_IF_NOT(Backend::METAL, "requires Metal");
     const char* isolated = std::getenv("FILAMENT_METAL4_ISOLATED_FAULT_TEST");
-    const char* pure = std::getenv("FILAMENT_METAL4_PURE");
-    if (!isolated || std::strcmp(isolated, "1") != 0 ||
-            !pure || std::strcmp(pure, "1") != 0) {
+    if (!isolated || std::strcmp(isolated, "1") != 0) {
         GTEST_SKIP() << "Requires an explicitly isolated strict Metal 4 process.";
     }
     if (@available(macOS 26.0, *)) {
@@ -500,16 +492,16 @@ TEST_F(BackendTest, Metal4FinishTimeoutQuarantinesUnretiredBatch) {
         auto terminal = std::static_pointer_cast<Metal4TerminalState>(ctx->metal4TerminalState);
         auto timeline =
                 std::static_pointer_cast<Metal4SubmissionTimeline>(ctx->metal4Timeline);
-        ASSERT_TRUE(ctx->pureMetal4 && terminal && timeline);
+        ASSERT_TRUE(terminal && timeline);
 
         id<MTLSharedEvent> gate = [ctx->device newSharedEvent];
         ASSERT_TRUE(gate);
-        [ctx->hybridQueue waitForEvent:gate value:1];
-        Metal4CommandBatch batch(ctx->device, ctx->hybridQueue);
+        [ctx->metal4Queue waitForEvent:gate value:1];
+        Metal4CommandBatch batch(ctx->device, ctx->metal4Queue);
         ASSERT_TRUE(batch);
         auto completions = std::make_shared<std::atomic<int>>(0);
         auto failures = std::make_shared<std::atomic<int>>(0);
-        ASSERT_TRUE(submitMetal4HybridBatch(*ctx, batch, @"finish timeout",
+        ASSERT_TRUE(submitMetal4Batch(*ctx, batch, @"finish timeout",
                 ^(NSError* error) {
                     completions->fetch_add(1, std::memory_order_relaxed);
                     failures->fetch_add(error ? 1 : 0, std::memory_order_relaxed);
@@ -548,9 +540,7 @@ TEST_F(BackendTest, Metal4FinishTimeoutQuarantinesUnretiredBatch) {
 TEST_F(BackendTest, Metal4TerminatePublishesShutdownBeforeQuarantine) {
     SKIP_IF_NOT(Backend::METAL, "requires Metal");
     const char* isolated = std::getenv("FILAMENT_METAL4_ISOLATED_FAULT_TEST");
-    const char* pure = std::getenv("FILAMENT_METAL4_PURE");
-    if (!isolated || std::strcmp(isolated, "1") != 0 ||
-            !pure || std::strcmp(pure, "1") != 0) {
+    if (!isolated || std::strcmp(isolated, "1") != 0) {
         GTEST_SKIP() << "Requires an explicitly isolated strict Metal 4 process.";
     }
     if (@available(macOS 26.0, *)) {
@@ -559,14 +549,14 @@ TEST_F(BackendTest, Metal4TerminatePublishesShutdownBeforeQuarantine) {
         auto terminal = std::static_pointer_cast<Metal4TerminalState>(ctx->metal4TerminalState);
         auto timeline =
                 std::static_pointer_cast<Metal4SubmissionTimeline>(ctx->metal4Timeline);
-        ASSERT_TRUE(ctx->pureMetal4 && terminal && timeline);
+        ASSERT_TRUE(terminal && timeline);
         id<MTLSharedEvent> gate = [ctx->device newSharedEvent];
         ASSERT_TRUE(gate);
-        [ctx->hybridQueue waitForEvent:gate value:1];
-        Metal4CommandBatch batch(ctx->device, ctx->hybridQueue);
+        [ctx->metal4Queue waitForEvent:gate value:1];
+        Metal4CommandBatch batch(ctx->device, ctx->metal4Queue);
         ASSERT_TRUE(batch);
         auto callbacks = std::make_shared<std::atomic<int>>(0);
-        ASSERT_TRUE(submitMetal4HybridBatch(*ctx, batch, @"terminate timeout",
+        ASSERT_TRUE(submitMetal4Batch(*ctx, batch, @"terminate timeout",
                 ^(NSError*) { callbacks->fetch_add(1, std::memory_order_relaxed); }));
         uint64_t const value = timeline->lastSubmitted();
         ASSERT_GT(value, 0u);
@@ -595,9 +585,7 @@ TEST_F(BackendTest, Metal4TerminatePublishesShutdownBeforeQuarantine) {
 TEST_F(BackendTest, Metal4LateFeedbackAfterDriverDestroyIsIgnored) {
     SKIP_IF_NOT(Backend::METAL, "requires Metal");
     const char* isolated = std::getenv("FILAMENT_METAL4_ISOLATED_FAULT_TEST");
-    const char* pure = std::getenv("FILAMENT_METAL4_PURE");
-    if (!isolated || std::strcmp(isolated, "1") != 0 ||
-            !pure || std::strcmp(pure, "1") != 0) {
+    if (!isolated || std::strcmp(isolated, "1") != 0) {
         GTEST_SKIP() << "Requires an explicitly isolated strict Metal 4 process.";
     }
     if (@available(macOS 26.0, *)) {
@@ -605,18 +593,18 @@ TEST_F(BackendTest, Metal4LateFeedbackAfterDriverDestroyIsIgnored) {
         auto* ctx = metal->getContext();
         auto timeline =
                 std::static_pointer_cast<Metal4SubmissionTimeline>(ctx->metal4Timeline);
-        ASSERT_TRUE(ctx->pureMetal4 && timeline);
+        ASSERT_TRUE(timeline);
 
-        readbackQueue = ctx->hybridQueue;
+        readbackQueue = ctx->metal4Queue;
         readbackCopyValue = timeline->lastSubmitted() + 1;
         readbackCopyEntered = dispatch_semaphore_create(0);
         heldCopyFeedback = nil;
         heldCopyError = nil;
         setMetal4TimelineFeedbackTestHook(holdReadbackFeedback);
         auto completionCalls = std::make_shared<std::atomic<int>>(0);
-        Metal4CommandBatch batch(ctx->device, ctx->hybridQueue);
+        Metal4CommandBatch batch(ctx->device, ctx->metal4Queue);
         ASSERT_TRUE(batch);
-        ASSERT_TRUE(submitMetal4HybridBatch(*ctx, batch, @"late feedback",
+        ASSERT_TRUE(submitMetal4Batch(*ctx, batch, @"late feedback",
                 ^(NSError*) {
                     completionCalls->fetch_add(1, std::memory_order_relaxed);
                 }));

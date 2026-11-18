@@ -56,9 +56,9 @@ public:
             // The maximum latency we allow. we choose the expected presentation latency + one whole frame, this
             // is because by default the expected presentation latency is the shortest possible, and is usually almost
             // impossible to achieve, so we aim for an extra frame. The system is typically configured to allow this
-            // (on Android), i.e. it has enough intermediary buffers.
+            // i.e. it has enough intermediary buffers.
             // TODO: the "expectedPresentLatency" should come from the user, and if they use the choreographer APIs
-            //       on Android, it will be set to that. Of course, we need an abstraction. This code assumes
+            //       it will be set to that. Of course, we need an abstraction. This code assumes
             //       the caller selected the default timeline.
             auto const maximumLatencyAllowed = info.expectedPresentLatency + info.displayPresentInterval;
 

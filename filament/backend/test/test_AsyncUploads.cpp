@@ -71,12 +71,6 @@ static void recordCallback(void* user, AsyncCallStatus const status) {
 }
 
 TEST_F(BackendTest, BasicAsyncFlow) {
-#if defined(FILAMENT_IOS) && !defined(FILAMENT_IOS_SIMULATOR)
-    // A-series devices rasterize this scene differently from every other environment (measured
-    // 2793888331 on an A10X), so there is no single hash this can be compared against.
-    GTEST_SKIP() << "no golden hash for this scene on iOS-family device hardware";
-#endif
-
     constexpr int kRenderTargetSize = 512;
 
     auto& api = getDriverApi();
@@ -102,11 +96,7 @@ TEST_F(BackendTest, BasicAsyncFlow) {
     auto waitFor = [&](const bool& flag) {
         int attempts = 0;
         while (!flag && attempts < 1000) {
-            // Backends whose async jobs are time-sliced on the driver thread (e.g. Vulkan and
-            // WebGPU's AmortizationWorker) only make progress at a frame boundary, endFrame() or
-            // skipFrame(); a real app does this every frame via the Renderer, but this low-level
-            // test bypasses that loop entirely. Backends with a dedicated worker thread (OpenGL,
-            // Metal) don't need this, but calling it is harmless for them too.
+            // Advance the driver while waiting for asynchronous work in this low-level test.
             api.skipFrame();
             api.finish();
             executeCommands();
@@ -242,9 +232,7 @@ TEST_F(BackendTest, BasicAsyncFlow) {
 }
 
 TEST_F(BackendTest, CanceledAsyncCallInvokesCallback) {
-    // The Vulkan backend does implement asynchronous uploading, but BackendTest only enables
-    // asynchronous mode for Metal, OpenGL and WebGPU (BackendTest.cpp), so there is no job queues
-    // here.
+    // This test exercises asynchronous upload completion through the driver API.
 
     auto& api = getDriverApi();
     auto swapChain = addCleanup(createSwapChain());
@@ -256,11 +244,7 @@ TEST_F(BackendTest, CanceledAsyncCallInvokesCallback) {
     auto waitFor = [&](const bool& flag) {
         int attempts = 0;
         while (!flag && attempts < 1000) {
-            // Backends whose async jobs are time-sliced on the driver thread (e.g. Vulkan and
-            // WebGPU's AmortizationWorker) only make progress at a frame boundary, endFrame() or
-            // skipFrame(); a real app does this every frame via the Renderer, but this low-level
-            // test bypasses that loop entirely. Backends with a dedicated worker thread (OpenGL,
-            // Metal) don't need this, but calling it is harmless for them too.
+            // Advance the driver while waiting for asynchronous work in this low-level test.
             api.skipFrame();
             api.finish();
             executeCommands();
@@ -470,13 +454,7 @@ TEST_F(BackendTest, SetVertexBufferObjectAsyncBeforeBufferObjectCreated) {
 }
 
 TEST_F(BackendTest, Metal4SyncUploadPrecedesAsyncOverwrite) {
-    SKIP_IF(Backend::OPENGL, "the test requires Metal 4 hybrid uploads");
-    const char* enabled = std::getenv("FILAMENT_METAL4_HYBRID");
-    const char* pure = std::getenv("FILAMENT_METAL4_PURE");
-    if ((!enabled || std::strcmp(enabled, "1") != 0) &&
-            (!pure || std::strcmp(pure, "1") != 0)) {
-        GTEST_SKIP() << "Requires the experimental Metal 4 backend and a Metal 4-capable device.";
-    }
+    SKIP_IF_NOT(Backend::METAL, "the test requires Metal 4 uploads");
     constexpr uint32_t size = 32;
     auto& api = getDriverApi();
     auto swapChain = addCleanup(api.createSwapChainHeadless(size, size, 0));
@@ -561,11 +539,7 @@ TEST_F(BackendTest, Metal4SyncUploadPrecedesAsyncOverwrite) {
 }
 
 TEST_F(BackendTest, Metal4AsyncFloatToHalfTextureArray) {
-    SKIP_IF(Backend::OPENGL, "the test requires strict Metal 4");
-    const char* pure = std::getenv("FILAMENT_METAL4_PURE");
-    if (!pure || std::strcmp(pure, "1") != 0) {
-        GTEST_SKIP() << "Requires FILAMENT_METAL4_PURE=1 and a Metal 4-capable device.";
-    }
+    SKIP_IF_NOT(Backend::METAL, "the test requires Metal 4");
     constexpr uint32_t size = 16;
     constexpr uint32_t layers = 2;
     constexpr size_t valuesPerLayer = size * size * 4;

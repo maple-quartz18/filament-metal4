@@ -25,13 +25,10 @@
 #include "backend/PixelBufferDescriptor.h"
 #include "private/backend/DriverApi.h"
 
-#ifndef FILAMENT_IOS
-
 #include <imageio/ImageEncoder.h>
 #include <imageio/ImageDecoder.h>
 #include <image/ColorTransform.h>
 
-#endif
 
 namespace test {
 
@@ -138,7 +135,6 @@ void ImageExpectation::compareImage() const {
     EXPECT_THAT(bytesFilled, testing::IsTrue())
                         << "Render target wasn't copied to the buffer for " << mFileName;
     if (bytesFilled) {
-#ifndef FILAMENT_IOS
         LoadedPng loadedImage(mParams.expectedFilePath());
         if (loadedImage.bytes().size() != mResult.bytes().size()) {
             // Something is wrong with the size of the expected result, which usually means the file
@@ -181,10 +177,9 @@ void ImageExpectation::compareImage() const {
         }
         EXPECT_LE(pixelDeviations, mParams.allowedPixelDeviations());
 #else
-        // For builds that can't load PNGs (currently iOS only) use the expected hash.
+        // For builds that cannot load PNGs, use the expected hash.
         uint32_t actualHash = mResult.hash();
         EXPECT_THAT(actualHash, testing::Eq(mParams.expectedHash())) << mParams.expectedFileName();
-#endif
     }
 }
 
@@ -218,7 +213,6 @@ RenderTargetDump::RenderTargetDump(filament::backend::DriverApi& api,
     auto cb = [](void* buffer, size_t size, void* user) {
         auto* internal = static_cast<RenderTargetDump::Internal*>(user);
         internal->bytesFilled = true;
-#ifndef FILAMENT_IOS
         image::LinearImage image;
         if (internal->params.isSrgb()) {
             image = image::toLinearWithAlpha<uint8_t>(internal->params.width(),
@@ -237,7 +231,6 @@ RenderTargetDump::RenderTargetDump(filament::backend::DriverApi& api,
         // To avoid going from linear -> sRGB -> linear save the PNG as linear.
         image::ImageEncoder::encode(pngStream, image::ImageEncoder::Format::PNG_LINEAR, image, "",
                 filePath);
-#endif
     };
     filament::backend::PixelBufferDescriptor pb(mInternal->bytes.data(), size,
             filament::backend::PixelDataFormat::RGBA, filament::backend::PixelDataType::UBYTE, cb,
@@ -276,7 +269,6 @@ bool RenderTargetDump::bytesFilled() const {
 RenderTargetDump::Internal::Internal(const ScreenshotParams& params) : params(params) {}
 
 LoadedPng::LoadedPng(std::string filePath) : mFilePath(std::move(filePath)) {
-#ifndef FILAMENT_IOS
     std::ifstream pngStream(mFilePath, std::ios::binary);
     image::LinearImage loadedImage = image::ImageDecoder::decode(pngStream, filePath,
             image::ImageDecoder::ColorSpace::LINEAR);
@@ -288,8 +280,6 @@ LoadedPng::LoadedPng(std::string filePath) : mFilePath(std::move(filePath)) {
     for (int i = 0; i < valuesInImage; ++i) {
         mBytes[i] = static_cast<uint8_t>(loadedImage.get<float>()[i] * 255.0f + 0.5f);
     }
-#endif
-    // For platforms that don't support the image loading library, leave the loaded data blank.
 }
 
 uint32_t LoadedPng::hash() const {

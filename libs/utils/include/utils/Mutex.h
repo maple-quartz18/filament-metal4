@@ -33,10 +33,8 @@
  *    Raw `std::mutex` instances are completely untracked and invisible to this debugging facility.
  *
  * 2. CACHE & MEMORY FOOTPRINT HYGIENE:
- *    On Android and Linux (`linuxutil::Mutex`), `utils::Mutex` is only 4 bytes (a single atomic uint32_t
- *    futex word), compared to `std::mutex` (`pthread_mutex_t`), which consumes 40 bytes. For objects embedded
- *    in high quantities (fences, sync points, handle allocators, or queue buffers), `utils::Mutex` prevents
- *    struct bloat and preserves cache-line density and alignment hygiene.
+  *    The generic mutex keeps synchronization state compact and preserves cache-line density for
+  *    objects embedded in high quantities.
  *
  * 3. FAST-PATH INLINING & HIGH CONTENTION PERFORMANCE:
  *    `utils::Mutex` uses fully inlined atomic compare-and-swap (`compare_exchange_strong`) userspace
@@ -58,12 +56,7 @@
 #if defined(FILAMENT_DEBUG_MUTEX)
 #include <utils/debug/Mutex.h>
 #endif
-#if !defined(__ANDROID__)
 #include <utils/generic/Mutex.h>
-#endif
-#if defined(__ANDROID__)
-#include <utils/linux/Mutex.h>
-#endif
 
 #include <mutex>
 
@@ -109,11 +102,10 @@ public:
  * LockGuard is an annotated wrapper subclass of C++ standard std::lock_guard.
  * 
  * WHY IT EXISTS:
- * On some platforms and toolchains (such as the Android NDK sysroot toolchain), the 
- * standard library's std::lock_guard class template is not annotated with the 
+  * On some toolchains, the standard library's std::lock_guard class template is not annotated with the
  * 'scoped_lockable' capability attribute. This prevents Clang from verifying that 
  * exclusive locks are held throughout the scope of a standard lock_guard object, 
- * resulting in compiler errors when accessing guarded fields (UTILS_GUARDED_BY) on Android.
+  * resulting in compiler errors when accessing guarded fields (UTILS_GUARDED_BY).
  * 
  * utils::LockGuard solves this by subclassing std::lock_guard and explicitly adding the
  * UTILS_SCOPED_CAPABILITY, UTILS_ACQUIRE, and UTILS_RELEASE attributes. This guarantees 

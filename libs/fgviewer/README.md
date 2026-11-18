@@ -2,7 +2,6 @@
 
 1. [Capabilities](#capabilities)
 2. [Setup for Desktop](#setup-for-desktop)
-3. [Setup for Android](#setup-for-android)
 4. [Debugger Usage](#debugger-usage)
 5. [Architecture Overview](#architecture-overview)
 6. [C++ Server](#c-server)
@@ -30,27 +29,6 @@ Next, set an environment variable as follows. In Windows, use `set` instead of `
 
 Next, launch any app that links against a debug build of a Filament and point your web browser to
 http://localhost:8050. Skip ahead to **Debugger Usage**.
-
-## Setup for Android
-
-Rebuild Filament for Android after enabling a CMake option called `FILAMENT_ENABLE_FGVIEWER`. Note that
-CMake is invoked from several places for Android (both gradle and our easy build script), so one
-pragmatic and reliable way of doing this is to simply hack `CMakeLists.txt` and
-`filament-android/CMakeLists.txt` by unconditionally setting `FILAMENT_ENABLE_FGVIEWER` to `ON`.
-
-After rebuilding Filament with the option enabled, ensure that internet permissions are enabled in
-your app by adding the following into your manifest as a child of the `<manifest>` element.
-
-    <uses-permission android:name="android.permission.INTERNET" />
-
-Now launch your app as usual. The Filament Engine sets up a server that is hardcoded to listen to
-port `8085`. Next, you will need to forward your device's TCP port `8085` to your host port of choice.
-For example, to forward the fgviewer server on your device to port `8085` on your host machine, do the
-following:
-
-    adb forward tcp:8085 tcp:8085
-
-This lets you go to http://localhost:8085 in Chrome on your host machine.
 
 ## Debugger Usage
 

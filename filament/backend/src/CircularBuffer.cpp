@@ -22,21 +22,9 @@
 #include <utils/debug.h>
 #include <utils/ostream.h>
 
-#if !defined(WIN32) && !defined(__EMSCRIPTEN__)
-#    include <sys/mman.h>
-#    include <unistd.h>
-#    define HAS_MMAP 1
-#else
-#    define HAS_MMAP 0
-#endif
-
-#ifdef __ANDROID__
-#    include <sys/prctl.h>
-#    ifndef PR_SET_VMA
-#        define PR_SET_VMA 0x53564d41
-#        define PR_SET_VMA_ANON_NAME 0
-#    endif
-#endif
+#include <sys/mman.h>
+#include <unistd.h>
+#define HAS_MMAP 1
 
 #include <stddef.h>
 #include <stdint.h>
@@ -81,10 +69,6 @@ void* CircularBuffer::alloc(size_t size) {
     FILAMENT_CHECK_POSTCONDITION(data != MAP_FAILED) <<
             "couldn't allocate " << (mBankStride * 2 / 1024) <<
             " KiB of virtual address space for the command buffer";
-
-#ifdef __ANDROID__
-    prctl(PR_SET_VMA, PR_SET_VMA_ANON_NAME, data, mBankStride * 2, "filament::CircularBuffer");
-#endif
 
     // guard page at the end of each bank
     void* const guard0 = reinterpret_cast<void*>(uintptr_t(data) + alignedSize);

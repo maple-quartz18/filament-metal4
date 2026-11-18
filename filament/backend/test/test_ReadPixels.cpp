@@ -38,13 +38,10 @@
 using namespace filament;
 using namespace filament::backend;
 
-#ifndef FILAMENT_IOS
-
 #include <imageio/ImageEncoder.h>
 #include <image/ColorTransform.h>
 
 using namespace image;
-#endif
 
 namespace {
 
@@ -163,7 +160,6 @@ TEST_F(ReadPixelsTest, ReadPixels) {
         }
 
         void exportScreenshot(void* pixelData) const {
-#ifndef FILAMENT_IOS
             const size_t width = readRect.width, height = readRect.height;
             LinearImage image(width, height, 4);
             if (format == PixelDataFormat::RGBA && type == PixelDataType::UBYTE) {
@@ -191,7 +187,6 @@ TEST_F(ReadPixelsTest, ReadPixels) {
             path.append(png);
             std::ofstream outputStream(path.c_str(), std::ios::binary | std::ios::trunc);
             ImageEncoder::encode(outputStream, ImageEncoder::Format::PNG, image, "", png);
-#endif
         }
 
         // The format and type for the readPixels call.

@@ -22,15 +22,7 @@ set_target_properties(${TARGET} PROPERTIES FOLDER Tools)
 # ==================================================================================================
 # Compile options and optimizations
 # ==================================================================================================
-if(NOT MSVC)
- target_compile_options(${TARGET} PRIVATE -Wno-deprecated-register)
-
- if (NOT LINUX)
- target_compile_options(${TARGET} PRIVATE
- -Wno-address-of-packed-member
- )
- endif()
-endif()
+target_compile_options(${TARGET} PRIVATE -Wno-deprecated-register -Wno-address-of-packed-member)
 
 # =================================================================================================
 # Licenses

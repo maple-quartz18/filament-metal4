@@ -24,7 +24,7 @@
 #include <stddef.h>
 #include <stdint.h>
 
-#if defined(__MAC_26_0) || defined(__IPHONE_26_0) || defined(__TVOS_26_0)
+#if defined(__MAC_26_0)
 namespace filament::backend {
 
 struct MetalContext;
@@ -175,10 +175,10 @@ Metal4SubmissionTimeline::SubmitStatus submitMetal4AsyncBatch(
         id<MTLSharedEvent> dependency, uint64_t value, NSString* operation,
         void (^completion)(NSError*)) noexcept;
 
-// Driver thread only. In hybrid mode, bridge pending and subsequent Metal 3 work. In strict
-// Metal 4 mode, submit directly to the native timeline. Returns false if unavailable.
+// Driver thread only. Flushes queued buffer uploads and submits to the main Metal 4 timeline.
+// Returns false if submission is unavailable.
 API_AVAILABLE(macos(26.0), ios(26.0))
-bool submitMetal4HybridBatch(MetalContext& context, Metal4CommandBatch& batch,
+bool submitMetal4Batch(MetalContext& context, Metal4CommandBatch& batch,
         NSString* operation, void (^completion)(NSError*) = nil) noexcept;
 
 } // namespace filament::backend

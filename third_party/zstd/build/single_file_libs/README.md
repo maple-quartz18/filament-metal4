@@ -7,7 +7,7 @@ All it now takes to support Zstd in your own projects is the addition of a singl
 Decompressor
 ------------
 
-This is the most common use case. The decompression library is small, adding, for example, 26kB to an Emscripten compiled WebAssembly project. Native implementations add a little more, 40-70kB depending on the compiler and platform.
+This is the most common use case. The decompression library is small. Native implementations add a little more, depending on the compiler and platform.
 
 Create `zstddeclib.c` from the Zstd source using:
 ```

@@ -26,13 +26,6 @@
 #include <utils/Panic.h>
 #include <utils/sstream.h>
 
-#if defined(__ANDROID__)
-#include <android/log.h>
-#endif
-#if defined(__ANDROID__)
-#include <android/set_abort_message.h>
-#endif
-
 #include <cstdlib>
 #include <cstring>
 #include <mutex>
@@ -44,10 +37,6 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
-
-#if defined(__ANDROID__)
-extern "C" __attribute__((weak)) void android_set_abort_message(const char *);
-#endif
 
 namespace utils {
 
@@ -203,19 +192,6 @@ void Panic::reportToHandler(Panic const& e) {
 }
 
 void Panic::abortWithMessage(Panic const& e) {
-    // Register the full panic message as the tombstone "Abort message:" so that it
-    // appears in crash reports collected by Google Play Console and other tools that
-    // read tombstones from field devices (which never have access to logcat output).
-#if defined(__ANDROID__)
-    if (__builtin_available(android 30, *)) {
-        __android_log_default_aborter(e.what());
-    } else {
-        // For API < 30, we can try to use this private API if it's available.
-        if (&android_set_abort_message) {
-            android_set_abort_message(e.what());
-        }
-    }
-#endif
     // and finally abort if we somehow get here
     std::abort();
 }

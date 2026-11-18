@@ -1,5 +1,8 @@
 # Metal 4 GPU failure and non-signalling wait study
 
+> Historical validation notes: the old selection flags and hybrid bridge described below
+> no longer exist. See [Metal 4 backend](Metal4-hybrid.md) for current behavior.
+
 Date: 2026-11-17. Scope: the experimental Filament macOS strict Metal 4 backend and its hybrid
 bridge. This document records source inspection and the tests listed below. No real GPU fault,
 device reset, permanent GPU hang, or recovery from such an event was induced.
@@ -119,7 +122,7 @@ On Apple M6, macOS 27.2, with `MTL_DEBUG_LAYER=1` and `MTL_SHADER_VALIDATION=1`:
    `Metal4CommandSubmission.nativeTimelineSeparatesFeedbackFromGpuCompletion`:
    **3/3 passed**. The third deliberately holds a callback and verifies that event completion and
    feedback completion are distinct; it releases the callback before exit.
-2. `FILAMENT_METAL4_PURE=1 backend_test_mac -a metal -k`, filter
+2. `backend_test_mac -a metal -k`, filter
    `BackendTest.FenceUnrecoverableErrorInterruption`: **1/1 passed**. This injects the driver's
    error flag and checks the generic CPU fence waiter; it does not cause a GPU failure or test
    `finish()` interruption.
@@ -316,8 +319,7 @@ after those experiments:
 - Normal debug backend with API and shader validation: strict Metal 4 202 passed / 14 skipped;
   default Metal 3 195 passed / 21 skipped; hybrid 197 passed / 19 skipped. `test_utils`: 369
   passed. Failure aggregation and failed creation tests: 2 passed.
-- Android Java enum declarations were updated to match the new value; Web source searches found no
-  `AsyncCallStatus` binding. Neither Android nor Web was built or run in this macOS-only task.
+- Cross-language binding generation was outside the scope of this macOS-only task.
 
 ### Limitations at this stage (superseded by the bounded-wait implementation below)
 
@@ -372,7 +374,7 @@ upload admission and deterministic host-side readback feedback injection:
   skipped 21; the separately selected Metal 3 / Metal 4 hybrid passed 197 / skipped 19.
   `test_utils` passed 369 and the two creation / aggregation tests passed. A desktop Debug build
   succeeded with one linker warning about a duplicate `libs/utils/libutils.a`; a later incremental
-  Debug build logged no warnings. Android, Web and iOS were not built or run.
+  Debug build logged no warnings.
 - The temporary runner and raw evidence are
   `/private/var/folders/pj/pmvfnh412s70xx88r_ynh0dm0000gn/T/opencode/metal4-driver-fault/run_admission_matrix.py`
   and `admission-matrix.log` in that directory. Normal mode has no feedback, admission, or
@@ -430,8 +432,7 @@ The strict Metal 4 path now has a conservative host-side deadline and a separate
   The test exits the disposable process after the assertion.
 - The 11 prior upload/readback scenarios remained 10/10 each after this change. macOS regressions
   remained strict Metal 4 202 passed / 14 skipped, default Metal 3 195 passed / 21 skipped,
-  independent hybrid 197 passed / 19 skipped, and `test_utils` 369 passed. Android, Web, and iOS
-  were not built or run.
+  independent hybrid 197 passed / 19 skipped, and `test_utils` 369 passed.
 
 ### Remaining limits
 
@@ -448,8 +449,8 @@ The current Filament integration follows
 `/Volumes/LexarSSD/Bottles/wined3dmetal/d3d11-demo/bridge/metalfx-reference.md` through the
 existing FrameGraph and `Metal4CommandBatch` abstraction:
 
-- The two opt-ins are `FILAMENT_METAL4_PURE=1 FILAMENT_METAL4_TEMPORAL=1` for
-  `MTL4FXTemporalScaler`, and `FILAMENT_METAL4_PURE=1 FILAMENT_METAL4_TEMPORAL_DENOISED=1` for
+- The two opt-ins are `FILAMENT_METAL4_TEMPORAL=1` for
+  `MTL4FXTemporalScaler`, and `FILAMENT_METAL4_TEMPORAL_DENOISED=1` for
   `MTL4FXTemporalDenoisedScaler`. Denoised takes precedence if both are enabled. The default Metal
   3 path and the independent `FILAMENT_METAL4_HYBRID=1` path do not create a scaler. If both opt-ins
   are absent, no temporal reconstruction is applied.

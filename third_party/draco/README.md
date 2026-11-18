@@ -215,7 +215,6 @@ _**Contents**_
   * [Building](#building)
   * [Usage](#usage)
     * [Unity](#unity)
-    * [WASM and JavaScript Decoders](#WASM-and-JavaScript-Decoders)
     * [Command Line Applications](#command-line-applications)
     * [Encoding Tool](#encoding-tool)
     * [Encoding Point Clouds](#encoding-point-clouds)
@@ -247,17 +246,6 @@ Unity
 For the best information about using Unity with Draco please visit https://github.com/atteneder/DracoUnity
 
 For a simple example of using Unity with Draco see [README](unity/README.md) in the unity folder.
-
-WASM and JavaScript Decoders
-----------------------------
-
-It is recommended to always pull your Draco WASM and JavaScript decoders from:
-
-~~~~~ bash
-https://www.gstatic.com/draco/v1/decoders/
-~~~~~
-
-Users will benefit from having the Draco decoder in cache as more sites start using the static URL.
 
 Command Line Applications
 ------------------------

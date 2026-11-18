@@ -89,7 +89,7 @@ FStream::FStream(FEngine& engine, const Builder& builder) noexcept
           mHeight(builder->mHeight) {
 
     if (mNativeStream) {
-        // Note: this is a synchronous call. On Android, this calls back into Java.
+        // Note: this is a synchronous call.
         mStreamHandle = engine.getDriverApi().createStreamNative(mNativeStream, builder.getName());
     } else {
         mStreamHandle = engine.getDriverApi().createStreamAcquired(builder.getName());

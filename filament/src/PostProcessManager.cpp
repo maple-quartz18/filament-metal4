@@ -2034,7 +2034,6 @@ PostProcessManager::BloomPassOutput PostProcessManager::bloom(FrameGraph& fg,
 
     // FIXME: don't allow inoutBloomOptions.resolution to be larger than input's resolution
     //        (avoid upscale) but how does this affect dynamic resolution
-    // FIXME: check what happens on WebGL and intel's processors
 
     // compute the desired bloom buffer size
     float bloomHeight = float(inoutBloomOptions.resolution);

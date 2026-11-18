@@ -435,9 +435,7 @@ public:
 
         /**
          * Assert the native window associated to a SwapChain is valid when calling makeCurrent().
-         * This is only supported for:
-         *      - PlatformEGLAndroid
-         * @deprecated use "backend.opengl.assert_native_window_is_valid" feature flag instead
+         * This legacy compatibility field is retained for source compatibility and is ignored.
          */
         bool assertNativeWindowIsValid = false;
 
@@ -956,8 +954,7 @@ public:
     /**
      * Creates a SwapChain from the given Operating System's native window handle.
      *
-     * @param nativeWindow An opaque native window handle. e.g.: on Android this is an
-     *                     `ANativeWindow*`.
+      * @param nativeWindow An opaque native window handle, such as a macOS `CAMetalLayer*`.
      * @param flags One or more configuration flags as defined in `SwapChain`.
      *
      * @return A pointer to the newly created SwapChain.
@@ -1235,10 +1232,7 @@ public:
      * all commands to this point are executed. Note that does guarantee that the
      * hardware is actually finished.
      *
-     * <p>This is typically used right after destroying the <code>SwapChain</code>,
-     * in cases where a guarantee about the <code>SwapChain</code> destruction is needed in a
-     * timely fashion, such as when responding to Android's
-     * <code>android.view.SurfaceHolder.Callback.surfaceDestroyed</code></p>
+      * <p>This is typically used right after destroying the <code>SwapChain</code>.</p>
      *
      * <p>In asynchronous mode this also waits for every asynchronous call issued before it to run.
      * A command passed to runCommandAsync() must not wait on the engine, or this call deadlocks.</p>
@@ -1255,10 +1249,7 @@ public:
      * A timeout can be specified, if for some reason this flushAndWait doesn't complete before the timeout, it will
      * return false, true otherwise.
      *
-     * <p>This is typically used right after destroying the <code>SwapChain</code>,
-     * in cases where a guarantee about the <code>SwapChain</code> destruction is needed in a
-     * timely fashion, such as when responding to Android's
-     * <code>android.view.SurfaceHolder.Callback.surfaceDestroyed</code></p>
+      * <p>This is typically used right after destroying the <code>SwapChain</code>.</p>
      *
      * <p>In asynchronous mode this also waits for every asynchronous call issued before it to run.
      * A command passed to runCommandAsync() must not wait on the engine, or this call deadlocks.</p>
@@ -1397,21 +1388,6 @@ public:
     UTILS_NOAPIGEN
     utils::JobSystem& getJobSystem() const noexcept;
 
-#if defined(__EMSCRIPTEN__)
-    /**
-      * WebGL only: Tells the driver to reset any internal state tracking if necessary.
-      *
-      * This is only useful when integrating an external renderer into Filament on platforms
-      * like WebGL, where share contexts do not exist. Filament keeps track of the GL
-      * state it has set (like which texture is bound), and does not re-set that state if
-      * it does not think it needs to. However, if an external renderer has set different
-      * state in the mean time, Filament will use that new state unknowingly.
-      *
-      * If you are in this situation, call this function - ideally only once per frame,
-      * immediately after calling Engine::execute().
-      */
-    void resetBackendState() noexcept;
-#endif
 
     /**
      * Get the current time. This is a convenience function that simply returns the

@@ -38,7 +38,6 @@ enum class OperatingSystem : uint8_t {
     OTHER = 1,
     // Also represents android phones.
     LINUX = 2,
-    // Also represents iOS phones.
     APPLE = 3,
 
     CONTINUOUS_INTEGRATION = 4,
@@ -64,7 +63,7 @@ NativeView getNativeView();
  *
  * @param backend The backend to run the tests on.
  * @param operatingSystem The operating system the tests are being run on.
- * @param isMobile True if the platform is a mobile platform (iOS or Android).
+ * @param isMobile True if the platform uses mobile-style constraints.
  */
 void initTests(Backend backend, OperatingSystem operatingSystem, bool isMobile, int& argc, char* argv[]);
 

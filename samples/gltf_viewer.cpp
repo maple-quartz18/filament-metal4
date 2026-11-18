@@ -79,13 +79,10 @@
 #include <string_view>
 #include <vector>
 
-// Only the JIT shader provider optimizes materials, and WASM builds do not have it.
-#if !defined(__EMSCRIPTEN__)
 #if FILAMENT_DISABLE_MATOPT
 #   define OPTIMIZE_MATERIALS false
 #else
 #   define OPTIMIZE_MATERIALS true
-#endif
 #endif
 
 using namespace filament;
@@ -446,16 +443,10 @@ std::unique_ptr<FilamentApp2> createSampleApp(SampleConfig config,
     auto app = std::make_shared<App>();
     app->config = config;
 
-    // createJitShaderProvider() compiles materials through filamat, which is not built for WASM
-    // since it would pull in glslang and SPIRV-Tools. Only the ubershader archive is available.
-#if defined(__EMSCRIPTEN__)
-    app->materialSource = UBERSHADER;
-#else
     // Keep runtime material loading on the precompiled archive by default. JIT compilation pulls
     // filamat, glslang, SPIRV-Tools and SPIRV-Cross into the process; it remains available only
     // when explicitly requested for material development.
     app->materialSource = config.getBool("jit-materials") ? JITSHADER : UBERSHADER;
-#endif
     app->actualSize = config.getBool("actual-size");
     app->recomputeAabb = config.getBool("recompute-aabb");
     app->settingsFile = config.getString("settings");
@@ -523,11 +514,6 @@ std::unique_ptr<FilamentApp2> createSampleApp(SampleConfig config,
             }
         }
         for (Material* ma : materials) {
-            // Don't attempt to precompile shaders on WebGL.
-            // Chrome already suffers from slow shader compilation:
-            // https://github.com/google/filament/issues/6615
-            // Precompiling shaders exacerbates the problem.
-#if !defined(__EMSCRIPTEN__)
             // First compile high priority variants
             ma->compile(Material::CompilerPriorityQueue::HIGH,
                     UserVariantFilterBit::DYNAMIC_LIGHTING |
@@ -539,7 +525,6 @@ std::unique_ptr<FilamentApp2> createSampleApp(SampleConfig config,
                     UserVariantFilterBit::SKINNING |
                     UserVariantFilterBit::SSR |
                     UserVariantFilterBit::VSM);
-#endif
         }
 
         app->instance = app->asset->getInstance();
@@ -559,14 +544,7 @@ std::unique_ptr<FilamentApp2> createSampleApp(SampleConfig config,
         utils::CString const gltfPath = utils::CString(filename.getAbsolutePath().c_str());
         ResourceConfiguration configuration = {};
         configuration.engine = app->engine;
-#if defined(__EMSCRIPTEN__)
-        // Without a filesystem, gltfio looks external buffers up in the addResourceData() cache
-        // under the gltfPath directory joined with the URI. The loop below registers bare URIs,
-        // so leave gltfPath empty to make those keys match, as the JavaScript bindings do.
-        configuration.gltfPath = "";
-#else
         configuration.gltfPath = gltfPath.c_str();
-#endif
         configuration.normalizeSkinningWeights = true;
 
         if (!app->resourceLoader) {
@@ -587,8 +565,7 @@ std::unique_ptr<FilamentApp2> createSampleApp(SampleConfig config,
         }
 
         // We explicitly fetch the raw bytes and push them into ResourceLoader via addResourceData.
-        // This pre-populates the cache and completely bypasses ResourceLoader's internal disk I/O,
-        // which is required for Android compatibility (where assets are packed in the APK).
+        // This pre-populates the cache and bypasses ResourceLoader's internal disk I/O.
         for (size_t i = 0, c = app->asset->getResourceUriCount(); i < c; i++) {
             const char* uri = app->asset->getResourceUris()[i];
             utils::Path uriPath = filename.getParent() + uri;
@@ -725,17 +702,10 @@ std::unique_ptr<FilamentApp2> createSampleApp(SampleConfig config,
             loadSettingsFile();
         }
 
-        // The JIT provider lives in the full gltfio target, and WASM builds only gltfio_core.
-        // Referencing it would be a link error, so the branch is compiled out rather than untaken.
-#if defined(__EMSCRIPTEN__)
-        app->materials = createUbershaderProvider(engine, UBERARCHIVE_DEFAULT_DATA,
-                UBERARCHIVE_DEFAULT_SIZE);
-#else
         app->materials = app->materialSource == JITSHADER
                 ? createJitShaderProvider(engine, OPTIMIZE_MATERIALS, {})
                 : createUbershaderProvider(engine, UBERARCHIVE_DEFAULT_DATA,
                         UBERARCHIVE_DEFAULT_SIZE);
-#endif
 
         app->assetLoader = AssetLoader::create({ engine, app->materials, app->names });
         app->mainCamera = &view->getCamera();
@@ -1321,7 +1291,6 @@ samples::SampleParameters createAppParameters() {
     };
 }
 
-#ifndef __ANDROID__
 int main(int argc, char** argv) {
     SampleConfig config;
     config.title = "Filament";
@@ -1339,4 +1308,3 @@ int main(int argc, char** argv) {
     auto app = createSampleApp(config, dm.get(), loader.get());
     return samples::runApp(std::move(app), std::move(dm), std::move(loader));
 }
-#endif

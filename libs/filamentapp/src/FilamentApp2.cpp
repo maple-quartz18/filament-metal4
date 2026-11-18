@@ -508,7 +508,7 @@ bool FilamentApp2::doFrame() {
                     if (event.key.code == AppKey::ESCAPE) {
                         mClosed = true;
                     }
-#if !defined(NDEBUG) && !defined(__ANDROID__)
+#if !defined(NDEBUG)
                     if (event.key.code == AppKey::PRINT_SCREEN) {
                         DebugRegistry& debug = mEngine->getDebugRegistry();
                         if (bool* captureFrame = debug.getPropertyAddress<bool>(
@@ -788,7 +788,7 @@ void FilamentApp2::loadIBL(std::string_view path) {
     std::unique_ptr<IBL> oldIBL = std::move(mIBL);
     mIBL = std::make_unique<IBL>(*mEngine, mAssetLoader);
 
-    // We can't use isDirectory() on Android assets since they don't map to filesystem
+    // Asset paths may not map directly to a filesystem.
     // Try directory first, then equirect
     if (!mIBL->loadFromDirectory(iblPath)) {
         if (!mIBL->loadFromEquirect(iblPath)) {

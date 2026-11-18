@@ -111,10 +111,6 @@ FreeList::FreeList(void* begin, void* end,
 AtomicFreeList::AtomicFreeList(void* begin, void* end,
         size_t const elementSize, size_t const alignment, size_t const extra) noexcept
 {
-#ifdef __ANDROID__
-    // on some platform (e.g. web) this returns false. we really only care about mobile though.
-    assert_invariant(mHead.is_lock_free());
-#endif
     auto const [p, d, num] = FreeList::init(begin, end, elementSize, alignment, extra);
     assert_invariant(d % sizeof(Node) == 0);
 

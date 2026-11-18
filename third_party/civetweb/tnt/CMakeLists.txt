@@ -26,7 +26,6 @@ set(SRCS
 add_definitions(-DUSE_WEBSOCKET)
 
 if (APPLETV)
-    # fork()/exec*() are __TVOS_PROHIBITED, so CGI support cannot compile on tvOS.
     add_definitions(-DNO_CGI)
 endif()
 

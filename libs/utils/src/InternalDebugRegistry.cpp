@@ -30,10 +30,6 @@
 #include <string_view>
 #include <utility>
 
-#ifdef __ANDROID__
-#include <sys/system_properties.h>
-#endif
-
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -109,19 +105,6 @@ bool update<std::atomic<bool>>(void* p, const char* val) {
     return false;
 }
 
-#ifdef __ANDROID__
-std::string_view getPropertyFromEnvironment(char const* const name, size_t nameLen,
-        std::array<char, MAX_PROPERTY_VALUE_LENGTH>& storage) {
-    // since API 26 there is no limit to the property name
-    char propertyName[MAX_PROPERTY_NAME_LENGTH];
-    snprintf(propertyName, MAX_PROPERTY_NAME_LENGTH, "debug.%s", name);
-    int const length = __system_property_get(propertyName, storage.data());
-    if (length > 0) {
-        return { storage.data(), size_t(length) };
-    }
-    return {};
-}
-#else
 std::string_view getPropertyFromEnvironment(char const* const name, size_t const nameLen,
         std::array<char, MAX_PROPERTY_VALUE_LENGTH>&) {
     CString cname{ name, nameLen };
@@ -129,7 +112,6 @@ std::string_view getPropertyFromEnvironment(char const* const name, size_t const
     char const* const env = getenv(cname.data());
     return env ? std::string_view{ env } : std::string_view{};
 }
-#endif
 
 } // namespace
 

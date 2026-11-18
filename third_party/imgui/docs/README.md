@@ -128,7 +128,7 @@ Integrating Dear ImGui within your custom engine is a matter of mainly 1) wiring
 
 Officially maintained backends (in repository):
 - Renderers: DirectX9, DirectX10, DirectX11, DirectX12, Metal, OpenGL/ES/ES2, SDL_GPU, SDL_Renderer2/3, Vulkan, WebGPU.
-- Platforms: GLFW, SDL2/SDL3, Win32, Glut, OSX, Android.
+- Platforms: GLFW, SDL3, Win32, Glut, OSX, Android.
 - Frameworks: Allegro5, Emscripten.
 
 [Third-party backends/bindings](https://github.com/ocornut/imgui/wiki/Bindings) wiki page:

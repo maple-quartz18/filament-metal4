@@ -520,7 +520,7 @@ void setTextureFromPath(const aiScene* scene, Engine* engine,
         Path const modelDir = textureDirectory.isEmpty() ? Path(".") : textureDirectory;
         Path const relativePath(textureFile.C_Str());
         // When the model has no parent directory, check containment against "." but load the
-        // bare relative path. Some loaders (e.g. AAssetManager on Android) require exact entry
+        // bare relative path. Some loaders require exact entry
         // names and do not resolve a leading "./".
         Path const texturePath = textureDirectory.isEmpty() ? relativePath
                                                             : modelDir.concat(relativePath);

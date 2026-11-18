@@ -26,21 +26,16 @@
 #include <array>
 #include <memory>
 
-#if defined(__MAC_26_0) || defined(__IPHONE_26_0) || defined(__TVOS_26_0)
 using namespace filament::backend;
 
-// This is deliberately not advertised as a complete MTLRenderCommandEncoder implementation.
-// Only MetalDriver's known selector subset is bridged, while the underlying encoder is Metal 4.
-API_AVAILABLE(macos(26.0), ios(26.0))
-@interface FilamentMetal4HybridEncoder : NSObject
-- (instancetype)initWithContext:(MetalContext*)context descriptor:(MTLRenderPassDescriptor*)descriptor
+@interface FilamentMetal4RenderEncoder ()
+- (instancetype)initWithContext:(MetalContext*)context descriptor:(MTL4RenderPassDescriptor*)descriptor
                         drawable:(id<CAMetalDrawable>)drawable
                drawableResidency:(id<MTLResidencySet>)drawableResidency
                    externalBatch:(Metal4CommandBatch*)externalBatch;
-- (Metal4CommandBatch*)batch;
 @end
 
-@implementation FilamentMetal4HybridEncoder {
+@implementation FilamentMetal4RenderEncoder {
     MetalContext* _context;
     std::unique_ptr<Metal4CommandBatch> _ownedBatch;
     Metal4CommandBatch* _batch;
@@ -81,7 +76,7 @@ API_AVAILABLE(macos(26.0), ios(26.0))
     return [self addResource:attachment.texture] && [self addResource:attachment.resolveTexture];
 }
 
-- (instancetype)initWithContext:(MetalContext*)context descriptor:(MTLRenderPassDescriptor*)descriptor
+- (instancetype)initWithContext:(MetalContext*)context descriptor:(MTL4RenderPassDescriptor*)descriptor
                         drawable:(id<CAMetalDrawable>)drawable
                drawableResidency:(id<MTLResidencySet>)drawableResidency
                    externalBatch:(Metal4CommandBatch*)externalBatch {
@@ -93,7 +88,7 @@ API_AVAILABLE(macos(26.0), ios(26.0))
     if (externalBatch) {
         _batch = externalBatch;
     } else {
-        id<MTL4CommandQueue> queue = context->hybridQueue;
+        id<MTL4CommandQueue> queue = context->metal4Queue;
         _ownedBatch = std::make_unique<Metal4CommandBatch>(context->device, queue);
         _batch = _ownedBatch.get();
     }
@@ -107,20 +102,16 @@ API_AVAILABLE(macos(26.0), ios(26.0))
         }
         _drawableTexture = drawable.texture;
     }
-    MTL4RenderPassDescriptor* pass = [MTL4RenderPassDescriptor new];
     for (NSUInteger i = 0; i < MRT::MAX_SUPPORTED_RENDER_TARGET_COUNT; i++) {
         MTLRenderPassColorAttachmentDescriptor* color = descriptor.colorAttachments[i];
         if (![self addAttachment:color]) {
             return nil;
         }
-        pass.colorAttachments[i] = color;
     }
     if (![self addAttachment:descriptor.depthAttachment] ||
             ![self addAttachment:descriptor.stencilAttachment]) {
         return nil;
     }
-    pass.depthAttachment = descriptor.depthAttachment;
-    pass.stencilAttachment = descriptor.stencilAttachment;
 
     MTL4ArgumentTableDescriptor* tableDescriptor = [MTL4ArgumentTableDescriptor new];
     tableDescriptor.maxBufferBindCount = 31;
@@ -138,7 +129,7 @@ API_AVAILABLE(macos(26.0), ios(26.0))
     _batch->retainObject(_fragmentTable);
     // This is an allocation optimization, not a limit: overflow uses a dedicated buffer.
     _transient = std::make_unique<Metal4TransientBuffer>(context->device, 64 * 1024);
-    _encoder = [_batch->getCommandBuffer() renderCommandEncoderWithDescriptor:pass];
+    _encoder = [_batch->getCommandBuffer() renderCommandEncoderWithDescriptor:descriptor];
     if (!_encoder) {
         return nil;
     }
@@ -153,6 +144,7 @@ API_AVAILABLE(macos(26.0), ios(26.0))
 }
 
 - (void)setLabel:(NSString*)label { _encoder.label = label; }
+- (NSString*)label { return _encoder.label; }
 - (Metal4CommandBatch*)batch { return _batch; }
 - (void)setViewport:(MTLViewport)viewport { [_encoder setViewport:viewport]; }
 - (void)setScissorRect:(MTLScissorRect)rect { [_encoder setScissorRect:rect]; }
@@ -198,22 +190,6 @@ API_AVAILABLE(macos(26.0), ios(26.0))
     FILAMENT_CHECK_PRECONDITION(index < _fragmentBuffers.size());
     [self setFragmentBuffer:_fragmentBuffers[index] offset:offset atIndex:index];
 }
-- (void)setVertexBuffers:(const id<MTLBuffer>*)buffers offsets:(const NSUInteger*)offsets
-              withRange:(NSRange)range {
-    FILAMENT_CHECK_PRECONDITION(range.location <= _vertexBuffers.size() &&
-            range.length <= _vertexBuffers.size() - range.location);
-    for (NSUInteger i = 0; i < range.length; i++) {
-        [self setVertexBuffer:buffers[i] offset:offsets[i] atIndex:range.location + i];
-    }
-}
-- (void)setFragmentBuffers:(const id<MTLBuffer>*)buffers offsets:(const NSUInteger*)offsets
-                withRange:(NSRange)range {
-    FILAMENT_CHECK_PRECONDITION(range.location <= _fragmentBuffers.size() &&
-            range.length <= _fragmentBuffers.size() - range.location);
-    for (NSUInteger i = 0; i < range.length; i++) {
-        [self setFragmentBuffer:buffers[i] offset:offsets[i] atIndex:range.location + i];
-    }
-}
 - (void)setBytes:(const void*)bytes length:(NSUInteger)length atIndex:(NSUInteger)index
           vertex:(BOOL)vertex {
     NSUInteger offset = 0;
@@ -249,25 +225,6 @@ API_AVAILABLE(macos(26.0), ios(26.0))
     }
     [_fragmentTable setSamplerState:sampler ? sampler.gpuResourceID : MTLResourceID{} atIndex:index];
 }
-- (void)useResource:(id<MTLResource>)resource usage:(MTLResourceUsage)usage {
-    FILAMENT_CHECK_POSTCONDITION([self addResource:resource])
-            << "Metal 4 render cannot make resource resident; storage mode "
-            << (resource ? (unsigned) resource.storageMode : 0);
-}
-- (void)useResource:(id<MTLResource>)resource usage:(MTLResourceUsage)usage
-             stages:(MTLRenderStages)stages {
-    [self useResource:resource usage:usage];
-}
-- (void)useResources:(const id<MTLResource>*)resources count:(NSUInteger)count
-               usage:(MTLResourceUsage)usage {
-    for (NSUInteger i = 0; i < count; i++) {
-        [self useResource:resources[i] usage:usage];
-    }
-}
-- (void)useResources:(const id<MTLResource>*)resources count:(NSUInteger)count
-               usage:(MTLResourceUsage)usage stages:(MTLRenderStages)stages {
-    [self useResources:resources count:count usage:usage];
-}
 - (void)drawPrimitives:(MTLPrimitiveType)type vertexStart:(NSUInteger)start
            vertexCount:(NSUInteger)count instanceCount:(NSUInteger)instances {
     [_encoder drawPrimitives:type vertexStart:start vertexCount:count instanceCount:instances];
@@ -288,44 +245,33 @@ API_AVAILABLE(macos(26.0), ios(26.0))
 - (void)endEncoding {
     [_encoder endEncoding];
     if (_ownedBatch) {
-        FILAMENT_CHECK_POSTCONDITION(submitMetal4HybridBatch(*_context, *_batch, @"offscreen render"));
+        FILAMENT_CHECK_POSTCONDITION(submitMetal4Batch(*_context, *_batch, @"offscreen render"));
     }
 }
 @end
 
 namespace filament::backend {
 
-id<MTLRenderCommandEncoder> createMetal4HybridRenderEncoder(
-        MetalContext& context, MTLRenderPassDescriptor* descriptor,
+FilamentMetal4RenderEncoder* createMetal4RenderEncoder(
+        MetalContext& context, MTL4RenderPassDescriptor* descriptor,
         id<CAMetalDrawable> drawable, id<MTLResidencySet> drawableResidency) noexcept {
-    if (!context.hybridQueue || !context.hybridEvent || context.hybridEventValue > UINT64_MAX - 2) {
-        return nil;
-    }
-    FilamentMetal4HybridEncoder* adapter =
-            [[FilamentMetal4HybridEncoder alloc] initWithContext:&context descriptor:descriptor
+    FilamentMetal4RenderEncoder* adapter =
+            [[FilamentMetal4RenderEncoder alloc] initWithContext:&context descriptor:descriptor
                                                             drawable:drawable
                                                    drawableResidency:drawableResidency
                                                        externalBatch:nullptr];
-    return (id<MTLRenderCommandEncoder>) adapter;
+    return adapter;
 }
 
-id<MTLRenderCommandEncoder> createMetal4BatchRenderEncoder(
-        MetalContext& context, MTLRenderPassDescriptor* descriptor,
+FilamentMetal4RenderEncoder* createMetal4BatchRenderEncoder(
+        MetalContext& context, MTL4RenderPassDescriptor* descriptor,
         Metal4CommandBatch& batch) noexcept {
-    FilamentMetal4HybridEncoder* adapter =
-            [[FilamentMetal4HybridEncoder alloc] initWithContext:&context descriptor:descriptor
+    FilamentMetal4RenderEncoder* adapter =
+            [[FilamentMetal4RenderEncoder alloc] initWithContext:&context descriptor:descriptor
                                                             drawable:nil
                                                    drawableResidency:nil
                                                        externalBatch:&batch];
-    return (id<MTLRenderCommandEncoder>) adapter;
-}
-
-Metal4CommandBatch* getMetal4RenderBatch(id<MTLRenderCommandEncoder> encoder) noexcept {
-    if ([(id) encoder isKindOfClass:[FilamentMetal4HybridEncoder class]]) {
-        return [(FilamentMetal4HybridEncoder*) (id) encoder batch];
-    }
-    return nullptr;
+    return adapter;
 }
 
 } // namespace filament::backend
-#endif

@@ -554,7 +554,6 @@ samples::SampleParameters createAppParameters() {
     };
 }
 
-#ifndef __ANDROID__
 int main(int argc, char** argv) {
     SampleConfig config;
     config.title = "async_stream_bench";
@@ -578,4 +577,3 @@ int main(int argc, char** argv) {
     app->run();
     return 0;
 }
-#endif

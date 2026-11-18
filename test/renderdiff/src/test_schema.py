@@ -26,7 +26,6 @@ import renderers
 import results as results_mod
 import test_config
 import update_golden
-import web_renderer
 
 
 class TestSchemaInvariants(unittest.TestCase):
@@ -512,127 +511,6 @@ def _make_tiff(width: int, height: int, pixels: bytes, samples: int = 4) -> byte
     return header + ifd + pixels
 
 
-class TestWebRenderer(unittest.TestCase):
-    """Unit tests for the browser-driven renderer's naming and image acceptance rules."""
-
-    def _renderer(self, backend='webgl'):
-        # WebRenderer validates that --executable points at a real WASM bundle, so fake one.
-        self._bundle = tempfile.TemporaryDirectory()
-        self.addCleanup(self._bundle.cleanup)
-        for name in ('gltf_viewer.html', 'gltf_viewer.js', 'gltf_viewer.wasm'):
-            open(os.path.join(self._bundle.name, name), 'w').close()
-        return web_renderer.WebRenderer('web', backend, self._bundle.name)
-
-    def _renderer_with_browser(self, version):
-        renderer = self._renderer()
-        renderer._browser = types.SimpleNamespace(version=version)
-        return renderer
-
-    def test_accepts_the_pinned_browser(self):
-        renderer = self._renderer_with_browser(web_renderer.EXPECTED_BROWSER_VERSION)
-        renderer._check_browser_version()  # must not raise
-
-    def test_rejects_an_unpinned_browser(self):
-        # Without this, an unexpected browser shows up as every web golden mismatching at
-        # once, with nothing pointing at the real cause.
-        renderer = self._renderer_with_browser('999.0.1.2')
-        with self.assertRaises(web_renderer.RasterizerMismatch) as ctx:
-            renderer._check_browser_version()
-        message = str(ctx.exception)
-        self.assertIn('999.0.1.2', message)
-        self.assertIn(web_renderer.EXPECTED_BROWSER_VERSION, message)
-        # The message has to say how to fix it, not just that it is broken.
-        self.assertIn('playwright install chromium', message)
-
-    def test_browser_pin_can_be_overridden(self):
-        renderer = self._renderer_with_browser('999.0.1.2')
-        os.environ['RDIFF_ALLOW_ANY_BROWSER'] = '1'
-        self.addCleanup(os.environ.pop, 'RDIFF_ALLOW_ANY_BROWSER', None)
-        renderer._check_browser_version()  # must not raise
-
-    def test_goldens_are_namespaced_by_platform(self):
-        # Web goldens must never collide with desktop goldens: different rasterizer, different
-        # pixels.
-        renderer = self._renderer()
-        case = web_renderer.WebGltfRenderTestCase(
-            test_name="PointLights",
-            backend="webgl",
-            output_dir="/tmp/out",
-            model="lucy",
-            model_path="/tmp/lucy.glb",
-            test_json_path="/tmp/test.json"
-        )
-        self.assertEqual(case.get_out_name(renderer), "PointLights.web-webgl.lucy")
-        self.assertEqual(case.get_out_tif_name(renderer), "/tmp/out/PointLights.web-webgl.lucy.tif")
-        self.assertEqual(case.get_working_dir(renderer), "/tmp/renderdiff/web-webgl/PointLights/lucy")
-
-        renderer_webgpu = self._renderer(backend='webgpu')
-        case_webgpu = web_renderer.WebGltfRenderTestCase(
-            test_name="PointLights",
-            backend="webgpu",
-            output_dir="/tmp/out",
-            model="lucy",
-            model_path="/tmp/lucy.glb",
-            test_json_path="/tmp/test.json"
-        )
-        self.assertEqual(case_webgpu.get_out_name(renderer_webgpu), "PointLights.web-webgpu.lucy")
-        self.assertEqual(case_webgpu.get_out_tif_name(renderer_webgpu), "/tmp/out/PointLights.web-webgpu.lucy.tif")
-        self.assertEqual(case_webgpu.get_working_dir(renderer_webgpu), "/tmp/renderdiff/web-webgpu/PointLights/lucy")
-
-    def test_rejects_non_web_backend(self):
-        with self.assertRaises(ValueError):
-            self._renderer(backend='vulkan')
-
-    def test_rejects_missing_bundle(self):
-        with tempfile.TemporaryDirectory() as empty:
-            with self.assertRaises(FileNotFoundError):
-                web_renderer.WebRenderer('web', 'webgl', empty)
-
-    def test_sample_tests_are_not_silently_dropped(self):
-        renderer = self._renderer()
-        data = {
-            "name": "Suite",
-            "renderers": ["web-webgl"],
-            "tests": [
-                {
-                    "name": "SampleTest",
-                    "sample_test": {"executable": "hellotriangle", "args": []}
-                }
-            ]
-        }
-        cfg = test_config.RenderTestConfig(data)
-        with tempfile.TemporaryDirectory() as tmpdir:
-            with self.assertRaises(NotImplementedError):
-                renderer._create_test_cases(cfg.tests[0], tmpdir)
-
-    def test_accepts_a_well_formed_render(self):
-        renderer = self._renderer()
-        width, height = 512, 512
-        pixels = bytes((i * 7) % 251 for i in range(width * height * 4))
-        self.assertIsNone(renderer._validate_tif(_make_tiff(width, height, pixels)))
-
-    def test_accepts_any_size(self):
-        # The image size follows gltf_viewer's sidebar width, which the harness does not predict.
-        # A size change is caught by diffimg against the golden, not here.
-        renderer = self._renderer()
-        width, height = 482, 512
-        pixels = bytes((i * 7) % 251 for i in range(width * height * 4))
-        self.assertIsNone(renderer._validate_tif(_make_tiff(width, height, pixels)))
-
-    def test_rejects_blank_render(self):
-        # A correctly sized all-black image is the classic false pass.
-        renderer = self._renderer()
-        width, height = 512, 512
-        problem = renderer._validate_tif(_make_tiff(width, height, bytes(width * height * 4)))
-        self.assertIsNotNone(problem)
-        self.assertIn('trivial', problem)
-
-    def test_rejects_non_tiff(self):
-        renderer = self._renderer()
-        self.assertIsNotNone(renderer._validate_tif(b'\x89PNG\r\n\x1a\n' + bytes(64)))
-
-
-
 class TestGoldenDeletion(unittest.TestCase):
     """Deleting goldens is destructive and hard to notice, so the scoping rules are pinned here."""
 
@@ -843,8 +721,7 @@ def main():
     loader = unittest.TestLoader()
     suite = unittest.TestSuite(
         loader.loadTestsFromTestCase(cls)
-        for cls in (TestSchemaInvariants, TestModelVariant, TestWebRenderer,
-                    TestGoldenDeletion, TestCompareScoping))
+        for cls in (TestSchemaInvariants, TestModelVariant, TestGoldenDeletion, TestCompareScoping))
 
     runner = unittest.TextTestRunner(verbosity=2)
     result = runner.run(suite)

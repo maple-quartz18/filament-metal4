@@ -564,7 +564,7 @@ TEST_F(FramePacerTest, GenericPlatformNoTimelines) {
     FramePacer::VsyncTick tick0;
     tick0.baseTime    = start;
     tick0.vsyncPeriod = period60Hz;
-    // Explicitly empty timelines (simulating generic desktop, WebGL, iOS, or older Android API 26-32)
+    // Explicitly empty timelines (simulating a display without candidate timelines).
     tick0.timelines   = {};
 
     EXPECT_EQ(pacer60->setupFrame(tick0), FramePacer::FrameStatus::ACCEPTED);

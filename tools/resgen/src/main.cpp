@@ -80,8 +80,8 @@ Options:
        Keep file extensions when generating symbols
    --text, -t
        Append a null terminator to each data blob
-   --cfile, -c
-       Generate xxd-style C file (useful for WebAssembly)
+    --cfile, -c
+        Generate an xxd-style C file
    --coff, -o
        Generate a Windows COFF object file (.obj)
    --json, -j

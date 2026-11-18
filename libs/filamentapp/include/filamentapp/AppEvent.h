@@ -202,8 +202,8 @@ struct AppEvent {
 /**
  * Returns the DisplayManager::getMouseState() bit for `button`.
  *
- * Buttons follow AppEvent::mouseButton and SDL_GetMouseState(): they are 1-based, so left is 1 and
- * button n occupies bit n - 1. A button the mask cannot represent yields 0.
+ * Buttons are 1-based, so left is 1 and button n occupies bit n - 1. A button the mask cannot
+ * represent yields 0.
  */
 constexpr uint32_t appMouseButtonMask(int const button) noexcept {
     if (button < 1 || button > 32) {

@@ -105,12 +105,6 @@ macro(draco_set_build_definitions)
     endif()
   endif()
 
-  if(ANDROID)
-    if(CMAKE_ANDROID_ARCH_ABI STREQUAL "armeabi-v7a")
-      set(CMAKE_ANDROID_ARM_MODE ON)
-    endif()
-  endif()
-
   set_draco_target()
 
   if(CMAKE_CXX_COMPILER_ID STREQUAL "Clang")
@@ -144,13 +138,6 @@ macro(draco_set_build_definitions)
     message(
       WARNING "GNU/GCC < v5 or Clang/LLVM < v4, ENABLING COMPATIBILITY MODE.")
     draco_enable_feature(FEATURE "DRACO_OLD_GCC")
-  endif()
-
-  if(EMSCRIPTEN)
-    draco_check_emscripten_environment()
-    draco_get_required_emscripten_flags(
-      FLAG_LIST_VAR_COMPILER draco_base_cxx_flags
-      FLAG_LIST_VAR_LINKER draco_base_exe_linker_flags)
   endif()
 
   draco_configure_sanitizer()

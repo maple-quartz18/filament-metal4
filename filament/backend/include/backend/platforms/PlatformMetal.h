@@ -29,8 +29,6 @@ class MetalDriver;
 // id<MTL*> objects.
 // See PlatformMetal-Objc.h.
 struct MetalDevice;
-struct MetalCommandQueue;
-struct MetalCommandBuffer;
 
 class PlatformMetal final : public Platform {
 public:
@@ -82,25 +80,6 @@ public:
      * createDevice is called by the Metal backend from the backend thread.
      */
     void createDevice(MetalDevice& outDevice) noexcept;
-
-    /**
-     * Create a command submission queue on the Metal device object.
-     *
-     * createCommandQueue is called by the Metal backend from the backend thread.
-     *
-     * @param device The device which was returned from createDevice()
-     */
-    void createCommandQueue(
-            MetalDevice& device, MetalCommandQueue& outCommandQueue) noexcept;
-
-    /**
-     * Obtain a MTLCommandBuffer enqueued on this Platform's MTLCommandQueue. The command buffer is
-     * guaranteed to execute before all subsequent command buffers created either by Filament, or
-     * further calls to this method.
-     *
-     * createAndEnqueueCommandBuffer must be called from the main thread.
-     */
-    void createAndEnqueueCommandBuffer(MetalCommandBuffer& outCommandBuffer) noexcept;
 
     /**
      * The action to take if a Drawable cannot be acquired.

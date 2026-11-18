@@ -50,7 +50,7 @@ HandleAllocator<P0, P1, P2>::Allocator::Allocator(AreaPolicy::HeapArea const& ar
 
     // The largest handle this allocator can generate currently depends on the architecture's
     // min alignment, typically 8 or 16 bytes.
-    // e.g. On Android armv8, the alignment is 16 bytes, so for a 1 MiB heap, the largest handle
+    // On some 64-bit architectures the alignment is 16 bytes, so for a 1 MiB heap, the largest
     //      index will be 65536. Note that this is not the same as the number of handles (which
     //      will always be less).
     // Because our maximum representable handle currently is 0x07FFFFFF, the maximum no-nonsensical
@@ -255,20 +255,8 @@ void DebugTag::writeHeapHandleTag(HandleBase::HandleId key, ImmutableCString&& t
 }
 
 // Explicit template instantiations.
-#if defined (FILAMENT_SUPPORTS_OPENGL)
-template class HandleAllocatorGL;
-#endif
-
-#if defined (FILAMENT_DRIVER_SUPPORTS_VULKAN)
-template class HandleAllocatorVK;
-#endif
-
 #if defined (FILAMENT_SUPPORTS_METAL)
 template class HandleAllocatorMTL;
-#endif
-
-#if defined (FILAMENT_SUPPORTS_WEBGPU)
-template class HandleAllocatorWGPU;
 #endif
 
 } // namespace filament::backend

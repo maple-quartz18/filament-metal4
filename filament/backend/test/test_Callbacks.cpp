@@ -112,10 +112,6 @@ TEST_F(BackendTest, FrameScheduledCallback) {
 TEST_F(BackendTest, Metal4FrameScheduledOnFeedbackThread) {
     SKIP_IF_NOT(Backend::METAL, "This exercises Metal's feedback handler.");
     SKIP_IF(SkipEnvironment(Headless(), Backend::METAL), "Requires a native drawable.");
-    const char* pure = std::getenv("FILAMENT_METAL4_PURE");
-    if (!pure || std::strcmp(pure, "1") != 0) {
-        GTEST_SKIP() << "Requires the strict Metal 4 backend.";
-    }
     auto& api = getDriverApi();
     auto swapChain = addCleanup(createSwapChain());
     auto target = addCleanup(api.createDefaultRenderTarget());

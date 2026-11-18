@@ -245,7 +245,6 @@ TEST_F(CircularBufferTest, BankSwitching) {
     EXPECT_EQ(0u, cb.getBank(bank0Reset));
     (void)cb.getBuffer();
 
-#if !defined(__EMSCRIPTEN__)
     // Writing into the guard page at the end of either Bank 0 or Bank 1 must fault.
     EXPECT_DEATH({
         *reinterpret_cast<char volatile*>(bank0Base + bufferSize) = 0x42;
@@ -253,7 +252,6 @@ TEST_F(CircularBufferTest, BankSwitching) {
     EXPECT_DEATH({
         *reinterpret_cast<char volatile*>(bank1Base + bufferSize) = 0x42;
     }, "");
-#endif
 }
 
 } // namespace filament::backend

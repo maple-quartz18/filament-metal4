@@ -29,12 +29,8 @@ namespace backend {
 struct MetalTimerQuery;
 struct MetalContext;
 
-// Metal 3 reads GPUStartTime/GPUEndTime off the frame's command buffer. Strict Metal 4 writes
-// timestamps into a per-measurement counter heap and converts them using the device frequency.
-//
-// NOTE: the resolution is a whole command buffer. Several timer queries issued inside one
-// command buffer all report that command buffer's execution time. Filament only measures frame
-// boundaries, where this is what is wanted.
+// Writes timestamps into a per-measurement counter heap and converts them using the device
+// timestamp frequency.
 class MetalTimerQueryImpl {
 public:
     explicit MetalTimerQueryImpl(MetalContext& context) : mContext(context) {}

@@ -622,14 +622,6 @@ endif()
 #
 # Draco targets.
 #
-if(EMSCRIPTEN AND DRACO_JS_GLUE)
-  # Draco decoder and encoder "executable" targets in various flavors for
-  # Emscripten.
-
-  if(DRACO_TRANSCODER_SUPPORTED)
-    message(FATAL_ERROR "The transcoder is not supported in Emscripten.")
-  endif()
-
   list(
     APPEND draco_decoder_src
            ${draco_attributes_sources}
@@ -1056,11 +1048,7 @@ else()
   endif()
 
   if(DRACO_UNITY_PLUGIN)
-    if(IOS)
-      set(unity_decoder_lib_type STATIC)
-    else()
-      set(unity_decoder_lib_type MODULE)
-    endif()
+    set(unity_decoder_lib_type MODULE)
 
     draco_add_library(
       NAME draco_unity_plugin

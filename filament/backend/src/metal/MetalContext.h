@@ -18,7 +18,6 @@
 #define TNT_METALCONTEXT_H
 
 #include "MetalErrorQueue.h"
-#include "MetalResourceTracker.h"
 #include "MetalShaderCompiler.h"
 #include "MetalState.h"
 
@@ -44,6 +43,8 @@
 
 #include <tsl/robin_set.h>
 
+@class FilamentMetal4RenderEncoder;
+
 namespace filament {
 namespace backend {
 
@@ -56,8 +57,6 @@ struct DriverLifetimeTracker {
 };
 
 class MetalBlitter;
-class MetalBufferPool;
-class MetalBumpAllocator;
 class MetalRenderTarget;
 class MetalSwapChain;
 class MetalTexture;
@@ -73,7 +72,7 @@ class MetalPushConstantBuffer {
 public:
     void setPushConstant(PushConstantVariant value, uint8_t index);
     bool isDirty() const { return mDirty; }
-    void setBytes(id<MTLCommandEncoder> encoder, ShaderStage stage);
+    void setBytes(FilamentMetal4RenderEncoder* encoder, ShaderStage stage);
     std::vector<uint32_t> getWords() const;
     void clear();
 
@@ -132,16 +131,7 @@ private:
 struct MetalContext {
     MetalDriver* driver;
     id<MTLDevice> device = nullptr;
-    id<MTLCommandQueue> commandQueue = nullptr;
-    // Strict experimental mode: no Metal 3 command queue or command buffer may be used.
-    bool pureMetal4 = false;
-
-#if defined(__MAC_26_0) || defined(__IPHONE_26_0) || defined(__TVOS_26_0)
-    // Optional Metal 4 upload paths. Both queues use a single driver-thread event timeline.
-    // Stored as id because the context itself supports deployment targets older than macOS 26.
-    // Only assign a newMTL4CommandQueue result and cast it inside an @available guard.
-    id hybridQueue = nil;
-    id<MTLEvent> hybridEvent = nil;
+    id<MTL4CommandQueue> metal4Queue = nil;
     // Type-erased to keep MetalContext available on pre-Metal-4 deployment targets.
     std::shared_ptr<void> metal4Timeline;
     // Shared terminal status for both strict Metal 4 timelines.
@@ -189,31 +179,17 @@ struct MetalContext {
     // Native drawables acquired this frame, including swap chains that are no longer current.
     tsl::robin_set<MetalSwapChain*> metal4DrawableSwapChains;
     uint64_t metal4TimestampFrequency = 0;
-    uint64_t hybridEventValue = 0;
-    bool hybridMipmaps = false;
-    bool hybridBufferUploads = false;
-    bool hybridBlits = false;
-    bool hybridRender = false;
-    bool hybridExternalImages = false;
-    bool hybridMipmapLogged = false;
-    bool hybridBufferUploadLogged = false;
-    bool hybridTextureUploadLogged = false;
-    bool hybridBlitLogged = false;
-    bool hybridReadbackCallbackLogged = false;
-    bool hybridFenceLogged = false;
-    bool hybridRenderLogged = false;
-    bool hybridDrawableLogged = false;
-    bool hybridExternalTextureLogged = false;
-    bool hybridExternalConversionLogged = false;
-    std::atomic<uint32_t> hybridFallbackMask = 0;
-#endif
-
-    // The ID of pendingCommandBuffer (or the next command buffer, if pendingCommandBuffer is nil).
-    uint64_t pendingCommandBufferId = 1;
-    // read from driver thread, set from completion handlers
-    std::atomic<uint64_t> latestCompletedCommandBufferId = 0;
-    id<MTLCommandBuffer> pendingCommandBuffer = nil;
-    id<MTLRenderCommandEncoder> currentRenderPassEncoder = nil;
+    bool metal4MipmapLogged = false;
+    bool metal4BufferUploadLogged = false;
+    bool metal4TextureUploadLogged = false;
+    bool metal4BlitLogged = false;
+    bool metal4ReadbackCallbackLogged = false;
+    bool metal4FenceLogged = false;
+    bool metal4RenderLogged = false;
+    bool metal4DrawableLogged = false;
+    bool metal4ExternalTextureLogged = false;
+    bool metal4ExternalConversionLogged = false;
+    FilamentMetal4RenderEncoder* currentRenderPassEncoder = nil;
     uint32_t currentFrame = 0;
     MetalErrorQueue commandBufferErrors;
 
@@ -224,7 +200,6 @@ struct MetalContext {
     bool supportsAutoDepthResolve = false;
     bool supportsMemorylessRenderTargets = false;
     bool supportsDepthClamp = false;
-    // Device capability only; the existing backend still submits Metal 3 commands.
     bool supportsMetal4 = false;
     uint8_t maxColorRenderTargets = 4;
     struct {
@@ -239,9 +214,6 @@ struct MetalContext {
 
     // sampleCountLookup[requestedSamples] gives a <= sample count supported by the device.
     std::array<uint8_t, MAX_SAMPLE_COUNT + 1> sampleCountLookup;
-
-    // Tracks resources used by command buffers.
-    MetalResourceTracker resourceTracker;
 
     RenderPassFlags currentRenderPassFlags;
     MetalRenderTarget* currentRenderTarget = nullptr;
@@ -272,21 +244,17 @@ struct MetalContext {
     std::array<MetalDescriptorSet*, MAX_DESCRIPTOR_SET_COUNT> currentDescriptorSets = {};
     MetalBufferBindings<MAX_DESCRIPTOR_SET_COUNT, ShaderStage::VERTEX> vertexDescriptorBindings;
     MetalBufferBindings<MAX_DESCRIPTOR_SET_COUNT, ShaderStage::FRAGMENT> fragmentDescriptorBindings;
-    MetalBufferBindings<MAX_DESCRIPTOR_SET_COUNT, ShaderStage::COMPUTE> computeDescriptorBindings;
     MetalDynamicOffsets dynamicOffsets;
 
     // Keeps track of all alive textures.
     tsl::robin_set<MetalTexture*> textures;
 
-    MetalBufferPool* bufferPool;
-    MetalBumpAllocator* bumpAllocator;
 
     MetalSwapChain* currentDrawSwapChain = nil;
     MetalSwapChain* currentReadSwapChain = nil;
 
     // External textures.
     CVMetalTextureCacheRef textureCache = nullptr;
-    id<MTLComputePipelineState> externalImageComputePipelineState = nil;
     id<MTLComputePipelineState> externalImageMetal4ComputePipelineState = nil;
 
     // Empty texture used to prevent GPU errors when a sampler has been bound without a texture.
@@ -295,7 +263,7 @@ struct MetalContext {
 
     MetalBlitter* blitter = nullptr;
 
-    // Fences, only supported on macOS 10.14 and iOS 12 and above.
+    // Fences are supported on the macOS deployment target.
     API_AVAILABLE(macos(10.14), ios(12.0))
     MTLSharedEventListener* eventListener = nil;
     std::shared_ptr<DriverLifetimeTracker> driverLifetimeTracker;
@@ -321,21 +289,7 @@ struct MetalContext {
 
 void initializeSupportedGpuFamilies(MetalContext* context);
 
-id<MTLCommandBuffer> getPendingCommandBuffer(MetalContext* context);
-
 void submitPendingCommands(MetalContext* context);
-
-#if defined(__MAC_26_0) || defined(__IPHONE_26_0) || defined(__TVOS_26_0)
-enum HybridMetal3Fallback : uint32_t {
-    HYBRID_FALLBACK_BUFFER_UPLOAD = 1u << 0,
-    HYBRID_FALLBACK_TEXTURE_UPLOAD = 1u << 1,
-    HYBRID_FALLBACK_MIPMAP = 1u << 2,
-    HYBRID_FALLBACK_BLIT = 1u << 3,
-    HYBRID_FALLBACK_READBACK_SYNC = 1u << 4,
-};
-void logHybridMetal3Fallback(MetalContext* context, HybridMetal3Fallback kind,
-        const char* operation) noexcept;
-#endif
 
 id<MTLTexture> getOrCreateEmptyTexture(MetalContext* context);
 

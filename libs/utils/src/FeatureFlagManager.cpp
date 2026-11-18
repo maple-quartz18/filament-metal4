@@ -27,10 +27,6 @@
 #include <optional>
 #include <string_view>
 
-#ifdef __ANDROID__
-#include <sys/system_properties.h>
-#endif
-
 #include <stdio.h>
 #include <stdlib.h>
 
@@ -38,24 +34,11 @@ namespace utils {
 
 namespace {
 
-#ifdef __ANDROID__
-std::string_view getFeatureFlagFromEnvironment(char const* const name, std::array<char, 128>& storage) {
-    // since API 26 there is no limit to the property name
-    char propertyName[128];
-    snprintf(propertyName, 128, "debug.%s", name);
-    int const length = __system_property_get(propertyName, storage.data());
-    if (length > 0) {
-        return { storage.data(), size_t(length) };
-    }
-    return {};
-}
-#else
 std::string_view getFeatureFlagFromEnvironment(char const* const name, std::array<char, 128>&) {
     char const* const env = getenv(name);
     // ReSharper disable once CppDFALocalValueEscapesFunction
     return env ? std::string_view{env} : std::string_view{};
 }
-#endif
 
 void overrideFeatureDefaults(Slice<FeatureFlagManager::FeatureFlag> const& features) {
     std::array<char, 128> storage;

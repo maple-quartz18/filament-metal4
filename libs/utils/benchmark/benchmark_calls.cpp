@@ -22,7 +22,7 @@
 
 // ------------------------------------------------------------------------------------------------
 //
-// Running benchmarks on Android
+// Running benchmarks
 //
 // adb push out/cmake-android-release-aarch64/libs/utils/benchmark_utils /data/local/tmp
 // adb push out/cmake-android-release-aarch64/libs/utils/libbenchmark_utils_callee.so /data/local/tmp

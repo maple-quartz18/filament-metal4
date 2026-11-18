@@ -39,10 +39,8 @@ struct PlatformMetalImpl {
         ~ExternalImageMetal() noexcept final;
     };
 
-    utils::Mutex mLock;   // locks mDevice and mCommandQueue
+    utils::Mutex mLock;   // locks mDevice
     id<MTLDevice> mDevice = nil;
-    id<MTLCommandQueue> mCommandQueue = nil;
-    id mMetal4CommandQueue = nil;
 
     // read form driver thread, read/written to from client thread
     std::atomic<PlatformMetal::DrawableFailureBehavior> mDrawableFailureBehavior =
@@ -50,18 +48,12 @@ struct PlatformMetalImpl {
 
     // These methods must be called with mLock held
     void createDeviceImpl(MetalDevice& outDevice);
-    void createCommandQueueImpl(MetalDevice& device, MetalCommandQueue& outCommandQueue);
 };
 
 PlatformMetalImpl::ExternalImageMetal::~ExternalImageMetal() noexcept = default;
 
 Platform* createDefaultMetalPlatform() {
     return new PlatformMetal();
-}
-
-static bool pureMetal4Requested() noexcept {
-    const char* value = std::getenv("FILAMENT_METAL4_PURE");
-    return value && std::strcmp(value, "1") == 0;
 }
 
 PlatformMetal::PlatformMetal() : pImpl(new PlatformMetalImpl) {}
@@ -96,64 +88,18 @@ void* PlatformMetal::getExternalImage(ExternalImageHandleRef externalImage) cons
 }
 
 bool PlatformMetal::initialize() noexcept {
-    utils::LockGuard const lock(pImpl->mLock);
-
     MetalDevice device{};
-    pImpl->createDeviceImpl(device);
-    if (device.device == nil) {
+    createDevice(device);
+    if (!device.device || ![device.device supportsFamily:MTLGPUFamilyMetal4]) {
+        LOG(ERROR) << "Filament requires a Metal 4-capable GPU.";
         return false;
     }
-
-    if (pureMetal4Requested()) {
-#if defined(__MAC_26_0) || defined(__IPHONE_26_0) || defined(__TVOS_26_0)
-        if (@available(macOS 26.0, iOS 26.0, tvOS 26.0, *)) {
-            if (![device.device supportsFamily:MTLGPUFamilyMetal4]) {
-                return false;
-            }
-            if (!pImpl->mMetal4CommandQueue) {
-                pImpl->mMetal4CommandQueue = [device.device newMTL4CommandQueue];
-            }
-            return pImpl->mMetal4CommandQueue != nil;
-        }
-#endif
-        return false;
-    }
-
-    MetalCommandQueue commandQueue{};
-    pImpl->createCommandQueueImpl(device, commandQueue);
-    if (commandQueue.commandQueue == nil) {
-        return false;
-    }
-
-    return true;
+    return [device.device newMTL4CommandQueue] != nil;
 }
 
 void PlatformMetal::createDevice(MetalDevice& outDevice) noexcept {
     utils::LockGuard const lock(pImpl->mLock);
     pImpl->createDeviceImpl(outDevice);
-}
-
-void PlatformMetal::createCommandQueue(
-        MetalDevice& device, MetalCommandQueue& outCommandQueue) noexcept {
-    utils::LockGuard const lock(pImpl->mLock);
-    if (pureMetal4Requested()) {
-        outCommandQueue.commandQueue = nil;
-        LOG(ERROR) << "PlatformMetal::createCommandQueue is unavailable in strict Metal 4 mode.";
-        return;
-    }
-    pImpl->createCommandQueueImpl(device, outCommandQueue);
-}
-
-void PlatformMetal::createAndEnqueueCommandBuffer(MetalCommandBuffer& outCommandBuffer) noexcept {
-    utils::LockGuard const lock(pImpl->mLock);
-    if (pureMetal4Requested()) {
-        outCommandBuffer.commandBuffer = nil;
-        LOG(ERROR) << "PlatformMetal::createAndEnqueueCommandBuffer requires a Metal 3 queue.";
-        return;
-    }
-    id<MTLCommandBuffer> commandBuffer = [pImpl->mCommandQueue commandBuffer];
-    [commandBuffer enqueue];
-    outCommandBuffer.commandBuffer = commandBuffer;
 }
 
 void PlatformMetal::setDrawableFailureBehavior(DrawableFailureBehavior behavior) noexcept {
@@ -174,7 +120,6 @@ void PlatformMetalImpl::createDeviceImpl(MetalDevice& outDevice) {
 
     id<MTLDevice> result;
 
-#if !defined(FILAMENT_IOS)
     const bool forceIntegrated =
             NSProcessInfo.processInfo.environment[@"FILAMENT_FORCE_INTEGRATED_GPU"] != nil;
     if (forceIntegrated) {
@@ -187,7 +132,6 @@ void PlatformMetalImpl::createDeviceImpl(MetalDevice& outDevice) {
             }
         }
     } else
-#endif
     {
         result = MTLCreateSystemDefaultDevice();
     }
@@ -197,16 +141,6 @@ void PlatformMetalImpl::createDeviceImpl(MetalDevice& outDevice) {
 
     outDevice.device = result;
     mDevice = result;
-}
-
-void PlatformMetalImpl::createCommandQueueImpl(MetalDevice& device, MetalCommandQueue& outCommandQueue) {
-    if (mCommandQueue) {
-        outCommandQueue.commandQueue = mCommandQueue;
-        return;
-    }
-    mCommandQueue = [device.device newCommandQueue];
-    mCommandQueue.label = @"Filament";
-    outCommandQueue.commandQueue = mCommandQueue;
 }
 
 } // namespace filament

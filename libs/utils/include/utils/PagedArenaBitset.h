@@ -118,7 +118,7 @@ public:
     // The allocation granularity of the Arena, expressed as a bit-shift (2^12 = 4096 bits).
     // This is the "Page Size". Every active 4096-bit range allocates exactly one 512-byte
     // Page in memory. This balances L2 Directory footprint against sparse memory overhead.
-    // Note: This is prefixed with FILAMENT_ to avoid collision with a iOS simulator #define.
+    // Note: This is prefixed with FILAMENT_ to avoid macro collisions.
     static constexpr uint32_t FILAMENT_PAGE_SHIFT = 12;
 
     // The hardware execution width, expressed as a bit-shift (2^6 = 64 bits).

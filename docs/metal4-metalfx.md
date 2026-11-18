@@ -17,8 +17,7 @@ MetalFX Temporal／Denoised 是唯一的时域重建路径，关闭两者时不�
 
 ```bash
 ninja -C out/cmake-debug
-FILAMENT_METAL4_PURE=1 \
-  ./out/cmake-debug/filament/test/test_filament
+./out/cmake-debug/filament/test/test_filament
 ```
 
 ## 调试
@@ -29,7 +28,6 @@ FILAMENT_METAL4_PURE=1 \
 MTL_DEBUG_LAYER=1 \
 MTL_SHADER_VALIDATION=1 \
 MTL_SHADER_VALIDATION_REPORT_TO_STDERR=1 \
-FILAMENT_METAL4_PURE=1 \
 FILAMENT_METAL4_TEMPORAL=1 \
   ./out/cmake-debug/samples/gltf_viewer path/to/scene.glb
 ```

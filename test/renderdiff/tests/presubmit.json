@@ -234,8 +234,7 @@
         },
         {
             // The glTF-Quantized Duck (KHR_mesh_quantization) stores normals as normalized BYTE3,
-            // and positions and UVs as non-normalized ("scaled") USHORT3 and USHORT2. WebGPU has
-            // no vertex formats for either, so this covers the WebGPU backend's conversion path.
+            // and positions and UVs as non-normalized ("scaled") USHORT3 and USHORT2.
             "name": "QuantizedMesh",
             "description": "Quantized vertex attributes (KHR_mesh_quantization)",
             "apply_presets": ["base"],
@@ -248,8 +247,6 @@
             "name": "HelloTriangle",
             "description": "Triangle primitive sample test",
             "apply_presets": ["base_sample"],
-            // Sample tests are desktop-only: the WASM build only produces gltf_viewer, and the
-            // web renderer drives batch mode rather than the --screenshot path.
             "sample_test": {
                 "executable": "hellotriangle"
             }
@@ -468,9 +465,9 @@
             // TODO: add "desktop-webgpu" to the two Procedural* tests below.
             // Attribute-less vertex buffers (VertexBuffer with bufferCount(0),
             // geometry derived from getVertexIndex()) currently render a blank
-            // frame on WebGPU: the sample exits 0 in under 1.5s but the
-            // screenshot is a single uniform color. Until that is fixed these
-            // two tests are restricted to OpenGL and Vulkan.
+            // frame on the selected backend: the sample exits 0 but the screenshot is a
+            // single uniform color. Until that is fixed these tests are restricted to
+            // the currently validated desktop backends.
             "name": "ProceduralEffect",
             "description": "Attribute-less vertex buffer driving a procedural fragment shader",
             "renderers": ["desktop-opengl", "desktop-vulkan"],
@@ -490,4 +487,3 @@
         }
     ]
 }
-

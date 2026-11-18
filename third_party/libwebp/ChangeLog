@@ -210,7 +210,6 @@ f6d15cb7 bump version to 1.4.0
 b3d1b2cb Merge changes I26f4aa22,I83386b6c,I320ed1a2 into main
 07216886 webp-container-spec: fix VP8 chunk ref ('VP8'->'VP8 ')
 f88666eb webp_js/*.html: fix canvas mapping
-e2c8f233 cmake,wasm: simplify SDL2 related flags
 d537cd37 cmake: fix vwebp_sdl compile w/libsdl-org release
 6c484cbf CMakeLists.txt: add missing WEBP_BUILD_EXTRAS check
 7b0bc235 man/cwebp.1: add more detail to -partition_limit
@@ -243,7 +242,6 @@ d7a0506d Add YUV420 riskiness metric.
 89c5b917 Merge "BuildHuffmanTable check sorted[] array bounds before writing" into main
 34c80749 Remove alpha encoding pessimization.
 13d9c30b Add a WEBP_NODISCARD
-24d7f9cb Switch code to SDL2.
 0b56dedc BuildHuffmanTable check sorted[] array bounds before writing
 a429c0de sharpyuv: convert some for() to do/while
 f0cd7861 DoSharpArgbToYuv: remove constant from loop

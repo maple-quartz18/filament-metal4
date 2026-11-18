@@ -486,7 +486,6 @@ samples::SampleParameters createAppParameters() {
     };
 }
 
-#ifndef __ANDROID__
 int main(int const argc, char* argv[]) {
     samples::CommandLineSpecification spec = {
         .sampleDescription =
@@ -527,4 +526,3 @@ int main(int const argc, char* argv[]) {
 
     return 0;
 }
-#endif

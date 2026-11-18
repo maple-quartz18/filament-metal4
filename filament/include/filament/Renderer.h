@@ -341,8 +341,8 @@ public:
      *                                 or 0 if unknown. This value should be the timestamp of
      *                                 the last h/w vsync. It is expressed in the
      *                                 std::chrono::steady_clock time base.
-     *                                 On Android this should be the frame time received from
-     *                                 a Choreographer.
+      *                                 This should be the frame time received from the display
+      *                                 scheduler.
      * @param swapChain A pointer to the SwapChain instance to use.
      *
      * @return
@@ -372,7 +372,7 @@ public:
      *
      * This value is used to configure the hardware and must typically be strictly smaller than the
      * desired presentation time (i.e. it must include some headroom but not too much). For instance,
-     * on Android, it is typically set to desired_presentation_time - vsync_period / 2. This behavior
+      * it is typically set to desired_presentation_time - vsync_period / 2. This behavior
      * can vary on other platforms.
      *
      * This must be called before endFrame().
@@ -389,7 +389,7 @@ public:
      *
      * This value is used to configure the hardware and must typically be strictly smaller than the
      * desired presentation time (i.e. it must include some headroom but not too much). For instance,
-     * on Android, it is typically set to desired_presentation_time - vsync_period / 2. This behavior
+      * it is typically set to desired_presentation_time - vsync_period / 2. This behavior
      * can vary on other platforms.
      *
      * This must be called before endFrame().
@@ -753,7 +753,7 @@ public:
      * the material time to zero relative to that time.
      *
      * Use this method to keep the precision of time high in materials, in practice it should
-     * be called at least when the application is paused, e.g. Activity.onPause() in Android.
+     * be called at least when the application is paused.
      *
      * @param monotonic_clock_ns  the steady clock timestamp in nanoseconds to set as the material time epoch.
      *
@@ -767,7 +767,7 @@ public:
      * the material time to zero relative to that time point.
      *
      * Use this method to keep the precision of time high in materials, in practice it should
-     * be called at least when the application is paused, e.g. Activity.onPause() in Android.
+     * be called at least when the application is paused.
      *
      * @param monotonic_clock  the time point on the steady clock to set as the material time epoch.
      *

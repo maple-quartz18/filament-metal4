@@ -18,24 +18,11 @@ In the `test` directory is a list of test descriptions that are specified in JSO
 to glean the structure, and [`arch.md`](../../arch.md) for the end-to-end framework architecture.
 These tests support both `gltf_test` (glTF models) and `sample_test`
 (standalone sample binaries), declaring which **renderers** they run on using the `platform-backend`
-specification format (e.g., `"desktop-opengl"`, `"desktop-vulkan"`, `"web-webgl"`).
+specification format (e.g., `"desktop-metal"`).
 
-## Platforms
+## Platform
 
-There are two platforms, and they keep **separate goldens**. The same scene rendered
-natively and in a browser does not produce the same pixels -- different rasterizer,
-different shader compiler -- so a `web-webgl` golden is never compared against a
-`desktop-opengl` one.
-
-| Platform  | How it renders | Backends |
-| --------- | -------------- | -------- |
-| `desktop` | Runs the native `gltf_viewer` headlessly against [Mesa]'s software rasterizers. | `opengl`, `vulkan`, `webgpu` |
-| `web`     | Builds `gltf_viewer` to WebAssembly and drives it in a headless Chromium on [SwiftShader]. | `webgl`, `webgpu` |
-
-The web platform is reproducible only because three things are pinned: the browser build
-(via `playwright` in `rendering_requirements.txt`, asserted at runtime against
-`EXPECTED_BROWSER_VERSION` in `web_renderer.py`), the rasterizer (SwiftShader, asserted at
-startup), and the render size. Changing any of them means regenerating the web goldens.
+RenderDiff runs native desktop binaries and stores desktop goldens.
 
 ## Setting up python
 

@@ -39,11 +39,7 @@ class Engine;
 /**
  * Stream is used to attach a video stream to a Filament `Texture`.
  *
- * Note that the `Stream` class is fairly Android centric. It supports two different
- * configurations:
- *
- *   - ACQUIRED.....connects to an Android AHardwareBuffer
- *   - NATIVE.......connects to an Android SurfaceTexture
+ * The stream supports acquired external images and deprecated native handles.
  *
  * Before explaining these different configurations, let's review the high-level structure of an AR
  * or video application that uses Filament:
@@ -111,11 +107,9 @@ public:
 
         /**
          * Creates a NATIVE stream. Native streams can sample data directly from an
-         * opaque platform object such as a SurfaceTexture on Android.
+         * opaque platform object.
          *
-         * @param stream An opaque native stream handle. e.g.: on Android this is an
-         *                     `android/graphics/SurfaceTexture` JNI jobject. The wrap mode must
-         *                     be CLAMP_TO_EDGE.
+         * @param stream An opaque native stream handle. The wrap mode must be CLAMP_TO_EDGE.
          *
          * @return This Builder, for chaining calls.
          * @deprecated Use Stream::setAcquiredImage instead.
@@ -127,8 +121,7 @@ public:
         /**
          *
          * @param width initial width of the incoming stream. Whether this value is used is
-         *              stream dependent. On Android, it must be set when using
-         *              Builder::stream.
+         *              stream dependent.
          *
          * @return This Builder, for chaining calls.
          */
@@ -137,8 +130,7 @@ public:
         /**
          *
          * @param height initial height of the incoming stream. Whether this value is used is
-         *              stream dependent. On Android, it must be set when using
-         *              Builder::stream.
+         *              stream dependent.
          *
          * @return This Builder, for chaining calls.
          */
@@ -246,8 +238,7 @@ public:
 
     /**
      * Updates the size of the incoming stream. Whether this value is used is
-     *              stream dependent. On Android, it must be set when using
-     *              Builder::stream.
+     *              stream dependent.
      *
      * @param width     new width of the incoming stream
      * @param height    new height of the incoming stream

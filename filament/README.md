@@ -24,8 +24,6 @@ You can refer to the individual documentation files in `docs/` for more informat
 Filament is distributed as a set of static libraries you must link against:
 
 - `backend`, Required, implements all backends
-- `bluegl`, Required to render with OpenGL or OpenGL ES
-- `bluevk`, Required to render with Vulkan
 - `filabridge`, Support library for Filament
 - `filaflat`, Support library for Filament
 - `filament`, Main Filament library
@@ -33,21 +31,13 @@ Filament is distributed as a set of static libraries you must link against:
 - `ibl`, Image-based lighting support library
 - `utils`, Support library for Filament
 - `geometry`, Geometry helper library for Filament
-- `smol-v`, SPIR-V compression library, used only with Vulkan support
 
 To use Filament from Java you must use the following two libraries instead:
 - `filament-java.jar`, Contains Filament's Java classes
-- `filament-jni`, Filament's JNI bindings
 
 To link against debug builds of Filament, you must also link against:
 
 - `matdbg`, Support library that adds an interactive web-based debugger to Filament
-
-To use the Vulkan backend on macOS you must install the LunarG SDK, enable "System Global
-Components", and reboot your machine.
-
-The easiest way to install those files is to use the macOS
-[LunarG Vulkan SDK](https://www.lunarg.com/vulkan-sdk/) installer.
 
 ## Linking against Filament
 
@@ -91,7 +81,7 @@ Copy your platform's Makefile below into a `Makefile` inside the same directory.
 ### Linux
 
 ```make
-FILAMENT_LIBS=-lfilament -lbackend -lbluegl -lbluevk -lfilabridge -lfilaflat -lutils -lgeometry -lsmol-v -libl -labseil
+FILAMENT_LIBS=-lfilament -lbackend -lfilabridge -lfilaflat -lutils -lgeometry -libl -labseil
 CC=clang++
 
 main: main.o
@@ -109,7 +99,7 @@ clean:
 ### macOS
 
 ```make
-FILAMENT_LIBS=-lfilament -lbackend -lbluegl -lbluevk -lfilabridge -lfilaflat -lutils -lgeometry -lsmol-v -libl -labseil
+FILAMENT_LIBS=-lfilament -lbackend -lfilabridge -lfilaflat -lutils -lgeometry -libl -labseil
 FRAMEWORKS=-framework Cocoa -framework Metal -framework CoreVideo
 CC=clang++
 ARCH ?= $(shell uname -m)
@@ -138,8 +128,8 @@ When building Filament from source, the `USE_STATIC_CRT` CMake option can be
 used to change the run-time library version.
 
 ```make
-FILAMENT_LIBS=filament.lib backend.lib bluegl.lib bluevk.lib filabridge.lib filaflat.lib \
-              utils.lib geometry.lib smol-v.lib ibl.lib abseil.lib
+FILAMENT_LIBS=filament.lib backend.lib filabridge.lib filaflat.lib \
+              utils.lib geometry.lib ibl.lib abseil.lib
 CC=cl.exe
 
 main.exe: main.obj

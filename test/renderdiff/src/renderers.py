@@ -343,12 +343,5 @@ class RendererFactory:
     def create(platform: str, backend: str, executable: str, **kwargs) -> BaseRenderer:
         if platform == 'desktop':
             return DesktopRenderer(platform, backend, executable, **kwargs)
-        elif platform == 'web':
-            # Imported here, not at module scope: the web renderer needs playwright, and a
-            # desktop-only run should not have to install it.
-            from web_renderer import WebRenderer
-            return WebRenderer(platform, backend, executable, **kwargs)
         else:
-            # AndroidRenderer and others would be instantiated here.
             raise NotImplementedError(f"Platform '{platform}' is not fully implemented yet.")
-

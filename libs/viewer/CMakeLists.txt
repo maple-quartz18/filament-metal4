@@ -43,10 +43,7 @@ endif ()
 # ==================================================================================================
 # Compiler flags
 # ==================================================================================================
-if (MSVC)
-else()
-    target_compile_options(${TARGET} PRIVATE -Wno-deprecated-register)
-endif()
+target_compile_options(${TARGET} PRIVATE -Wno-deprecated-register)
 
 # ==================================================================================================
 # Installation
@@ -57,7 +54,7 @@ install(DIRECTORY ${PUBLIC_HDR_DIR}/viewer DESTINATION include)
 # ==================================================================================================
 # Tests
 # ==================================================================================================
-if (FILAMENT_BUILD_TESTING AND NOT ANDROID AND NOT WASM AND NOT IOS)
+if (FILAMENT_BUILD_TESTING)
     add_executable(test_settings tests/test_settings.cpp)
     target_link_libraries(test_settings PRIVATE ${TARGET} gtest)
     set_target_properties(test_settings PROPERTIES FOLDER Tests)
@@ -66,9 +63,7 @@ if (FILAMENT_BUILD_TESTING AND NOT ANDROID AND NOT WASM AND NOT IOS)
     target_link_libraries(test_viewergui PRIVATE ${TARGET} gtest)
     set_target_properties(test_viewergui PROPERTIES FOLDER Tests)
 
-    if (NOT WIN32)
-        add_executable(test_remoteserver tests/test_remoteserver.cpp)
-        target_link_libraries(test_remoteserver PRIVATE ${TARGET} gtest)
-        set_target_properties(test_remoteserver PROPERTIES FOLDER Tests)
-    endif()
+    add_executable(test_remoteserver tests/test_remoteserver.cpp)
+    target_link_libraries(test_remoteserver PRIVATE ${TARGET} gtest)
+    set_target_properties(test_remoteserver PROPERTIES FOLDER Tests)
 endif()

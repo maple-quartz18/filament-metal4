@@ -314,10 +314,6 @@ Texture* Texture::Builder::build(Engine& engine) const {
     const bool external = resolved.external;
     const bool asynchronous = mImpl->mAsynchronous;
 
-    #if defined(__EMSCRIPTEN__)
-    FILAMENT_CHECK_PRECONDITION(!swizzled) << "WebGL does not support texture swizzling.";
-    #endif
-
     FILAMENT_CHECK_PRECONDITION((swizzled && sampleable) || !swizzled)
             << "Swizzled texture must be SAMPLEABLE";
 

@@ -149,8 +149,7 @@ std::unique_ptr<FilamentApp2> createSampleApp(SampleConfig config,
         }
 
         // We explicitly fetch the raw bytes and push them into ResourceLoader via addResourceData.
-        // This pre-populates the cache and completely bypasses ResourceLoader's internal disk I/O,
-        // which is required for Android compatibility (where assets are packed in the APK).
+        // This pre-populates the cache and completely bypasses ResourceLoader's internal disk I/O.
         for (size_t i = 0, c = app->asset->getResourceUriCount(); i < c; i++) {
             const char* uri = app->asset->getResourceUris()[i];
             utils::Path uriPath = filename.getParent() + uri;
@@ -296,7 +295,6 @@ samples::SampleParameters createAppParameters() {
     };
 }
 
-#ifndef __ANDROID__
 int main(int argc, char** argv) {
     SampleConfig config;
     config.title = "glTF Instancing";
@@ -323,4 +321,3 @@ int main(int argc, char** argv) {
 
     return 0;
 }
-#endif

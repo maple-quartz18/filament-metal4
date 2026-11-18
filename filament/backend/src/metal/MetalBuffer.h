@@ -175,14 +175,11 @@ public:
     /**
      * Update the buffer with data inside src. Potentially allocates a new buffer allocation to hold
      * the bytes which will be released when the current frame is finished.
-     *
-     * @param cmdBuffer The command buffer to use for the copy. If this is nil, uses the current
-     * pending command buffer.
      */
     using TagResolver = utils::Invocable<const char*(void)>;
-    void copyIntoBuffer(id<MTLCommandBuffer> cmdBuffer, void* src, size_t size, size_t byteOffset,
+    void copyIntoBuffer(void* src, size_t size, size_t byteOffset,
             TagResolver&& getHandleTag);
-    void copyIntoBufferUnsynchronized(id<MTLCommandBuffer> cmdBuffer, void* src, size_t size,
+    void copyIntoBufferUnsynchronized(void* src, size_t size,
             size_t byteOffset, TagResolver&& getHandleTag);
 
     /**
@@ -203,151 +200,10 @@ public:
 #endif
     }
 
-    enum Stage : uint8_t {
-        VERTEX      = 1u << 0u,
-        FRAGMENT    = 1u << 1u,
-        COMPUTE     = 1u << 2u
-    };
-
-    /**
-     * Bind multiple buffers to pipeline stages.
-     *
-     * bindBuffers binds an array of buffers to the given stage(s) of a MTLCommandEncoders's
-     * pipeline. The encoder must be either a MTLRenderCommandEncoder or a MTLComputeCommandEncoder.
-     * For MTLRenderCommandEncoders, only the VERTEX and FRAGMENT stages may be specified.
-     * For MTLComputeCommandEncoders, only the COMPUTE stage may be specified.
-     */
-    static void bindBuffers(id<MTLCommandEncoder> encoder, size_t bufferStart, uint8_t stages,
-            MetalBuffer* const* buffers, size_t const* offsets, size_t count);
-
 private:
-
-    enum class UploadStrategy {
-        POOL,
-        BUMP_ALLOCATOR,
-    };
-
-    void uploadWithPoolBuffer(id<MTLCommandBuffer> cmdBuffer, void* src, size_t size,
-            size_t byteOffset, TagResolver&& getHandleTag) const;
-    void uploadWithBumpAllocator(id<MTLCommandBuffer> cmdBuffer, void* src, size_t size,
-            size_t byteOffset, TagResolver&& getHandleTag) const;
-
-    UploadStrategy mUploadStrategy;
     TrackedMetalBuffer mBuffer;
     size_t mBufferSize = 0;
     MetalContext& mContext;
-};
-
-template <typename TYPE>
-static inline TYPE align(TYPE p, size_t alignment) noexcept {
-    // alignment must be a power-of-two
-    assert(alignment && !(alignment & alignment-1));
-    return (TYPE)((p + alignment - 1) & ~(alignment - 1));
-}
-
-/**
- * Manages a single id<MTLBuffer>, allowing sub-allocations in a "ring" fashion. Each slot in the
- * buffer has a fixed size. When a new allocation is made, previous allocations become available
- * when the current id<MTLCommandBuffer> has finished executing on the GPU.
- *
- * If there are no slots available when a new allocation is requested, MetalRingBuffer falls back to
- * allocating a new id<MTLBuffer> per allocation until a slot is freed.
- *
- * All methods must be called from the Metal backend thread.
- */
-class MetalRingBuffer {
-public:
-    // In practice, MetalRingBuffer is used for argument buffers, which are kept in the constant
-    // address space. Constant buffers have specific alignment requirements when specifying an
-    // offset.
-    static inline auto computeSlotSize(MTLSizeAndAlign layout) {
-         return align(align(layout.size, layout.align), getUniformBufferOffsetAlignment());
-    }
-
-    MetalRingBuffer(id<MTLDevice> device, MTLResourceOptions options, MTLSizeAndAlign layout,
-            NSUInteger slotCount)
-        : mDevice(device),
-          mAuxBuffer(nil),
-          mBufferOptions(options),
-          mSlotSizeBytes(computeSlotSize(layout)),
-          mSlotCount(slotCount) {
-        ScopedAllocationTimer timer("ring");
-        mBuffer = { [device newBufferWithLength:mSlotSizeBytes * mSlotCount options:mBufferOptions],
-            TrackedMetalBuffer::Type::RING };
-        assert_invariant(mBuffer);
-    }
-
-    /**
-     * Create a new allocation in the buffer.
-     * @param cmdBuffer When this command buffer has finished executing on the GPU, the previous
-     *                  ring buffer allocation will be freed.
-     * @return the id<MTLBuffer> and offset for the new allocation
-     */
-    std::pair<id<MTLBuffer>, NSUInteger> createNewAllocation(id<MTLCommandBuffer> cmdBuffer) {
-        const auto occupiedSlots = mOccupiedSlots->load(std::memory_order_relaxed);
-        assert_invariant(occupiedSlots <= mSlotCount);
-        if (UTILS_UNLIKELY(occupiedSlots == mSlotCount)) {
-            // We don't have any room left, so we fall back to creating a one-off aux buffer.
-            // If we already have an aux buffer, it will get freed here, unless it has been retained
-            // by a MTLCommandBuffer. In that case, it will be freed when the command buffer
-            // finishes executing.
-            {
-                ScopedAllocationTimer timer("ring");
-                mAuxBuffer = { [mDevice newBufferWithLength:mSlotSizeBytes options:mBufferOptions],
-                    TrackedMetalBuffer::Type::RING };
-            }
-            assert_invariant(mAuxBuffer);
-            return { mAuxBuffer.get(), 0 };
-        }
-        mCurrentSlot = (mCurrentSlot + 1) % mSlotCount;
-        mOccupiedSlots->fetch_add(1, std::memory_order_relaxed);
-
-        // Release the previous allocation.
-        if (UTILS_UNLIKELY(mAuxBuffer)) {
-            mAuxBuffer = nil;
-        } else {
-            // Capture the mOccupiedSlots var via a weak_ptr because the MetalRingBuffer could be
-            // destructed before the block executes.
-            std::weak_ptr<AtomicCounterType> slots = mOccupiedSlots;
-            [cmdBuffer addCompletedHandler:^(id<MTLCommandBuffer> buffer) {
-                if (auto s = slots.lock()) {
-                    s->fetch_sub(1, std::memory_order_relaxed);
-                }
-            }];
-        }
-        return getCurrentAllocation();
-    }
-
-    /**
-     * Returns an allocation (buffer and offset) that is guaranteed not to be in use by the GPU.
-     * @param cmdBuffer When this command buffer has finished executing on the GPU, the previous
-     *                  ring buffer allocation will be freed.
-     * @return the id<MTLBuffer> and offset for the current allocation
-     */
-    std::pair<id<MTLBuffer>, NSUInteger> getCurrentAllocation() const {
-        if (UTILS_UNLIKELY(mAuxBuffer)) {
-            return { mAuxBuffer.get(), 0 };
-        }
-        return { mBuffer.get(), mCurrentSlot * mSlotSizeBytes };
-    }
-
-    bool canAccomodateLayout(MTLSizeAndAlign layout) const {
-        return mSlotSizeBytes >= computeSlotSize(layout);
-    }
-
-private:
-    id<MTLDevice> mDevice;
-    TrackedMetalBuffer mBuffer;
-    TrackedMetalBuffer mAuxBuffer;
-
-    MTLResourceOptions mBufferOptions;
-
-    NSUInteger mSlotSizeBytes;
-    NSUInteger mSlotCount;
-
-    NSUInteger mCurrentSlot = 0;
-    using AtomicCounterType = std::atomic<NSUInteger>;
-    std::shared_ptr<AtomicCounterType> mOccupiedSlots = std::make_shared<AtomicCounterType>(1);
 };
 
 } // namespace filament::backend

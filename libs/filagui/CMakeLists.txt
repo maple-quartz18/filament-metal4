@@ -33,11 +33,6 @@ endif()
 set(MATERIAL_SRCS
         src/materials/uiBlit.mat)
 
-if (ANDROID)
-    list(APPEND MATERIAL_SRCS
-            src/materials/uiBlitExternal.mat)
-endif()
-
 file(MAKE_DIRECTORY ${MATERIAL_DIR})
 
 set (MATC_FLAGS ${MATC_BASE_FLAGS})
@@ -100,8 +95,4 @@ set_target_properties(${TARGET} PROPERTIES FOLDER Libs)
 # ==================================================================================================
 # Compiler flags
 # ==================================================================================================
-if (NOT MSVC)
-    target_compile_options(${TARGET} PRIVATE
-            -Wno-deprecated-register
-    )
-endif()
+target_compile_options(${TARGET} PRIVATE -Wno-deprecated-register)

@@ -231,7 +231,7 @@ ostream& ostream::dec() noexcept {
 ostream::Buffer::Buffer() noexcept = default;
 
 ostream::Buffer::~Buffer() noexcept {
-    // note: on Android pre r14, thread_local destructors are not called
+    // note: some older runtimes do not call thread_local destructors
     free(buffer);
 }
 

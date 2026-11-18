@@ -27,13 +27,10 @@
 namespace utils {
 
 AsyncJobQueue::AsyncJobQueue(const char* name, Priority priority) {
-#if !defined(__EMSCRIPTEN__)
     mQueue.reserve(2);
     mThread = std::thread(&AsyncJobQueue::workerThreadLoop, this, name, priority);
-#endif
 }
 
-#if !defined(__EMSCRIPTEN__)
 void AsyncJobQueue::workerThreadLoop(const char* name, Priority priority) {
     JobSystem::setThreadName(name);
     JobSystem::setThreadPriority(priority);
@@ -60,27 +57,21 @@ void AsyncJobQueue::workerThreadLoop(const char* name, Priority priority) {
         tempQueue.clear();
     } while (!exitRequested);
 }
-#endif
 
 
 AsyncJobQueue::~AsyncJobQueue() noexcept {
     // wait for all pending callbacks to be called & terminate the thread
     drainAndExit();
-#if !defined(__EMSCRIPTEN__)
     assert_invariant(!mThread.joinable());
     assert_invariant(mQueue.empty());
-#endif
 }
 
 void AsyncJobQueue::cancelAll() noexcept {
-#if !defined(__EMSCRIPTEN__)
     LockGuard const lock(mLock);
     mQueue.clear();
-#endif
 }
 
 void AsyncJobQueue::push(Job&& job) {
-#if !defined(__EMSCRIPTEN__)
     {
         LockGuard const lock(mLock);
         if (UTILS_UNLIKELY(mExitRequested)) {
@@ -92,20 +83,14 @@ void AsyncJobQueue::push(Job&& job) {
         }
     }
     mCondition.notify_one();
-#endif
 }
 
 bool AsyncJobQueue::isValid() const noexcept {
-#if !defined(__EMSCRIPTEN__)
     return mThread.joinable();
-#else
-    return false;
-#endif
 }
 
 
 void AsyncJobQueue::drainAndExit() {
-#if !defined(__EMSCRIPTEN__)
     {
         LockGuard const lock(mLock);
         if (mExitRequested) {
@@ -120,11 +105,9 @@ void AsyncJobQueue::drainAndExit() {
     if (mThread.joinable()) {
         mThread.join();
     }
-#endif
 }
 
 void AsyncJobQueue::drain() {
-#if !defined(__EMSCRIPTEN__)
     CountDownLatch latch(1);
     bool pushed = false;
     {
@@ -166,7 +149,6 @@ void AsyncJobQueue::drain() {
         mCondition.notify_one();
         latch.await();
     }
-#endif
 }
 
 } // namespace utils

@@ -31,8 +31,7 @@ namespace test {
 constexpr size_t kBeyondPool = 40;
 
 TEST_F(BackendTest, Metal4TimerQueryProducesElapsedTime) {
-    const char* pure = std::getenv("FILAMENT_METAL4_PURE");
-    if (!matchesEnvironment(Backend::METAL) || !pure || std::strcmp(pure, "1") != 0) {
+    if (!matchesEnvironment(Backend::METAL)) {
         GTEST_SKIP() << "Requires the strict Metal 4 backend.";
     }
     auto& api = getDriverApi();

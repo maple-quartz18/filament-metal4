@@ -36,17 +36,6 @@ else
   GL_LIBS = -lglut -lGL
 endif
 
-# SDL flags: use sdl-config if it exists
-SDL_CONFIG = $(shell sdl2-config --version 2> /dev/null)
-ifneq ($(SDL_CONFIG),)
-  SDL_LIBS = $(shell sdl2-config --libs)
-  SDL_FLAGS = $(shell sdl2-config --cflags)
-else
-  # use best-guess
-  SDL_LIBS = -lSDL2
-  SDL_FLAGS =
-endif
-
 # To install libraries on Mac OS X:
 # 1. Install MacPorts (https://www.macports.org/install.php)
 # 2. Run "sudo port install jpeg"
@@ -486,14 +475,6 @@ extras/webp_quality: extras/webp_quality.o
 extras/webp_quality: imageio/libimageio_util.a
 extras/webp_quality: $(EXTRA_LIB) src/libwebp.a
 extras/webp_quality: sharpyuv/libsharpyuv.a
-
-extras/vwebp_sdl: extras/vwebp_sdl.o
-extras/vwebp_sdl: extras/webp_to_sdl.o
-extras/vwebp_sdl: imageio/libimageio_util.a
-extras/vwebp_sdl: src/libwebp.a
-extras/vwebp_sdl: sharpyuv/libsharpyuv.a
-extras/vwebp_sdl: EXTRA_FLAGS += -DWEBP_HAVE_SDL $(SDL_FLAGS)
-extras/vwebp_sdl: override EXTRA_LIBS += $(SDL_LIBS)
 
 $(OUT_EXAMPLES) $(EXTRA_EXAMPLES) $(OTHER_EXAMPLES):
 	$(CC) -o $@ $^ $(LDFLAGS)

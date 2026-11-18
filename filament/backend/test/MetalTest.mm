@@ -27,7 +27,7 @@
 
 namespace test {
 
-#if defined(__MAC_26_0) || defined(__IPHONE_26_0) || defined(__TVOS_26_0)
+#if defined(__MAC_26_0)
 #if defined(FILAMENT_METAL4_TEST_SEAM)
 namespace {
 std::atomic<int> injectedMode{0};
@@ -66,7 +66,7 @@ void holdFirstTimelineFeedback(id, uint64_t value, void (^completion)(NSError*),
 }
 
 TEST(Metal4FaultSeam, ErrorInterruptsSharedWaitersAndDuplicateIsIgnored) {
-    if (@available(macOS 26.0, iOS 26.0, tvOS 26.0, *)) {
+    if (@available(macOS 26.0, *)) {
         using namespace filament::backend;
         id<MTLDevice> device = MTLCreateSystemDefaultDevice();
         if (!device || ![device supportsFamily:MTLGPUFamilyMetal4]) GTEST_SKIP();
@@ -98,7 +98,7 @@ TEST(Metal4FaultSeam, ErrorInterruptsSharedWaitersAndDuplicateIsIgnored) {
 }
 
 TEST(Metal4FaultSeam, TimeoutAndShutdownDoNotClaimCompletion) {
-    if (@available(macOS 26.0, iOS 26.0, tvOS 26.0, *)) {
+    if (@available(macOS 26.0, *)) {
         using namespace filament::backend;
         id<MTLDevice> device = MTLCreateSystemDefaultDevice();
         if (!device || ![device supportsFamily:MTLGPUFamilyMetal4]) GTEST_SKIP();
@@ -137,7 +137,7 @@ TEST(Metal4FaultSeam, TimeoutAndShutdownDoNotClaimCompletion) {
 }
 
 TEST(Metal4FaultSeam, EventWaitTimesOutAndSharedErrorInterruptsIt) {
-    if (@available(macOS 26.0, iOS 26.0, tvOS 26.0, *)) {
+    if (@available(macOS 26.0, *)) {
         using namespace filament::backend;
         id<MTLDevice> device = MTLCreateSystemDefaultDevice();
         if (!device || ![device supportsFamily:MTLGPUFamilyMetal4]) GTEST_SKIP();
@@ -171,7 +171,7 @@ TEST(Metal4FaultSeam, EventWaitTimesOutAndSharedErrorInterruptsIt) {
 }
 
 TEST(Metal4FaultSeam, RejectedDependencyDoesNotLeaveQueueWait) {
-    if (@available(macOS 26.0, iOS 26.0, tvOS 26.0, *)) {
+    if (@available(macOS 26.0, *)) {
         using namespace filament::backend;
         id<MTLDevice> device = MTLCreateSystemDefaultDevice();
         if (!device || ![device supportsFamily:MTLGPUFamilyMetal4]) GTEST_SKIP();
@@ -199,7 +199,7 @@ TEST(Metal4FaultSeam, RejectedDependencyDoesNotLeaveQueueWait) {
 }
 
 TEST(Metal4FaultSeam, FeedbackWaitIncludesDeferredNotification) {
-    if (@available(macOS 26.0, iOS 26.0, tvOS 26.0, *)) {
+    if (@available(macOS 26.0, *)) {
         using namespace filament::backend;
         id<MTLDevice> device = MTLCreateSystemDefaultDevice();
         if (!device || ![device supportsFamily:MTLGPUFamilyMetal4]) GTEST_SKIP();
@@ -251,7 +251,7 @@ TEST(Metal4FaultSeam, FeedbackWaitIncludesDeferredNotification) {
 #endif
 
 TEST(Metal4CommandSubmission, residencyAndAllocatorReuse) {
-    if (@available(macOS 26.0, iOS 26.0, tvOS 26.0, *)) {
+    if (@available(macOS 26.0, *)) {
         @autoreleasepool {
             id<MTLDevice> device = MTLCreateSystemDefaultDevice();
             if (!device || ![device supportsFamily:MTLGPUFamilyMetal4]) {
@@ -312,7 +312,7 @@ TEST(Metal4CommandSubmission, residencyAndAllocatorReuse) {
 }
 
 TEST(Metal4CommandSubmission, nativeTimelineOrdersBatches) {
-    if (@available(macOS 26.0, iOS 26.0, tvOS 26.0, *)) {
+    if (@available(macOS 26.0, *)) {
         @autoreleasepool {
             id<MTLDevice> device = MTLCreateSystemDefaultDevice();
             if (!device || ![device supportsFamily:MTLGPUFamilyMetal4]) {
@@ -362,7 +362,7 @@ TEST(Metal4CommandSubmission, nativeTimelineOrdersBatches) {
 }
 
 TEST(Metal4CommandSubmission, nativeTimelineRetainsInflightState) {
-    if (@available(macOS 26.0, iOS 26.0, tvOS 26.0, *)) {
+    if (@available(macOS 26.0, *)) {
         @autoreleasepool {
             id<MTLDevice> device = MTLCreateSystemDefaultDevice();
             if (!device || ![device supportsFamily:MTLGPUFamilyMetal4]) {
@@ -405,7 +405,7 @@ TEST(Metal4CommandSubmission, nativeTimelineRetainsInflightState) {
 }
 
 TEST(Metal4CommandSubmission, nativeTimelineSeparatesFeedbackFromGpuCompletion) {
-    if (@available(macOS 26.0, iOS 26.0, tvOS 26.0, *)) {
+    if (@available(macOS 26.0, *)) {
         @autoreleasepool {
             id<MTLDevice> device = MTLCreateSystemDefaultDevice();
             if (!device || ![device supportsFamily:MTLGPUFamilyMetal4]) {
@@ -447,8 +447,8 @@ TEST(Metal4CommandSubmission, nativeTimelineSeparatesFeedbackFromGpuCompletion) 
     }
 }
 
-TEST(Metal4CommandSubmission, hybridBatchesBufferUploadsInOrder) {
-    if (@available(macOS 26.0, iOS 26.0, tvOS 26.0, *)) {
+TEST(Metal4CommandSubmission, batchesBufferUploadsInOrder) {
+    if (@available(macOS 26.0, *)) {
         @autoreleasepool {
             using namespace filament::backend;
             id<MTLDevice> device = MTLCreateSystemDefaultDevice();
@@ -457,22 +457,23 @@ TEST(Metal4CommandSubmission, hybridBatchesBufferUploadsInOrder) {
             }
             MetalContext context{};
             context.device = device;
-            context.commandQueue = [device newCommandQueue];
             id<MTL4CommandQueue> queue = [device newMTL4CommandQueue];
-            context.hybridQueue = queue;
-            context.hybridEvent = [device newEvent];
+            context.metal4Queue = queue;
             context.driverLifetimeTracker = std::make_shared<DriverLifetimeTracker>(nullptr);
             auto timeline = std::make_shared<Metal4SubmissionTimeline>(device, queue);
             context.metal4Timeline = timeline;
             id<MTLBuffer> output = [device newBufferWithLength:32
                                                       options:MTLResourceStorageModeShared];
-            ASSERT_TRUE(context.commandQueue && queue && context.hybridEvent && *timeline && output);
+            ASSERT_TRUE(queue && *timeline && output);
 
-            // Prior Metal 3 writes must finish before the batched Metal 4 updates.
-            id<MTLBlitCommandEncoder> before =
-                    [getPendingCommandBuffer(&context) blitCommandEncoder];
-            [before fillBuffer:output range:NSMakeRange(0, 32) value:0x11];
-            [before endEncoding];
+            // The prior GPU fill and the batched overwrites share the Metal 4 timeline.
+            Metal4CommandBatch initialFill(device, queue);
+            ASSERT_TRUE(initialFill && initialFill.addAllocation(output));
+            id<MTL4ComputeCommandEncoder> fill = [initialFill.getCommandBuffer() computeCommandEncoder];
+            ASSERT_TRUE(fill);
+            [fill fillBuffer:output range:NSMakeRange(0, 32) value:0x11];
+            [fill endEncoding];
+            ASSERT_TRUE(submitMetal4Batch(context, initialFill, @"test fill"));
             uint8_t source[8];
             std::memset(source, 0x22, sizeof(source));
             EXPECT_FALSE(enqueueMetal4BufferUpload(context, output, source, sizeof(source), 28));
@@ -481,13 +482,10 @@ TEST(Metal4CommandSubmission, hybridBatchesBufferUploadsInOrder) {
             std::memset(source, 0x33, sizeof(source));
             ASSERT_TRUE(enqueueMetal4BufferUpload(context, output, source, sizeof(source), 8));
             std::memset(source, 0, sizeof(source));
-            EXPECT_EQ(timeline->lastSubmitted(), 0u);
-            submitPendingCommands(&context);
             EXPECT_EQ(timeline->lastSubmitted(), 1u);
-            id<MTLCommandBuffer> after = [context.commandQueue commandBuffer];
-            [after commit];
-            [after waitUntilCompleted];
-            ASSERT_TRUE(timeline->waitUntilFeedback(1, 30000));
+            submitPendingCommands(&context);
+            EXPECT_EQ(timeline->lastSubmitted(), 2u);
+            ASSERT_TRUE(timeline->waitUntilFeedback(2, 30000));
             const auto* bytes = static_cast<const uint8_t*>(output.contents);
             for (size_t i = 0; i < 32; i++) {
                 const uint8_t expected = i < 4 || i >= 16 ? 0x11 : (i < 8 ? 0x22 : 0x33);
@@ -500,13 +498,10 @@ TEST(Metal4CommandSubmission, hybridBatchesBufferUploadsInOrder) {
                 std::memset(value, int(i), sizeof(value));
                 ASSERT_TRUE(enqueueMetal4BufferUpload(context, output, value, sizeof(value), 0));
             }
-            EXPECT_EQ(timeline->lastSubmitted(), 2u);
-            submitPendingCommands(&context);
             EXPECT_EQ(timeline->lastSubmitted(), 3u);
-            after = [context.commandQueue commandBuffer];
-            [after commit];
-            [after waitUntilCompleted];
-            ASSERT_TRUE(timeline->waitUntilFeedback(3, 30000));
+            submitPendingCommands(&context);
+            EXPECT_EQ(timeline->lastSubmitted(), 4u);
+            ASSERT_TRUE(timeline->waitUntilFeedback(4, 30000));
             for (size_t i = 0; i < 4; i++) {
                 EXPECT_EQ(bytes[i], 129);
             }
@@ -517,7 +512,7 @@ TEST(Metal4CommandSubmission, hybridBatchesBufferUploadsInOrder) {
 }
 
 TEST(Metal4CommandSubmission, computeArgumentTable) {
-    if (@available(macOS 26.0, iOS 26.0, tvOS 26.0, *)) {
+    if (@available(macOS 26.0, *)) {
         @autoreleasepool {
             id<MTLDevice> device = MTLCreateSystemDefaultDevice();
             if (!device || ![device supportsFamily:MTLGPUFamilyMetal4]) {
@@ -529,12 +524,21 @@ TEST(Metal4CommandSubmission, computeArgumentTable) {
                     "kernel void add(device uint* output [[buffer(0)]], "
                     "constant uint& value [[buffer(1)]], uint i [[thread_position_in_grid]]) { "
                     "output[i] = value + i; }";
-            id<MTLLibrary> library = [device newLibraryWithSource:source options:nil error:&error];
+            id<MTL4Compiler> compiler = [device
+                    newCompilerWithDescriptor:[MTL4CompilerDescriptor new] error:&error];
+            ASSERT_TRUE(compiler);
+            MTL4LibraryDescriptor* libraryDescriptor = [MTL4LibraryDescriptor new];
+            libraryDescriptor.source = source;
+            id<MTLLibrary> library = [compiler newLibraryWithDescriptor:libraryDescriptor error:&error];
             ASSERT_TRUE(library) << (error ? error.localizedDescription.UTF8String : "");
-            id<MTLFunction> function = [library newFunctionWithName:@"add"];
-            ASSERT_TRUE(function);
+            MTL4LibraryFunctionDescriptor* function = [MTL4LibraryFunctionDescriptor new];
+            function.library = library;
+            function.name = @"add";
+            MTL4ComputePipelineDescriptor* pipelineDescriptor = [MTL4ComputePipelineDescriptor new];
+            pipelineDescriptor.computeFunctionDescriptor = function;
             id<MTLComputePipelineState> pipeline =
-                    [device newComputePipelineStateWithFunction:function error:&error];
+                    [compiler newComputePipelineStateWithDescriptor:pipelineDescriptor
+                                                compilerTaskOptions:nil error:&error];
             ASSERT_TRUE(pipeline) << (error ? error.localizedDescription.UTF8String : "");
 
             id<MTL4CommandQueue> queue = [device newMTL4CommandQueue];
@@ -604,7 +608,7 @@ TEST(Metal4CommandSubmission, computeArgumentTable) {
     }
 }
 TEST(Metal4ExternalImage, sharedCacheTexture) {
-    if (@available(macOS 26.0, iOS 26.0, tvOS 26.0, *)) {
+    if (@available(macOS 26.0, *)) {
         @autoreleasepool {
             id<MTLDevice> device = MTLCreateSystemDefaultDevice();
             if (!device || ![device supportsFamily:MTLGPUFamilyMetal4]) {
@@ -651,7 +655,7 @@ TEST(Metal4ExternalImage, sharedCacheTexture) {
 }
 
 TEST(Metal4ExternalImage, filamentMappingsAreShared) {
-    if (@available(macOS 26.0, iOS 26.0, tvOS 26.0, *)) {
+    if (@available(macOS 26.0, *)) {
         @autoreleasepool {
             id<MTLDevice> device = MTLCreateSystemDefaultDevice();
             if (!device || ![device supportsFamily:MTLGPUFamilyMetal4]) {
@@ -659,7 +663,6 @@ TEST(Metal4ExternalImage, filamentMappingsAreShared) {
             }
             filament::backend::MetalContext context{};
             context.device = device;
-            context.hybridExternalImages = true;
             ASSERT_EQ(CVMetalTextureCacheCreate(kCFAllocatorDefault, nullptr, device, nullptr,
                               &context.textureCache), kCVReturnSuccess);
             NSDictionary* options = @{
@@ -697,7 +700,7 @@ TEST(Metal4ExternalImage, filamentMappingsAreShared) {
 }
 
 TEST(Metal4CommandSubmission, renderArgumentTables) {
-    if (@available(macOS 26.0, iOS 26.0, tvOS 26.0, *)) {
+    if (@available(macOS 26.0, *)) {
         @autoreleasepool {
             id<MTLDevice> device = MTLCreateSystemDefaultDevice();
             if (!device || ![device supportsFamily:MTLGPUFamilyMetal4]) {
@@ -709,14 +712,25 @@ TEST(Metal4CommandSubmission, renderArgumentTables) {
                     "vertex float4 vs(uint i [[vertex_id]], "
                     "constant float2* p [[buffer(0)]]) { return float4(p[i],0,1); }\n"
                     "fragment float4 fs(constant float4& c [[buffer(0)]]) { return c; }\n";
-            id<MTLLibrary> library = [device newLibraryWithSource:source options:nil error:&error];
+            id<MTL4Compiler> compiler = [device
+                    newCompilerWithDescriptor:[MTL4CompilerDescriptor new] error:&error];
+            ASSERT_TRUE(compiler);
+            MTL4LibraryDescriptor* libraryDescriptor = [MTL4LibraryDescriptor new];
+            libraryDescriptor.source = source;
+            id<MTLLibrary> library = [compiler newLibraryWithDescriptor:libraryDescriptor error:&error];
             ASSERT_TRUE(library) << (error ? error.localizedDescription.UTF8String : "");
-            MTLRenderPipelineDescriptor* pipelineDescriptor = [MTLRenderPipelineDescriptor new];
-            pipelineDescriptor.vertexFunction = [library newFunctionWithName:@"vs"];
-            pipelineDescriptor.fragmentFunction = [library newFunctionWithName:@"fs"];
+            MTL4LibraryFunctionDescriptor* vertexFunction = [MTL4LibraryFunctionDescriptor new];
+            MTL4LibraryFunctionDescriptor* fragmentFunction = [MTL4LibraryFunctionDescriptor new];
+            vertexFunction.library = fragmentFunction.library = library;
+            vertexFunction.name = @"vs";
+            fragmentFunction.name = @"fs";
+            MTL4RenderPipelineDescriptor* pipelineDescriptor = [MTL4RenderPipelineDescriptor new];
+            pipelineDescriptor.vertexFunctionDescriptor = vertexFunction;
+            pipelineDescriptor.fragmentFunctionDescriptor = fragmentFunction;
             pipelineDescriptor.colorAttachments[0].pixelFormat = MTLPixelFormatRGBA8Unorm;
             id<MTLRenderPipelineState> pipeline =
-                    [device newRenderPipelineStateWithDescriptor:pipelineDescriptor error:&error];
+                    [compiler newRenderPipelineStateWithDescriptor:pipelineDescriptor
+                                               compilerTaskOptions:nil error:&error];
             ASSERT_TRUE(pipeline) << (error ? error.localizedDescription.UTF8String : "");
             MTLTextureDescriptor* textureDescriptor =
                     [MTLTextureDescriptor texture2DDescriptorWithPixelFormat:MTLPixelFormatRGBA8Unorm

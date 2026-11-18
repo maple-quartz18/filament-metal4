@@ -23,9 +23,7 @@
 #if !defined(NDEBUG) && !defined(WIN32)
 #include <cxxabi.h>
 #endif
-#if (!defined(__ANDROID__) && !defined(WIN32) && !defined(__EMSCRIPTEN__) && !(defined(__linux__) && !defined(__GLIBC__))) || (defined(__ANDROID__) && (FILAMENT_ANDROID_PLATFORM_API_LEVEL >= 33))
 #include <execinfo.h>
-#endif
 
 #include <algorithm>
 #include <cstdlib>
@@ -34,26 +32,15 @@
 #include <stdexcept>
 #endif
 
-#if !defined(WIN32) && !defined(__EMSCRIPTEN__)
 #include <dlfcn.h>
-#endif
 
 #include <stddef.h>
 #include <stdint.h>
 #include <stdio.h>
 #include <string.h>
 
-#if (!defined(__ANDROID__) && !defined(WIN32) && !defined(__EMSCRIPTEN__) && !(defined(__linux__) && !defined(__GLIBC__))) || (defined(__ANDROID__) && (FILAMENT_ANDROID_PLATFORM_API_LEVEL >= 33))
 #define HAS_EXECINFO 1
-#else
-#define HAS_EXECINFO 0
-#endif
-
-#if !defined(WIN32) && !defined(__EMSCRIPTEN__)
 #define HAS_DLADDR 1
-#else
-#define HAS_DLADDR 0
-#endif
 
 namespace utils {
 

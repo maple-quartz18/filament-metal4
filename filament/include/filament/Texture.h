@@ -610,13 +610,7 @@ public:
      *   - only the CLAMP_TO_EDGE wrap mode is supported
      *
      * @param engine        Engine this texture is associated to.
-     * @param image         An opaque handle to a platform specific image. It must be created using Platform
-     *                      specific APIs. For example PlatformEGL::createExternalImage(EGLImageKHR eglImage)
-     *
-     * @see PlatformEGL::createExternalImage
-     * @see PlatformEGLAndroid::createExternalImage
-     * @see PlatformCocoaGL::createExternalImage
-     * @see PlatformCocoaTouchGL::createExternalImage
+      * @param image         An opaque handle to a platform-specific external image.
      */
     void setExternalImage(Engine& engine, ExternalImageHandleRef image);
 
@@ -631,11 +625,7 @@ public:
      *
      * @param engine        Engine this texture is associated to.
      * @param image         An opaque handle to a platform specific image. Supported types are
-     *                      eglImageOES on Android and CVPixelBufferRef on iOS.
-     *
-     *                      On iOS the following pixel formats are supported:
-     *                        - kCVPixelFormatType_32BGRA
-     *                        - kCVPixelFormatType_420YpCbCr8BiPlanarFullRange
+      *                      a platform-specific image handle.
      *
      * @attention \p engine must be the instance passed to Builder::build()
      * @attention This Texture instance must use Sampler::SAMPLER_EXTERNAL or it has no effect
@@ -670,12 +660,10 @@ public:
      *
      * @param engine        Engine this texture is associated to.
      * @param image         An opaque handle to a platform specific image. Supported types are
-     *                      eglImageOES on Android and CVPixelBufferRef on iOS.
+      *                      a platform-specific image handle.
      * @param plane         The plane index of the external image to associate with this texture.
      *
-     *                      This method is only meaningful on iOS with
-     *                      kCVPixelFormatType_420YpCbCr8BiPlanarFullRange images. On platforms
-     *                      other than iOS, this method is a no-op.
+      *                      The plane selects a plane of a planar external image.
      */
     void setExternalImage(Engine& engine, void* UTILS_NONNULL image, size_t plane);
 

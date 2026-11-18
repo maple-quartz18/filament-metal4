@@ -21,13 +21,9 @@
 #include <filamentapp/FilamentApp2.h>
 #include <filamentapp/HeadlessDisplayManager.h>
 
-#if defined(FILAMENTAPP_HAS_WEB_UI)
-#include "filamentapp/HtmlDisplayManager.h"
-#endif // defined(FILAMENTAPP_HAS_WEB_UI)
+#include <filamentapp/MacDisplayManager.h>
 
-#ifdef FILAMENTAPP_HAS_SDL
-#include "filamentapp/SDLDisplayManager.h"
-#endif // defined(FILAMENTAPP_HAS_SDL)
+
 
 #include <utils/Log.h>
 #include <utils/Panic.h>
@@ -46,17 +42,8 @@ void FilamentApp::run(const Config& config, SetupCallback setup, CleanupCallback
         PostRenderCallback postRender, size_t width, size_t height) {
 
     if (!mDisplayManager) {
-        // Config::headless is deprecated, and is honored here by choosing a display manager that
-        // reports isHeadless(). WEB is considered first because HtmlDisplayManager is headless in
-        // its own right and is the more specific request of the two.
-        if (config.displayManager == Config::DisplayManager::WEB) {
-#if defined(FILAMENTAPP_HAS_WEB_UI)
-            mDisplayManager = std::make_unique<filament::app::HtmlDisplayManager>();
-#endif
-        } else if (!config.headless && config.displayManager == Config::DisplayManager::SDL) {
-#ifdef FILAMENTAPP_HAS_SDL
-            mDisplayManager = std::make_unique<filament::app::SDLDisplayManager>(config.backend);
-#endif
+        if (!config.headless && !mDisplayManager) {
+            mDisplayManager = std::make_unique<filament::app::MacDisplayManager>(config.backend);
         }
 
         if (!mDisplayManager) {

@@ -31,7 +31,7 @@
 #include <set>
 #include <vector>
 
-#if defined(__MAC_26_0) || defined(__IPHONE_26_0) || defined(__TVOS_26_0)
+#if defined(__MAC_26_0)
 namespace filament::backend {
 
 namespace {
@@ -460,6 +460,9 @@ Metal4SubmissionTimeline::SubmitResult Metal4SubmissionTimeline::submitAfter(
         state->inFlightBatches[value] = batch.mState;
     }
     const bool submitted = batch.submit(^(NSError* error) {
+        // Event retirement can precede feedback after the timeline owner is destroyed.
+        // Keep the state alive here, not in the block it owns in pendingFeedback.
+        (void) state;
 #if defined(FILAMENT_METAL4_TEST_SEAM)
         if (auto hook = gTimelineFeedbackTestHook.load(std::memory_order_acquire)) {
             hook(state->queue, value, deliver, error);
@@ -707,8 +710,7 @@ struct API_AVAILABLE(macos(26.0), ios(26.0)) Metal4PendingBufferUploads {
 
 bool enqueueMetal4BufferUpload(MetalContext& context, id<MTLBuffer> destination,
         const void* source, size_t size, size_t destinationOffset) noexcept {
-    if (!context.hybridQueue || !context.hybridEvent || !context.metal4Timeline ||
-            context.hybridEventValue > UINT64_MAX - 2 || !destination || !source || !size ||
+    if (!context.metal4Queue || !context.metal4Timeline || !destination || !source || !size ||
             destinationOffset > destination.length || size > destination.length - destinationOffset ||
             (destination.storageMode != MTLStorageModeShared &&
                     destination.storageMode != MTLStorageModePrivate)) {
@@ -728,7 +730,7 @@ bool enqueueMetal4BufferUpload(MetalContext& context, id<MTLBuffer> destination,
         return false;
     }
     if (!pending) {
-        id<MTL4CommandQueue> queue = context.hybridQueue;
+        id<MTL4CommandQueue> queue = context.metal4Queue;
         pending = std::make_shared<Metal4PendingBufferUploads>(context.device, queue);
         if (!pending->batch || !pending->encoder) {
             return false;
@@ -748,9 +750,9 @@ bool enqueueMetal4BufferUpload(MetalContext& context, id<MTLBuffer> destination,
                             toBuffer:destination destinationOffset:destinationOffset size:size];
     ++pending->count;
     pending->bytes += size;
-    if (!context.hybridBufferUploadLogged) {
+    if (!context.metal4BufferUploadLogged) {
         LOG(INFO) << "Metal: encoded first Metal 4 buffer upload.";
-        context.hybridBufferUploadLogged = true;
+        context.metal4BufferUploadLogged = true;
     }
     if (pending->count >= MAX_PENDING_BUFFER_UPLOADS ||
             pending->bytes >= MAX_PENDING_BUFFER_UPLOAD_BYTES) {
@@ -765,11 +767,11 @@ void flushMetal4BufferUploads(MetalContext& context) noexcept {
     if (!pending) {
         return;
     }
-    // Detach before submission: the hybrid bridge itself requests a Metal 3 command buffer.
+    // Detach before submission, which flushes any pending uploads first.
     context.pendingMetal4BufferUploads.reset();
     [pending->encoder endEncoding];
     pending->encoder = nil;
-    FILAMENT_CHECK_POSTCONDITION(submitMetal4HybridBatch(context, pending->batch, @"buffer upload"))
+    FILAMENT_CHECK_POSTCONDITION(submitMetal4Batch(context, pending->batch, @"buffer upload"))
             << "Could not submit pending Metal 4 buffer uploads.";
 }
 
@@ -828,37 +830,24 @@ Metal4SubmissionTimeline::SubmitStatus submitMetal4AsyncBatch(
     }).status;
 }
 
-bool submitMetal4HybridBatch(MetalContext& context, Metal4CommandBatch& batch,
+bool submitMetal4Batch(MetalContext& context, Metal4CommandBatch& batch,
         NSString* operation, void (^completion)(NSError*)) noexcept {
     if (context.pendingMetal4BufferUploads) {
         flushMetal4BufferUploads(context);
     }
-    if (!batch || !context.hybridQueue || !context.metal4Timeline ||
-            batch.getQueue() != context.hybridQueue ||
-            !context.hybridEvent ||
-            (!context.pureMetal4 && context.hybridEventValue > UINT64_MAX - 2)) {
+    if (!batch || !context.metal4Queue || !context.metal4Timeline ||
+            batch.getQueue() != context.metal4Queue) {
         return false;
     }
     auto terminal = std::static_pointer_cast<Metal4TerminalState>(context.metal4TerminalState);
-    if (context.pureMetal4 && terminal &&
-            terminal->reason() != Metal4TerminalState::Reason::NONE) {
+    if (terminal && terminal->reason() != Metal4TerminalState::Reason::NONE) {
         return false;
-    }
-    id<MTL4CommandQueue> queue = context.hybridQueue;
-    id<MTLEvent> event = context.hybridEvent;
-    uint64_t before = 0;
-    uint64_t after = 0;
-    if (!context.pureMetal4) {
-        before = ++context.hybridEventValue;
-        after = ++context.hybridEventValue;
-        [getPendingCommandBuffer(&context) encodeSignalEvent:event value:before];
-        submitPendingCommands(&context);
     }
 
     MetalContext* contextPtr = &context;
     std::weak_ptr<DriverLifetimeTracker> weakDriverLifetime = context.driverLifetimeTracker;
     auto timeline = std::static_pointer_cast<Metal4SubmissionTimeline>(context.metal4Timeline);
-    uint64_t submitted = timeline->submitAfter(batch, event, before, ^(NSError* error) {
+    uint64_t submitted = timeline->submitAfter(batch, nil, 0, ^(NSError* error) {
         if (error && !isMetal4TerminalError(error)) {
             if (auto tracker = weakDriverLifetime.lock()) {
                 utils::LockGuard const lock(tracker->mutex);
@@ -874,11 +863,7 @@ bool submitMetal4HybridBatch(MetalContext& context, Metal4CommandBatch& batch,
             completion(error);
         }
     }).value;
-    FILAMENT_CHECK_POSTCONDITION(submitted != 0) << "Could not submit Metal 4 hybrid commands.";
-    if (!context.pureMetal4) {
-        [queue signalEvent:event value:after];
-        [getPendingCommandBuffer(&context) encodeWaitForEvent:event value:after];
-    }
+    FILAMENT_CHECK_POSTCONDITION(submitted != 0) << "Could not submit Metal 4 commands.";
     return true;
 }
 

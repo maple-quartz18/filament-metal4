@@ -18,11 +18,9 @@ Filamat is distributed as a set of static libraries you must link against:
 - `filabridge`, Support library for Filament / Filamat
 - `shaders`, Shader text for material generation
 - `utils`, Support library for Filament / Filamat
-- `smol-v`, SPIR-V compression library
 
 To use Filamat from Java you must use the following two libraries instead:
 - `filamat-java.jar`, Contains Filamat's Java classes
-- `filamat-jni`, Filamat's JNI bindings
 
 ## Linking against Filamat
 
@@ -86,7 +84,7 @@ Copy your platform's Makefile below into a `Makefile` inside the same directory.
 ### Linux
 
 ```make
-FILAMENT_LIBS=-lfilamat -lfilabridge -lshaders -lutils -lsmol-v
+FILAMENT_LIBS=-lfilamat -lfilabridge -lshaders -lutils
 CC=clang++
 
 main: main.o
@@ -104,7 +102,7 @@ clean:
 ### macOS
 
 ```make
-FILAMENT_LIBS=-lfilamat -lfilabridge -lshaders -lutils -lsmol-v
+FILAMENT_LIBS=-lfilamat -lfilabridge -lshaders -lutils
 CC=clang++
 
 main: main.o
@@ -131,7 +129,7 @@ used to change the run-time library version.
 
 ```make
 FILAMENT_LIBS=lib/x86_64/mt/filamat.lib lib/x86_64/mt/filabridge.lib lib/x86_64/mt/shaders.lib \
-              lib/x86_64/mt/utils.lib lib/x86_64/mt/smol-v.lib
+              lib/x86_64/mt/utils.lib
 CC=clang-cl.exe
 
 main.exe: main.obj

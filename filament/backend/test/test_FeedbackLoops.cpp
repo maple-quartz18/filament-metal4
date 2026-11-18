@@ -33,12 +33,10 @@
 #include <stddef.h>
 #include <stdint.h>
 
-#ifndef FILAMENT_IOS
 #include <imageio/ImageEncoder.h>
 #include <image/ColorTransform.h>
 
 using namespace image;
-#endif
 
 ////////////////////////////////////////////////////////////////////////////////////////////////////
 // Shaders

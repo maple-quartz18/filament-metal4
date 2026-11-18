@@ -67,7 +67,7 @@ public:
                 bool disable_gpu_complete_metric = false;
             } frame_info;
             // Automatically requests a frame skip when the CPU gets too much ahead of the display. This can prevent
-            // stalls on Android, e.g. when running out buffers, but this also keeps the expected latency in check.
+            // stalls when buffers are exhausted, but this also keeps the expected latency in check.
             bool skip_frame_when_cpu_ahead_of_display = true;
             bool enable_program_cache = false;
         } engine;

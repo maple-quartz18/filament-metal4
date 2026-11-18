@@ -1145,7 +1145,7 @@ bool MaterialBuilder::checkMaterialLevelFeatures(MaterialInfo const& info) const
 
     // Fails if the material uses more samplers than guaranteed by its feature level. Here, each
     // external sampler counts as a single texture regardless of the backend. Its actual cost
-    // depends on the backend and the device (e.g. 4 textures on WebGPU), and can optionally be
+    // depends on the backend and the device, and can optionally be
     // validated when the material is loaded (see MaterialDefinition::checkSamplerLimits()).
     //
     // On OpenGL ES and Vulkan, counting each external sampler as 2 textures is a good heuristic

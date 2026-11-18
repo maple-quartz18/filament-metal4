@@ -17,6 +17,7 @@
 #include "MetalContext.h"
 
 #include "Metal4CommandBatch.h"
+#include "Metal4RenderAdapter.h"
 #include "MetalHandles.h"
 
 #include <utils/debug.h>
@@ -42,72 +43,36 @@ void initializeSupportedGpuFamilies(MetalContext* context) {
     highestSupportedFamily.apple = 0u;
     highestSupportedFamily.mac = 0u;
 
-#if defined(__MAC_26_0) || defined(__IPHONE_26_0) || defined(__TVOS_26_0)
-    if (@available(macOS 26.0, iOS 26.0, tvOS 26.0, *)) {
+    if (@available(macOS 26.0, *)) {
         context->supportsMetal4 = [device supportsFamily:MTLGPUFamilyMetal4];
     }
-#endif
 
-    if (@available(iOS 13.0, *)) {
-        if ([device supportsFamily:MTLGPUFamilyApple7]) {
-            highestSupportedFamily.apple = 7;
-        } else if ([device supportsFamily:MTLGPUFamilyApple6]) {
-            highestSupportedFamily.apple = 6;
-        } else if ([device supportsFamily:MTLGPUFamilyApple5]) {
-            highestSupportedFamily.apple = 5;
-        } else if ([device supportsFamily:MTLGPUFamilyApple4]) {
-            highestSupportedFamily.apple = 4;
-        } else if ([device supportsFamily:MTLGPUFamilyApple3]) {
-            highestSupportedFamily.apple = 3;
-        } else if ([device supportsFamily:MTLGPUFamilyApple2]) {
-            highestSupportedFamily.apple = 2;
-        } else if ([device supportsFamily:MTLGPUFamilyApple1]) {
-            highestSupportedFamily.apple = 1;
-        }
+    if ([device supportsFamily:MTLGPUFamilyApple7]) {
+        highestSupportedFamily.apple = 7;
+    } else if ([device supportsFamily:MTLGPUFamilyApple6]) {
+        highestSupportedFamily.apple = 6;
+    } else if ([device supportsFamily:MTLGPUFamilyApple5]) {
+        highestSupportedFamily.apple = 5;
+    } else if ([device supportsFamily:MTLGPUFamilyApple4]) {
+        highestSupportedFamily.apple = 4;
+    } else if ([device supportsFamily:MTLGPUFamilyApple3]) {
+        highestSupportedFamily.apple = 3;
+    } else if ([device supportsFamily:MTLGPUFamilyApple2]) {
+        highestSupportedFamily.apple = 2;
+    } else if ([device supportsFamily:MTLGPUFamilyApple1]) {
+        highestSupportedFamily.apple = 1;
+    }
 
-        if ([device supportsFamily:MTLGPUFamilyCommon3]) {
-            highestSupportedFamily.common = 3;
-        } else if ([device supportsFamily:MTLGPUFamilyCommon2]) {
-            highestSupportedFamily.common = 2;
-        } else if ([device supportsFamily:MTLGPUFamilyCommon1]) {
-            highestSupportedFamily.common = 1;
-        }
+    if ([device supportsFamily:MTLGPUFamilyCommon3]) {
+        highestSupportedFamily.common = 3;
+    } else if ([device supportsFamily:MTLGPUFamilyCommon2]) {
+        highestSupportedFamily.common = 2;
+    } else if ([device supportsFamily:MTLGPUFamilyCommon1]) {
+        highestSupportedFamily.common = 1;
+    }
 
-        if ([device supportsFamily:MTLGPUFamilyMac2]) {
-            highestSupportedFamily.mac = 2;
-        }
-#if !defined(FILAMENT_APPLETV)
-        // MTLGPUFamilyMac1 is deprecated as of the tvOS 16 SDK, and no tvOS device is a
-        // Mac1-but-not-Mac2 GPU; skip the fallback probe there.
-        else if ([device supportsFamily:MTLGPUFamilyMac1]) {
-            highestSupportedFamily.mac = 1;
-        }
-#endif
-    } else {
-#if TARGET_OS_IOS
-        using FeatureSet = std::pair<MTLFeatureSet, uint8_t>;
-        auto testFeatureSets = [device] (const auto& featureSets,
-                uint8_t& outHighestSupported) {
-            for (const auto& set : featureSets) {
-                if ([device supportsFeatureSet:set.first]) {
-                    outHighestSupported = set.second;
-                    break;
-                }
-            }
-        };
-
-        // Apple GPUs
-        auto appleFeatureSets = utils::FixedCapacityVector<FeatureSet>::with_capacity(5);
-        if (@available(iOS 12.0, *)) {
-            appleFeatureSets.emplace_back(MTLFeatureSet_iOS_GPUFamily5_v1, 5u);
-        }
-        appleFeatureSets.emplace_back(MTLFeatureSet_iOS_GPUFamily4_v1, 4u);
-        appleFeatureSets.emplace_back(MTLFeatureSet_iOS_GPUFamily3_v2, 3u);
-        appleFeatureSets.emplace_back(MTLFeatureSet_iOS_GPUFamily2_v4, 2u);
-        appleFeatureSets.emplace_back(MTLFeatureSet_iOS_GPUFamily1_v4, 1u);
-
-        testFeatureSets(appleFeatureSets, highestSupportedFamily.apple);
-#endif
+    if ([device supportsFamily:MTLGPUFamilyMac2]) {
+        highestSupportedFamily.mac = 2;
     }
 }
 
@@ -118,9 +83,7 @@ void logMTLCommandBufferError(MTLCommandBufferError error) {
         return;                                                                                    \
     }
 
-#if !defined(FILAMENT_IOS)
     MTL_COMMAND_ERROR_CASE(MTLCommandBufferErrorDeviceRemoved)
-#endif
     MTL_COMMAND_ERROR_CASE(MTLCommandBufferErrorNone)
     MTL_COMMAND_ERROR_CASE(MTLCommandBufferErrorInternal)
     MTL_COMMAND_ERROR_CASE(MTLCommandBufferErrorTimeout)
@@ -132,7 +95,7 @@ void logMTLCommandBufferError(MTLCommandBufferError error) {
 
     MTL_COMMAND_ERROR_CASE(MTLCommandBufferErrorMemoryless)
 
-    if (@available(iOS 15.0, macOS 12.0, *)) {
+    if (@available(macOS 12.0, *)) {
         MTL_COMMAND_ERROR_CASE(MTLCommandBufferErrorStackOverflow)
     }
 
@@ -141,82 +104,11 @@ void logMTLCommandBufferError(MTLCommandBufferError error) {
 #undef MTL_COMMAND_ERROR_CASE
 }
 
-id<MTLCommandBuffer> getPendingCommandBuffer(MetalContext* context) {
-    FILAMENT_CHECK_PRECONDITION(!context->pureMetal4)
-            << "Strict Metal 4 mode encountered an unmigrated Metal 3 command-buffer path.";
-#if defined(__MAC_26_0) || defined(__IPHONE_26_0) || defined(__TVOS_26_0)
-    if (context->pendingMetal4BufferUploads) {
-        if (@available(macOS 26.0, iOS 26.0, tvOS 26.0, *)) {
-            flushMetal4BufferUploads(*context);
-        }
-    }
-#endif
-    if (context->pendingCommandBuffer) {
-        return context->pendingCommandBuffer;
-    }
-    context->pendingCommandBuffer = [context->commandQueue commandBuffer];
-    // Use a weak_ptr to DriverLifetimeTracker to ensure that the driver and context have not been
-    // destroyed before this completion handler runs asynchronously.
-    std::weak_ptr<DriverLifetimeTracker> weakDriverLifetime = context->driverLifetimeTracker;
-    const uint64_t thisCommandBufferId = context->pendingCommandBufferId;
-    [context->pendingCommandBuffer addCompletedHandler:^(id <MTLCommandBuffer> buffer) {
-        if (auto driverTracker = weakDriverLifetime.lock()) {
-            utils::LockGuard const lock(driverTracker->mutex);
-            if (driverTracker->driver) {
-                context->resourceTracker.clearResources((__bridge void*) buffer);
-
-                // Command buffers should complete in order, so latestCompletedCommandBufferId will
-                // only ever increase.
-                context->latestCompletedCommandBufferId = thisCommandBufferId;
-
-                auto errorCode = (MTLCommandBufferError)buffer.error.code;
-                if (errorCode == MTLCommandBufferErrorMemoryless) {
-                    LOG(WARNING) << "Metal: memoryless geometry limit reached. Continuing with "
-                                    "private storage mode.";
-                    context->memorylessLimitsReached = true;
-                }
-
-                if (UTILS_UNLIKELY(errorCode != MTLCommandBufferErrorNone)) {
-                    logMTLCommandBufferError(errorCode);
-                    context->commandBufferErrors.push(buffer.error);
-                }
-            }
-        }
-    }];
-    FILAMENT_CHECK_POSTCONDITION(context->pendingCommandBuffer)
-            << "Could not obtain command buffer.";
-    return context->pendingCommandBuffer;
-}
-
 void submitPendingCommands(MetalContext* context) {
-#if defined(__MAC_26_0) || defined(__IPHONE_26_0) || defined(__TVOS_26_0)
     if (context->pendingMetal4BufferUploads) {
-        if (@available(macOS 26.0, iOS 26.0, tvOS 26.0, *)) {
-            flushMetal4BufferUploads(*context);
-        }
-    }
-#endif
-    if (context->pureMetal4) {
-        return;
-    }
-    if (!context->pendingCommandBuffer) {
-        return;
-    }
-    assert_invariant(context->pendingCommandBuffer.status != MTLCommandBufferStatusCommitted);
-    [context->pendingCommandBuffer commit];
-    context->pendingCommandBuffer = nil;
-    context->pendingCommandBufferId++;
-}
-
-#if defined(__MAC_26_0) || defined(__IPHONE_26_0) || defined(__TVOS_26_0)
-void logHybridMetal3Fallback(MetalContext* context, HybridMetal3Fallback kind,
-        const char* operation) noexcept {
-    if (context->hybridQueue &&
-            !(context->hybridFallbackMask.fetch_or(kind, std::memory_order_relaxed) & kind)) {
-        LOG(INFO) << "Metal: hybrid mode still uses Metal 3 blit for " << operation << ".";
+        flushMetal4BufferUploads(*context);
     }
 }
-#endif
 
 id<MTLTexture> getOrCreateEmptyTexture(MetalContext* context) {
     if (context->emptyTexture) {
@@ -227,12 +119,8 @@ id<MTLTexture> getOrCreateEmptyTexture(MetalContext* context) {
     textureDescriptor.pixelFormat = MTLPixelFormatBGRA8Unorm;
     textureDescriptor.width = 1;
     textureDescriptor.height = 1;
-#if defined(__MAC_26_0) || defined(__IPHONE_26_0) || defined(__TVOS_26_0)
     // Metal 4 cannot use managed storage; this placeholder can be bound inside argument buffers.
-    if (context->hybridRender) {
-        textureDescriptor.storageMode = MTLStorageModeShared;
-    }
-#endif
+    textureDescriptor.storageMode = MTLStorageModeShared;
     id<MTLTexture> texture = [context->device newTextureWithDescriptor:textureDescriptor];
 
     MTLRegion region = {
@@ -262,7 +150,7 @@ void MetalPushConstantBuffer::setPushConstant(PushConstantVariant value, uint8_t
     }
 }
 
-void MetalPushConstantBuffer::setBytes(id<MTLCommandEncoder> encoder, ShaderStage stage) {
+void MetalPushConstantBuffer::setBytes(FilamentMetal4RenderEncoder* encoder, ShaderStage stage) {
     constexpr size_t PUSH_CONSTANT_SIZE_BYTES = 4;
 
     static char buffer[MAX_PUSH_CONSTANT_COUNT * PUSH_CONSTANT_SIZE_BYTES];
@@ -289,20 +177,17 @@ void MetalPushConstantBuffer::setBytes(id<MTLCommandEncoder> encoder, ShaderStag
 
     switch (stage) {
         case ShaderStage::VERTEX:
-            [(id<MTLRenderCommandEncoder>)encoder setVertexBytes:buffer
+            [encoder setVertexBytes:buffer
                                                           length:bufferSize
                                                          atIndex:PUSH_CONSTANT_BUFFER_INDEX];
             break;
         case ShaderStage::FRAGMENT:
-            [(id<MTLRenderCommandEncoder>)encoder setFragmentBytes:buffer
+            [encoder setFragmentBytes:buffer
                                                             length:bufferSize
                                                            atIndex:PUSH_CONSTANT_BUFFER_INDEX];
             break;
         case ShaderStage::COMPUTE:
-            [(id<MTLComputeCommandEncoder>)encoder setBytes:buffer
-                                                     length:bufferSize
-                                                    atIndex:PUSH_CONSTANT_BUFFER_INDEX];
-            break;
+            return;
     }
 
     mDirty = false;

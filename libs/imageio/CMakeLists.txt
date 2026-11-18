@@ -34,13 +34,8 @@ target_include_directories(${TARGET} PUBLIC ${PUBLIC_HDR_DIR})
 set_target_properties(${TARGET} PROPERTIES FOLDER Libs)
 
 target_link_libraries(${TARGET} PUBLIC image math png tinyexr utils z basis_encoder)
-if (WIN32)
-    target_link_libraries(${TARGET} PRIVATE wsock32)
-endif()
 
 # ==================================================================================================
 # Compiler flags
 # ==================================================================================================
-if (NOT MSVC)
-    target_compile_options(${TARGET} PRIVATE -Wno-deprecated-register)
-endif()
+target_compile_options(${TARGET} PRIVATE -Wno-deprecated-register)

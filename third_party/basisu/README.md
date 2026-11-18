@@ -26,9 +26,9 @@ The system supports seven modes (or codecs). In the order they were implemented:
 6. **ASTC LDR 4x4-12x12 (all 14 standard ASTC block sizes, with or without basic windowed RDO)**: Standard ASTC LDR 4x4-12x12
 7. **XUASTC LDR 4x4-12x12 (all 14 standard ASTC block sizes, "GPU Photo LDR/SDR")**: Latent-space supercompressed ASTC LDR with Weight Grid DCT ([Discrete Cosine Transform](https://grokipedia.com/page/Discrete_cosine_transform)) for very high quality, extreme bitrate scalability, optional adaptive deblocking (CPU or using a [simple GPU pixel shader](https://github.com/BinomialLLC/basis_universal/tree/master/shader_deblocking) compatible with mipmapping and filtering), three entropy coding profiles (Zstd, arithmetic or hybrid). See [JPEG for ASTC](https://github.com/BinomialLLC/basis_universal/wiki/JPEG-for-ASTC), and the [ASTC and XUASTC LDR Usage Guide](https://github.com/BinomialLLC/basis_universal/wiki/ASTC-and-XUASTC-LDR-Usage-Guide).
 
-The C/C++ encoder and transcoder libraries can be compiled to native code or WebAssembly (web or WASI), and all encoder/transcoder features can be accessed from JavaScript via a C++ wrapper library which optionally supports [WASM multithreading](https://web.dev/articles/webassembly-threads) for fast encoding in the browser. [WASM WASI](https://wasi.dev/) builds, for the command line tool and the encoder/transcoder as a WASI module using a pure C API, are also supported. 
+The C/C++ encoder and transcoder libraries are built as native code.
 
-Full Python support for encoding/transcoding is now available, supporting native or WASM modules, but is still in the early stages of development.
+Full Python support for encoding/transcoding is available through native modules.
 
 License/Legal
 -------------
@@ -42,9 +42,6 @@ Links
 
 - [Wiki/Specifications](https://github.com/BinomialLLC/basis_universal/wiki)
 - [Release Notes](https://github.com/BinomialLLC/basis_universal/wiki/Release-Notes)
-- [Live Compression/Transcoding Testbed](https://subquantumtech.com/xu/ktx2_encode_test/) - A WASM64 compatible browser is recommended (such as Chrome/Edge/Firefox), especially for XUASTC LDR compression, but it works under plain WASM too (with resolution limits due to less available memory).
-- [Live WebGL Examples](https://subquantumtech.com/xu/)
-- [JavaScript API/WASM/WebGL info](https://github.com/BinomialLLC/basis_universal/tree/master/webgl)
 - [XUASTC LDR Specification](https://github.com/BinomialLLC/basis_universal/wiki/XUASTC-LDR-Specification-v1.0)
 
 ### UASTC HDR 4x4/6x6 Specific Links:
@@ -166,69 +163,6 @@ To build with SSE 4.1 support on x86/x64 systems (ETC1S encoding is roughly 15-3
 After building, the native command line tool used to create, validate, and transcode/unpack .KTX2/.basis files is `bin/basisu`.
 
 *Note we use C++17 for compiling the software. Anything later is too new for us. Compiling the software with a newer C++ version is not supported by us yet.*
-
-----
-
-Running the Precompiled WASM WASI Executables
----------------------------------------------
-
-For smaller images/textures (~4 megatexels or less), there are precompiled, secure, cross-platform 32-bit .WASM WASI executables checked into the `bin` directory: `basisu_mt.wasm` (multithreaded) and `basisu_st.wasm` (single threaded). Quick testing - ETC1S/UASTC LDR 4x4 (all platforms) - multithreaded and single threaded, using [wasmtime](https://wasmtime.dev/):
-
-Tested with wasmtime v39.0.0:
-
-```
-cd bin
-wasmtime run --dir=. --dir=../test_files --wasm threads=yes --wasi threads=yes ./basisu_mt.wasm -test
-wasmtime run --dir=. --dir=../test_files ./basisu_st.wasm -test
-```
-
-For newer versions of wasmtime such as v42.0.1 add `--wasm shared-memory=yes`:
-
-```
-wasmtime run --dir=. --dir=../test_files --wasm threads=yes --wasm shared-memory=yes --wasi threads=yes ./basisu_mt.wasm -test
-```
-
-See the `runwt.sh`, `runwt.bat`, `runw.sh`, or `runw.bat` scripts for examples on how to run the WASM executables using wasmtime. Windows example for XUASTC LDR 6x6 compression using the arithmetic profile, with Weight Grid DCT level 70:
-
-```
-cd bin
-runwt.bat ../test_files/tough.png -xuastc_ldr_6x6 -quality 70 -xuastc_arith
-runwt.bat tough.ktx2
-```
-
-Linux/macOS:
-
-```
-cd bin
-chmod +x runwt.sh
-./runwt.sh ../test_files/tough.png -xuastc_ldr_6x6 -quality 70 -xuastc_arith
-./runwt.sh tough.ktx2
-```
-
-Unfortunately, 32-bit WASM WASI executables have tradeoffs vs. native executables: Limited memory, and slower performance (somewhat mitigatable using WASM threading, which we support). **32-bit WASM WASI memory constraints limit the maximum image/texture size that can be compressed to ASTC LDR or XUASTC LDR to around 4 megapixels.** (The other codecs have lower memory requirements.) For Web, we support both WASM and WASM64 (with or without threading), which greatly improves the WASM memory situation. As far as we know as of 2/2026, wasmtime supports WASM64, but the WASI SDK still [doesn't officially support the wasm64-wasi target](https://github.com/WebAssembly/wasi-sdk/issues/212), but once it does we'll support it.
-
-Building (WASM WASI)
---------------------
-
-To build the WASM WASI executables, you will need the [WASM WASI SDK](https://github.com/WebAssembly/wasi-sdk) installed. The `WASI_SDK_PATH` environment variable must be set to the correct path where the SDK is installed. 
-
-Multithreaded:
-```
-mkdir build_wasm_mt
-cd build_wasm_mt
-cmake -DCMAKE_TOOLCHAIN_FILE=$WASI_SDK_PATH/share/cmake/wasi-sdk-pthread.cmake -DCMAKE_BUILD_TYPE=Release -DBASISU_WASM_THREADING=ON ..
-make
-```
-
-Single threaded:
-```
-mkdir build_wasm_st
-cd build_wasm_st
-cmake -DCMAKE_TOOLCHAIN_FILE=$WASI_SDK_PATH/share/cmake/wasi-sdk.cmake -DCMAKE_BUILD_TYPE=Release -DBASISU_WASM_THREADING=OFF ..
-make
-```
-
-The WASM WASI executables will be placed in the `bin` directory. These platform-independent executables are fully functional, and can be executed using a WASM WASI runtime such as [wasmtime](https://github.com/bytecodealliance/wasmtime).
 
 ----
 
@@ -407,7 +341,7 @@ XUASTC LDR's transcoder supports adaptive deblocking when transcoding to other (
 Python Support
 --------------
 
-All key encoder and all transcoder functionality is now available from Python, but this is still in the early stages of development. See the README files in the python directory for how to build the native SO's/PYD's. The Python support module supports both native and WASM modules, which is used as a fallback if native libraries can't be loaded. Python support has been tested under Ubuntu Linux and Windows 11 so far.
+All key encoder and transcoder functionality is available from Python. See the README files in the python directory for how to build native SO's/PYD's. Python support has been tested under Ubuntu Linux and Windows 11.
 
 Example:
 ```
@@ -424,54 +358,8 @@ Hello from basisu_wasm_api.cpp version 200
   Native free() OK
   [OK] Native basic operations working.
 
-Testing WASM backend...
-[WASM Encoder] Loaded: /mnt/c/dev/xuastc4/python/basisu_py/wasm/basisu_module_st.wasm
-[Encoder] Using WASM backend
-  [OK] WASM backend loaded
-Hello from basisu_wasm_api.cpp version 200
-  WASM get_version() ? 200
-  WASM alloc() returned ptr = 26920160
-  WASM free() OK
-  [OK] WASM basic operations working.
-
 ========== DONE ==========
 ```
-
-----
-
-WebGL Examples
---------------
-
-The 'WebGL' directory contains several simple WebGL demos that use the transcoder and compressor compiled to [WASM](https://webassembly.org/) with [Emscripten](https://emscripten.org/). These demos are online [here](https://subquantumtech.com/xu/). See more details in the readme file [here](webgl/README.md).
-
-![Screenshot of 'texture' example running in a browser.](webgl/texture_test/preview.png)
-![Screenshot of 'gltf' example running in a browser.](webgl/gltf/preview.png)
-![Screenshot of 'encode_test' example running in a browser.](webgl/ktx2_encode_test/preview.png)
-
-----
-
-Building the WASM Modules with [Emscripten](https://emscripten.org/) 
---------------------------------------------------------------------
-
-Both the transcoder and encoder may be compiled using Emscripten to WebAssembly and used on the web. A set of JavaScript wrappers to the codec, written in C++ with Emscripten extensions, is located in [`webgl/transcoding/basis_wrappers.cpp`](https://github.com/BinomialLLC/basis_universal/blob/master/webgl/transcoder/basis_wrappers.cpp). The JavaScript wrapper supports nearly all features and modes, including texture video. See the [README.md](https://github.com/BinomialLLC/basis_universal/tree/master/webgl) and CMakeLists.txt files in `webgl/transcoder` and `webgl/encoder`. 
-
-To build the WASM transcoder, after installing Emscripten:
-
-```
-cd webgl/transcoder/build
-emcmake cmake ..
-make
-```
-
-To build the WASM encoder:
-
-```
-cd webgl/encoder/build
-emcmake cmake ..
-make
-```
-
-There are several simple encoding/transcoding web demos, located in `webgl/ktx2_encode_test` and `webgl/texture_test`, that show how to use the encoder's and transcoder's JavaScript wrapper APIs. They are [live on the web here](https://subquantumtech.com/xu/).
 
 ----
 

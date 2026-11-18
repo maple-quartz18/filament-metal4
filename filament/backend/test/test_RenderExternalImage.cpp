@@ -347,12 +347,6 @@ TEST_F(BackendTest, FenceSignalsAfterCVPixelBufferRender) {
 
 TEST_F(BackendTest, Metal4ReadbackCompletesWithoutTrailingMetal3Commit) {
     SKIP_IF(Backend::OPENGL, "External CV images are not supported here");
-    const char* enabled = std::getenv("FILAMENT_METAL4_HYBRID");
-    const char* pure = std::getenv("FILAMENT_METAL4_PURE");
-    if ((!enabled || std::strcmp(enabled, "1") != 0) &&
-            (!pure || std::strcmp(pure, "1") != 0)) {
-        GTEST_SKIP() << "Requires the experimental Metal 4 backend and a Metal 4-capable device.";
-    }
 
     constexpr uint32_t size = 16;
     CFDictionaryRef surfaceAttributes = CFDictionaryCreate(kCFAllocatorDefault, nullptr, nullptr, 0,

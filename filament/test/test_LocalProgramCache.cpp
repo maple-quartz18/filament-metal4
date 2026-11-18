@@ -235,38 +235,3 @@ TEST(MaterialDomainValidation, UserVariantFilterIsInertForPostProcessMaterials) 
     engine->destroy(material);
     Engine::destroy(engine);
 }
-
-TEST(MaterialDomainValidation, FeatureLevel0IncludesBothPostProcessVariants) {
-    Engine* engine = Engine::create(Engine::Backend::NOOP);
-    ASSERT_NE(engine, nullptr);
-
-    filamat::MaterialBuilder::init();
-    filamat::MaterialBuilder builder;
-    builder.materialDomain(filamat::MaterialBuilder::MaterialDomain::POST_PROCESS)
-            .featureLevel(backend::FeatureLevel::FEATURE_LEVEL_0)
-            .platform(filamat::MaterialBuilder::Platform::MOBILE)
-            .targetApi(filamat::MaterialBuilder::TargetApi::METAL)
-            .materialSource(R"(
-                void postProcess(inout PostProcessInputs postProcess) {
-                    postProcess.color = float4(1.0);
-                }
-            )");
-    filamat::Package const package = builder.build(downcast(engine)->getJobSystem());
-    filamat::MaterialBuilder::shutdown();
-    Engine::destroy(engine);
-    ASSERT_TRUE(package.isValid());
-
-    // Inspect ESSL1 specifically: a valid package can still be missing its translucent shaders
-    // if the FL0 surface filter mistakes the post-process index for the DIR bit.
-    MaterialParser parser({ backend::ShaderLanguage::ESSL1 },
-            package.getData(), package.getSize());
-    ASSERT_EQ(parser.parse(), MaterialParser::ParseResult::SUCCESS);
-    for (auto const variant: { PostProcessVariant::OPAQUE, PostProcessVariant::TRANSLUCENT }) {
-        for (auto const stage: { backend::ShaderStage::VERTEX, backend::ShaderStage::FRAGMENT }) {
-            EXPECT_TRUE(parser.hasShader(backend::ShaderModel::MOBILE,
-                    Variant(static_cast<Variant::type_t>(variant)), stage))
-                    << "Missing ESSL1 shader for post-process variant " << int(variant)
-                    << ", stage " << int(stage);
-        }
-    }
-}

@@ -1062,7 +1062,6 @@ samples::SampleParameters createAppParameters() {
     };
 }
 
-#ifndef __ANDROID__
 int main(const int argc, char* argv[]) {
     SampleConfig config;
     samples::CommandLineSpecification spec = {
@@ -1088,4 +1087,3 @@ int main(const int argc, char* argv[]) {
     fApp->run();
     return 0;
 }
-#endif

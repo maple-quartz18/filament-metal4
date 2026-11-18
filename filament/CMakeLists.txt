@@ -669,78 +669,35 @@ else()
     add_definitions(-DFILAMENT_ENABLE_MATDBG=0)
 endif()
 
-if (LINUX)
-    target_link_libraries(${TARGET} PRIVATE dl)
-endif()
-
 # ==================================================================================================
 # Compiler flags
 # ==================================================================================================
-if (MSVC)
-    set(OPTIMIZATION_FLAGS
-        /fp:fast
-    )
-elseif (WASM)
-    # Avoid strict-vtable-pointers here, it is broken in WebAssembly.
-    set(OPTIMIZATION_FLAGS -fvisibility-inlines-hidden)
-else()
-    set(OPTIMIZATION_FLAGS
-        -ffast-math
-        -fno-finite-math-only
-        -ffp-contract=fast
-        # TODO: aggressive vectorization is currently broken on Android
-        #        -fslp-vectorize-aggressive
-        -fvisibility-inlines-hidden
-        $<$<CXX_COMPILER_ID:Clang,AppleClang>:-fstrict-vtable-pointers>
-    )
-endif()
-
-set(LINUX_LINKER_OPTIMIZATION_FLAGS
-        -Wl,--exclude-libs,bluegl
+set(OPTIMIZATION_FLAGS
+    -ffast-math
+    -fno-finite-math-only
+    -ffp-contract=fast
+    -fvisibility-inlines-hidden
+    -fstrict-vtable-pointers
 )
 
-set(LINUX_COMPILER_FLAGS
+set(FILAMENT_WARNINGS
+        -Wall -Wextra -Wno-unused-parameter -Wno-missing-field-initializers
+        -Wextra-semi -Wnewline-eof -Wdeprecated -Wundef
+        -Wgnu-conditional-omitted-operand
+        -Wweak-vtables -Wnon-virtual-dtor -Wclass-varargs -Wimplicit-fallthrough
+        -Wover-aligned
+        -Werror
 )
-
-if (MSVC)
-    set(FILAMENT_WARNINGS /W3)
-elseif (FILAMENT_USING_GCC)
-    # GCC is not officially supported, so use a weaker set of warnings (incl. not using -Werror).
-    set(FILAMENT_WARNINGS
-            -Wall -Wextra-semi -Wundef
-            -Wno-unused-parameter -Wno-missing-field-initializers
-            -Wno-unused-but-set-variable -Wno-unused-variable -Wno-unused-function
-            -Wnon-virtual-dtor -Wimplicit-fallthrough
-            -Wno-strict-aliasing
-            -Wno-changes-meaning -Wno-return-type
-            -Wno-invalid-constexpr -Wno-parentheses
-            -Wno-sign-compare -Wno-deprecated-declarations
-    )
-else()
-    set(FILAMENT_WARNINGS
-            -Wall -Wextra -Wno-unused-parameter -Wno-missing-field-initializers
-            -Wextra-semi -Wnewline-eof -Wdeprecated -Wundef
-            -Wgnu-conditional-omitted-operand
-            -Wweak-vtables -Wnon-virtual-dtor -Wclass-varargs -Wimplicit-fallthrough
-            -Wover-aligned
-            -Werror
-    )
-endif()
 
 target_compile_options(${TARGET} PRIVATE
         ${FILAMENT_WARNINGS}
         $<$<CONFIG:Release>:${OPTIMIZATION_FLAGS}>
         $<$<AND:$<PLATFORM_ID:Darwin>,$<CONFIG:Release>>:${DARWIN_OPTIMIZATION_FLAGS}>
-        $<$<PLATFORM_ID:Linux>:${LINUX_COMPILER_FLAGS}>
 )
 
 if (CMAKE_CXX_COMPILER_ID MATCHES "Clang")
     target_compile_options(${TARGET} PRIVATE -Wthread-safety)
 endif()
-
-target_link_libraries(${TARGET} PRIVATE
-        $<$<AND:$<PLATFORM_ID:Linux>,$<CONFIG:Release>>:${LINUX_LINKER_OPTIMIZATION_FLAGS}>
-)
 
 # ==================================================================================================
 # Installation

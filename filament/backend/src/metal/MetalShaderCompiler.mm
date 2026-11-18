@@ -100,6 +100,7 @@ bool MetalShaderCompiler::isParallelShaderCompileSupported() const noexcept {
 
 /* static */ MetalShaderCompiler::MetalFunctionBundle MetalShaderCompiler::compileProgram(
         const Program& program, id<MTLDevice> device, id metal4Compiler) {
+    FILAMENT_CHECK_POSTCONDITION(metal4Compiler);
     std::array<id<MTLFunction>, Program::SHADER_TYPE_COUNT> functions = { nil };
     std::array<id, Program::SHADER_TYPE_COUNT> metal4Descriptors = {};
     const auto& sources = program.getShadersSource();
@@ -116,27 +117,18 @@ bool MetalShaderCompiler::isParallelShaderCompileSupported() const noexcept {
             case ShaderLanguage::MSL: {
                 // By default, Metal uses the most recent language version.
                 MTLCompileOptions* options = [MTLCompileOptions new];
-                options.fastMathEnabled = YES;
+                options.mathMode = MTLMathModeFast;
 
                 assert_invariant(source[source.size() - 1] == '\0');
                 // the shader string is null terminated and the length includes the null character
                 NSString* objcSource = [[NSString alloc] initWithBytes:source.data()
                                                                 length:source.size() - 1
                                                               encoding:NSUTF8StringEncoding];
-#if defined(__MAC_26_0) || defined(__IPHONE_26_0) || defined(__TVOS_26_0)
-                if (metal4Compiler) {
-                    if (@available(macOS 26.0, iOS 26.0, tvOS 26.0, *)) {
-                        id<MTL4Compiler> compiler = metal4Compiler;
-                        MTL4LibraryDescriptor* descriptor = [MTL4LibraryDescriptor new];
-                        descriptor.source = objcSource;
-                        descriptor.options = options;
-                        library = [compiler newLibraryWithDescriptor:descriptor error:&error];
-                    }
-                } else
-#endif
-                {
-                    library = [device newLibraryWithSource:objcSource options:options error:&error];
-                }
+                id<MTL4Compiler> compiler = metal4Compiler;
+                MTL4LibraryDescriptor* descriptor = [MTL4LibraryDescriptor new];
+                descriptor.source = objcSource;
+                descriptor.options = options;
+                library = [compiler newLibraryWithDescriptor:descriptor error:&error];
                 break;
             }
             case ShaderLanguage::METAL_LIBRARY: {
@@ -178,31 +170,25 @@ bool MetalShaderCompiler::isParallelShaderCompileSupported() const noexcept {
             }, sc);
         }
 
-#if defined(__MAC_26_0) || defined(__IPHONE_26_0) || defined(__TVOS_26_0)
-        if (metal4Compiler) {
-            if (@available(macOS 26.0, iOS 26.0, tvOS 26.0, *)) {
-                MTL4LibraryFunctionDescriptor* base = [MTL4LibraryFunctionDescriptor new];
-                base.library = library;
-                base.name = @"main0";
-                if (specializationConstants.empty()) {
-                    metal4Descriptors[i] = base;
-                } else {
-                    MTL4SpecializedFunctionDescriptor* specialized =
-                            [MTL4SpecializedFunctionDescriptor new];
-                    specialized.functionDescriptor = base;
-                    specialized.constantValues = constants;
-                    metal4Descriptors[i] = specialized;
-                }
-            }
-        }
-#endif
+        MTL4LibraryFunctionDescriptor* base = [MTL4LibraryFunctionDescriptor new];
+    base.library = library;
+    base.name = @"main0";
+    if (specializationConstants.empty()) {
+        metal4Descriptors[i] = base;
+    } else {
+        MTL4SpecializedFunctionDescriptor* specialized =
+                [MTL4SpecializedFunctionDescriptor new];
+        specialized.functionDescriptor = base;
+        specialized.constantValues = constants;
+        metal4Descriptors[i] = specialized;
+    }
         id<MTLFunction> function = [library newFunctionWithName:@"main0"
                                                  constantValues:constants
                                                           error:&error];
         if (function == nil) {
             // If the library loads but functions within it fail to load, it usually means the
             // GPU backend crashed. (This can happen if it's a Metallib shader that was compiled
-            // with a minimum iOS version that's newer than this device.)
+            // with a deployment target newer than this device.)
             NSString* errorMessage = @"unknown error";
             if (error) {
                 auto description =

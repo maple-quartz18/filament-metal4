@@ -36,12 +36,10 @@ using namespace filament;
 using namespace filament::backend;
 using namespace filament::math;
 
-#ifndef FILAMENT_IOS
 #include <imageio/ImageEncoder.h>
 #include <image/ColorTransform.h>
 
 using namespace image;
-#endif
 #include <iostream>
 
 namespace test {

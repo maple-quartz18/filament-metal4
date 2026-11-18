@@ -21,10 +21,6 @@
 
 #if defined(__APPLE__)
 #include <pthread.h>
-#elif defined(__ANDROID__)
-#include <sys/types.h>
-#elif defined(WIN32)
-#include <windows.h>
 #endif
 
 namespace filament::backend {
@@ -63,13 +59,8 @@ namespace filament::backend {
  *
  * Platform Mechanisms:
  * --------------------
- * - Apple (macOS / iOS): Uses pthread_override_qos_class_start_np / end_np to apply reference-counted
+ * - macOS: Uses pthread_override_qos_class_start_np / end_np to apply reference-counted
  *   QoS overrides (QOS_CLASS_USER_INTERACTIVE). Atomic handles ensure thread-safe cleanup.
- * - Android: Uses setpriority(PRIO_PROCESS, tid, ANDROID_PRIORITY_DISPLAY) to elevate the nice value,
- *   and restores it to the recorded original baseline priority upon completion.
- * - Windows: Uses DuplicateHandle and SetThreadPriority(THREAD_PRIORITY_HIGHEST), restoring to the
- *   recorded original baseline priority upon completion.
- * - Other platforms: Compiles as a lightweight no-op.
  */
 class ThreadPriorityOverride {
 public:
@@ -137,36 +128,6 @@ private:
     // Managed atomically to avoid leaks when startOverride() and registerCurrentThread() race.
     // Memory Order: std::memory_order_seq_cst on creation/exchange, relaxed on destruction.
     std::atomic<pthread_override_t> mOverride{nullptr};
-#elif defined(__ANDROID__)
-    // Native Linux thread ID (TID) of the worker thread from gettid().
-    // Stored in registerCurrentThread() and read in startOverride().
-    // Memory Order: std::memory_order_seq_cst.
-    std::atomic<pid_t> mTid{0};
-
-    // Original nice value of the worker thread recorded during registerCurrentThread().
-    // Used to restore the exact baseline priority regardless of what priority it started at.
-    // Memory Order: std::memory_order_seq_cst.
-    std::atomic<int> mOriginalPriority{0};
-
-    // Tracks whether this worker thread's nice value was escalated to ANDROID_PRIORITY_DISPLAY.
-    // Guards restorePriority() so that non-elevated or inline calling threads are untouched.
-    // Memory Order: std::memory_order_seq_cst.
-    std::atomic<bool> mOverridden{false};
-#elif defined(WIN32)
-    // Duplicate handle to the worker thread for cross-thread SetThreadPriority() calls.
-    // Stored in registerCurrentThread(), closed in ~ThreadPriorityOverride().
-    // Memory Order: std::memory_order_seq_cst.
-    std::atomic<HANDLE> mThread{nullptr};
-
-    // Original thread priority level recorded during registerCurrentThread().
-    // Used to restore the exact baseline priority regardless of what priority it started at.
-    // Memory Order: std::memory_order_seq_cst.
-    std::atomic<int> mOriginalPriority{0};
-
-    // Tracks whether this thread's priority was escalated to THREAD_PRIORITY_HIGHEST.
-    // Guards restorePriority() so that non-elevated or inline calling threads are untouched.
-    // Memory Order: std::memory_order_seq_cst.
-    std::atomic<bool> mOverridden{false};
 #endif
 };
 

@@ -27,10 +27,6 @@
 #include <stddef.h>
 #include <stdint.h>
 
-#if defined(__ANDROID__)
-struct AChoreographerFrameCallbackData;
-#endif
-
 namespace filament {
 
 class Engine;
@@ -42,8 +38,8 @@ class Renderer;
  * Coordinates frame scheduling and presentation timestamps across multi-threaded rendering architectures.
  *
  * The FramePacer decouples the CPU rendering loop from fluctuating hardware display cadences, acting
- * as a deterministic filter between incoming platform VSYNC callbacks (such as AChoreographer on Android)
- * and native buffer presentation submissions (via Renderer::setPresentationTime).
+ * as a deterministic filter between incoming display callbacks and native buffer presentation
+ * submissions via Renderer::setPresentationTime.
  *
  * Creation and destruction
  * ========================
@@ -90,7 +86,7 @@ public:
     using duration_t   = std::chrono::nanoseconds;
 
     // Guarantee at compile-time that our time_point_t alias remains strictly tied 
-    // to a monotonic, steady clock (e.g. CLOCK_MONOTONIC on Android) and is never changed to system_clock
+    // to a monotonic, steady clock and is never changed to system_clock
     static_assert(time_point_t::clock::is_steady,
             "FramePacer::time_point_t requires a strictly monotonic, steady clock source to prevent NTP baseline shifting.");
 
@@ -123,16 +119,14 @@ public:
         /**
          * The hardware base VSYNC tick timestamp.
          *
-         * On Android, this can be retrieved using `AChoreographerFrameCallbackData_getFrameTimeNanos()`
-         * or via the `frameTimeNanos` parameter in a classic `AChoreographer_vsyncCallback`.
+         * This can be retrieved from the display callback's presentation timestamp.
          */
         time_point_t baseTime;
 
         /**
          * The physical hardware VSYNC period.
          *
-         * On Android, this should typically be set to `1.0f / Display.getRefreshRate()`
-         * (converted to nanoseconds) or queried via `AChoreographer_registerRefreshRateCallback()`.
+         * This should be set from the display refresh rate, converted to nanoseconds.
          */
         duration_t vsyncPeriod = std::chrono::nanoseconds(16666666);
 
@@ -145,9 +139,9 @@ public:
         /**
          * Slice representing the candidate hardware presentation timelines.
          *
-         * Only populated on platforms supporting multiple timeline frames (such as Android API 33+).
+         * Populated when the display supplies multiple candidate timelines.
          * The timelines in this slice are guaranteed to be sorted chronologically by their
-         * expected presentation times (which is guaranteed by the Android platform).
+         * expected presentation times.
          *
          * The lifetime of the underlying timeline elements in this Slice is guaranteed only for
          * the immediate duration of the `setupFrame()` call. Do not store or reference this slice
@@ -235,7 +229,7 @@ public:
      * Prepares and evaluates the frame pacing state for the upcoming frame cycle.
      *
      * This must be called at the very beginning of the host display platform's VSYNC interrupt loop
-     * (e.g., within a VSYNC callback such as AChoreographer on Android). It evaluates whether the CPU rendering
+     * (e.g., within a display VSYNC callback). It evaluates whether the CPU rendering
      * thread is ahead of the hardware pulse cadence or backlogged.
      *
      * @attention The memory backed by the `tick.timelines` slice is guaranteed to be valid only
@@ -405,26 +399,9 @@ public:
      * Returns whether the selected pacing frame rate is achieved exactly by the display hardware.
      *
      * @return true if the selected rate is an exact integer fraction of the host display platform's
-     *         refresh rate, false if non-integer ratio pacing is active (such as 45 FPS on 60Hz).
+     *         refresh rate, false if non-integer ratio pacing is active.
      */
     bool isExactFrameRateAchieved() const noexcept;
-
-#if defined(__ANDROID__)
-    /**
-     * Extracts all candidate hardware presentation timelines from native Android AChoreographer telemetry
-     * into the provided output vector, allowing zero-allocation execution in the steady state.
-     *
-     * The out vector is always clear()'ed first before candidate timelines are appended.
-     *
-     * @param out  Target vector where candidate timelines will be populated. Reusing this vector
-     *             across frames avoids repeated dynamic memory allocations.
-     * @param data Native telemetry pointer received in an custom AChoreographer_vsyncCallback.
-     * @return A reference to the populated out vector.
-     */
-    static std::vector<HardwareTimeline>& extractTimelines(
-            std::vector<HardwareTimeline>& out,
-            const AChoreographerFrameCallbackData* UTILS_NONNULL data) noexcept;
-#endif
 
 protected:
     // prevent destruction by the user

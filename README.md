@@ -1,14 +1,11 @@
 # Filament
 
-[![Android Build Status](https://github.com/google/filament/actions/workflows/status-android.yml/badge.svg)](https://github.com/google/filament/actions/workflows/status-android.yml)
-[![iOS Build Status](https://github.com/google/filament/actions/workflows/status-ios.yml/badge.svg)](https://github.com/google/filament/actions/workflows/status-ios.yml)
 [![Linux Build Status](https://github.com/google/filament/actions/workflows/status-linux.yml/badge.svg)](https://github.com/google/filament/actions/workflows/status-linux.yml)
 [![macOS Build Status](https://github.com/google/filament/actions/workflows/status-macos.yml/badge.svg)](https://github.com/google/filament/actions/workflows/status-macos.yml)
 [![Windows Build Status](https://github.com/google/filament/actions/workflows/status-windows.yml/badge.svg)](https://github.com/google/filament/actions/workflows/status-windows.yml)
 [![Web Build Status](https://github.com/google/filament/actions/workflows/status-web.yml/badge.svg)](https://github.com/google/filament/actions/workflows/status-web.yml)
 
-Filament is a real-time physically based rendering engine for Android, iOS, Linux, macOS, Windows,
-and WASM. It is designed to be as small as possible and as efficient as possible on Android.
+Filament is a real-time physically based rendering engine for macOS with a Metal 4 backend.
 
 ## Download
 
@@ -19,39 +16,6 @@ Make sure you always use tools from the same release as the runtime library. Thi
 important for `matc` (material compiler).
 
 If you'd rather build Filament yourself, please refer to our [build manual](/BUILDING.md).
-
-### Android
-
-Android projects can simply declare Filament libraries as Maven dependencies:
-
-```gradle
-repositories {
-    // ...
-    mavenCentral()
-}
-
-dependencies {
-    implementation 'com.google.android.filament:filament-android:1.80.1'
-}
-```
-
-Here are all the libraries available in the group `com.google.android.filament`:
-
-| Artifact      | Description   |
-| ------------- | ------------- |
-| [![filament-android](https://img.shields.io/maven-central/v/com.google.android.filament/filament-android?label=filament-android&color=green)](https://mvnrepository.com/artifact/com.google.android.filament/filament-android)  | The Filament rendering engine itself. |
-| [![filament-android-debug](https://img.shields.io/maven-central/v/com.google.android.filament/filament-android-debug?label=filament-android-debug&color=green)](https://mvnrepository.com/artifact/com.google.android.filament/filament-android-debug)  | Debug version of `filament-android`. |
-| [![gltfio-android](https://img.shields.io/maven-central/v/com.google.android.filament/gltfio-android?label=gltfio-android&color=green)](https://mvnrepository.com/artifact/com.google.android.filament/gltfio-android) | A glTF 2.0 loader for Filament, depends on `filament-android`. |
-| [![filament-utils-android](https://img.shields.io/maven-central/v/com.google.android.filament/filament-utils-android?label=filament-utils-android&color=green)](https://mvnrepository.com/artifact/com.google.android.filament/filament-utils-android) | KTX loading, Kotlin math, and camera utilities, depends on `gltfio-android`. |
-| [![filamat-android](https://img.shields.io/maven-central/v/com.google.android.filament/filamat-android?label=filamat-android&color=green)](https://mvnrepository.com/artifact/com.google.android.filament/filamat-android) | A runtime material builder/compiler. This library is large but contains a full shader compiler/validator/optimizer and supports both OpenGL and Vulkan. |
-
-### iOS
-
-iOS projects can use CocoaPods to install the latest release:
-
-```shell
-pod 'Filament', '~> 1.80.1'
-```
 
 ## Documentation
 
@@ -78,18 +42,11 @@ pod 'Filament', '~> 1.80.1'
 
 ### APIs
 
-- Native C++ API for Android, iOS, Linux, macOS and Windows
-- Java/JNI API for Android
-- JavaScript API
+- Native C++ API for macOS desktop applications
 
 ### Backends
 
-- OpenGL 4.1+ for Linux, macOS and Windows
-- OpenGL ES 3.0+ for Android and iOS
-- Metal for macOS and iOS
-- Vulkan 1.0 for Android, Linux, macOS, and Windows
-- WebGPU for Android, Linux, macOS, and Windows
-- WebGL 2.0 for all browsers supporting it
+- Metal 4 for macOS
 
 ### Rendering
 
@@ -242,35 +199,23 @@ if (renderer->beginFrame(swapChain)) {
 }
 ```
 
-For complete examples of Linux, macOS and Windows Filament applications, look at the source files
-in the `samples/` directory. These samples are all based on `libs/filamentapp/` which contains the
-code that creates a native window with SDL2 and initializes the Filament engine, renderer and views.
+For macOS Filament applications, look at the source files in the `samples/` directory. These samples
+use `libs/filamentapp/`, whose macOS display manager creates an AppKit `NSWindow`/`NSView` backed by
+`CAMetalLayer`, starts the standard `NSApplication` event loop, and initializes the Filament
+engine, renderer and views.
+
+Run a native window sample after building:
+
+```bash
+./out/cmake-debug/samples/hellotriangle
+```
+
+Use `--headless` for an offscreen run. Window resizing updates the Metal drawable for the current
+backing scale factor, and the application Quit menu item, `Cmd-Q`, and the window close button use
+the AppKit application termination path.
 
 For more information on how to prepare environment maps for image-based lighting please refer to
-[BUILDING.md](/BUILDING.md#running-the-native-samples).
-
-### Android
-
-See `android/samples` for examples of how to use Filament on Android.
-
-You must always first initialize Filament by calling `Filament.init()`.
-
-Rendering with Filament on Android is similar to rendering from native code (the APIs are largely
-the same across languages). You can render into a `Surface` by passing a `Surface` to the
-`createSwapChain` method. This allows you to render to a `SurfaceTexture`, a `TextureView` or
-a `SurfaceView`. To make things easier we provide an Android specific API called `UiHelper` in the
-package `com.google.android.filament.android`. All you need to do is set a render callback on the
-helper and attach your `SurfaceView` or `TextureView` to it. You are still responsible for
-creating the swap chain in the `onNativeWindowChanged()` callback.
-
-### iOS
-
-Filament is supported on iOS 11.0 and above. See `ios/samples` for examples of using Filament on
-iOS.
-
-Filament on iOS is largely the same as native rendering with C++. A `CAEAGLLayer` or `CAMetalLayer`
-is passed to the `createSwapChain` method. Filament for iOS supports both Metal (preferred) and
-OpenGL ES.
+[BUILDING.md](/BUILDING.md#macos-原生窗口运行).
 
 ## Assets
 
@@ -293,30 +238,21 @@ our [Security Policy](/SECURITY.md).
 This repository not only contains the core Filament engine, but also its supporting libraries
 and tools.
 
-- `android`:                  Android libraries and projects
-  - `filamat-android`:        Filament material generation library (AAR) for Android
-  - `filament-android`:       Filament library (AAR) for Android
-  - `filament-utils-android`: Extra utilities (KTX loader, math types, etc.)
-  - `gltfio-android`:         Filament glTF loading library (AAR) for Android
-  - `samples`:                Android-specific Filament samples
 - `art`:                      Source for various artworks (logos, PDF manuals, etc.)
 - `assets`:                   3D assets to use with sample applications
 - `build`:                    CMake build scripts
 - `docs`:                     Documentation
   - `math`:                   Mathematica notebooks used to explore BRDFs, equations, etc.
 - `filament`:                 Filament rendering engine (minimal dependencies)
-  - `backend`:                Rendering backends/drivers (Vulkan, Metal, OpenGL/ES)
+  - `backend`:                Metal 4 rendering backend/driver
 - `ide`:                      Configuration files for IDEs (CLion, etc.)
-- `ios`:                      Sample projects for iOS
 - `libs`:                     Libraries
-  - `bluegl`:                 OpenGL bindings for macOS, Linux and Windows
-  - `bluevk`:                 Vulkan bindings for macOS, Linux, Windows and Android
   - `camutils`:               Camera manipulation utilities
   - `filabridge`:             Library shared by the Filament engine and host tools
   - `filaflat`:               Serialization/deserialization library used for materials
   - `filagui`:                Helper library for [Dear ImGui](https://github.com/ocornut/imgui)
   - `filamat`:                Material generation library
-  - `filamentapp`:            SDL2 skeleton to build sample apps
+  - `filamentapp`:            Application skeleton to build sample apps
   - `filameshio`:             Tiny filamesh parsing library (see also `tools/filamesh`)
   - `geometry`:               Mesh-related utilities
   - `gltfio`:                 Loader for glTF 2.0

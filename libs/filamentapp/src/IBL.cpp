@@ -17,9 +17,8 @@
 #include <ktxreader/Ktx1Reader.h>
 
 
-// imageio-lite is a cut-down decoder without the libpng/libz/tinyexr dependencies, which are not
-// built for Android or WASM. It is also selectable on desktop via IMAGEIO_LITE.
-#if defined(__ANDROID__) || defined(__EMSCRIPTEN__) || defined(IMAGEIO_LITE)
+// imageio-lite remains selectable for minimal builds.
+#if defined(IMAGEIO_LITE)
 #define FILAMENTAPP_USE_IMAGEIO_LITE 1
 #else
 #define FILAMENTAPP_USE_IMAGEIO_LITE 0

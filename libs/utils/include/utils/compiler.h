@@ -188,12 +188,6 @@ void __asan_unpoison_memory_region(void const volatile *addr, size_t size);
 
 #if defined(FILAMENT_SINGLE_THREADED)
 #   define UTILS_HAS_THREADING 0
-#elif defined(__EMSCRIPTEN__)
-#   if defined(__EMSCRIPTEN_PTHREADS__) && defined(FILAMENT_WASM_THREADS)
-#      define UTILS_HAS_THREADING 1
-#   else
-#      define UTILS_HAS_THREADING 0
-#   endif
 #else
 #   define UTILS_HAS_THREADING 1
 #endif
@@ -280,7 +274,7 @@ void __asan_unpoison_memory_region(void const volatile *addr, size_t size);
  * May be applied to classes, structs, member functions, constructors, member fields,
  * type aliases, enums, and enum constants.
  *
- * @invariant The annotated entity produces no target language declarations, JNI bridge
+ * @invariant The annotated entity produces no target language declarations, native bridge
  *            functions, or runtime wrappers.
  *
  * @note Used for internal utility methods, platform-specific helpers, entities with complex
@@ -303,7 +297,7 @@ void __asan_unpoison_memory_region(void const volatile *addr, size_t size);
  *      instead, otherwise the getter returns null for those receivers.
  * @invariant The generated target language class caches the referenced object in a private final
  *            field initialized during construction.
- * @invariant The getter is served directly from the cached field without bridging across JNI,
+ * @invariant The getter is served directly from the cached field without crossing a native bridge,
  *            preventing temporary wrapper allocation and safeguarding against premature
  *            garbage collection of the native parent/peer object while the child handle remains
  *            reachable.
@@ -321,7 +315,7 @@ void __asan_unpoison_memory_region(void const volatile *addr, size_t size);
  * @invariant The generated target language class caches the referenced object in a private,
  *            non-final field, initialized during construction when the parent is supplied.
  * @invariant The parent's native pointer is always resolved during construction: from the
- *            supplied parent, or otherwise through JNI.
+ *            supplied parent, or otherwise through a native bridge.
  * @invariant If the cached field is empty, the getter wraps the stored native pointer and caches
  *            the wrapper. The getter honors the C++ nullability of the return type.
  */
@@ -344,13 +338,13 @@ void __asan_unpoison_memory_region(void const volatile *addr, size_t size);
 
 /**
  * @def UTILS_APIGEN_ALTERNATE_NAME(name)
- * Overrides the emitted method identifier in target language bindings and JNI bridges.
+ * Overrides the emitted method identifier in target language bindings and native bridges.
  *
  * Applied to C++ member functions and static methods.
  *
  * @param name The alternate identifier to use in target language bindings.
  *
- * @invariant APIGen emits target language methods and JNI bridge symbols named @p name while
+ * @invariant the binding generator emits target language methods and bridge symbols named @p name while
  *            dispatching directly to the original C++ member in native code.
  * @invariant Resolves naming collisions with target language reserved keywords (e.g. renaming
  *            `package` to `payload` or `import` to `importTexture`).
@@ -371,7 +365,7 @@ void __asan_unpoison_memory_region(void const volatile *addr, size_t size);
  * @invariant Instructs APIGen to collapse multiple template specializations (`float`,
  *            `int32_t`, `math::float4`, `math::mat4f`, etc.) into a unified typed array
  *            method family taking an element type tag or enum in target languages.
- * @invariant Consolidates JNI bridge functions, dispatching dynamically by element tag rather
+ * @invariant Consolidates bridge functions, dispatching dynamically by element tag rather
  *            than generating redundant native entry points for each template specialization.
  */
 #define UTILS_APIGEN_TAGGED_ARRAY [[clang::annotate("filament:apigen:tagged_array")]]
@@ -380,8 +374,8 @@ void __asan_unpoison_memory_region(void const volatile *addr, size_t size);
  * @def UTILS_APIGEN_USED_BY_NATIVE
  * Marks a C++ class whose generated target class is accessed via native reflection.
  *
- * Applied to class and struct declarations whose target language counterpart (e.g. Java class)
- * is looked up via JNI reflection by native libraries (e.g. `gltfio`'s `AssetLoader.cpp`).
+ * Applied to class and struct declarations whose target language counterpart is looked up
+ * by native libraries (e.g. `gltfio`'s `AssetLoader.cpp`).
  *
  * @invariant Instructs APIGen to emit `@UsedByNative` on the generated Java class.
  * @invariant Guarantees that code shrinking, tree-shaking, and obfuscation tools (e.g. ProGuard,

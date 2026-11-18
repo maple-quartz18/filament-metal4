@@ -19,19 +19,10 @@
 
 #include <utils/compiler.h>
 
-#if defined(__ANDROID__)
-#include <android/api-level.h>
-#ifndef FILAMENT_ANDROID_PLATFORM_API_LEVEL
-#define FILAMENT_ANDROID_PLATFORM_API_LEVEL __ANDROID_API__
-#endif
-#endif
-
 namespace utils {
 
 /**
- * Returns this platform's API level. On Android this function will return
- * the API level as defined by the SDK API level version. If a platform does
- * not have an API level, this function returns 0.
+ * Returns the platform API level, or 0 when no platform API level is defined.
  */
 UTILS_PUBLIC
 int api_level();

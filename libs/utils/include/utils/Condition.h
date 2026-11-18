@@ -35,15 +35,9 @@
  * 2. Use custom utils::Condition when:
  *    - LOW-OVERHEAD / SAME-PRIORITY WAKEUPS: The condition variable is used between same-priority threads
  *      (where priority inversion is not a risk) and footprint size is a primary concern.
- *      On Linux/Android, utils::Condition is a futex-based 4-byte atomic variable, completely bypassing
- *      standard library heap allocation and dynamic library dispatch wrappers, enabling extremely fast
- *      signaling for local sub-systems.
+ *      The generic implementation provides the platform-native condition-variable behavior.
  */
 
-#if defined(__ANDROID__)
-#include <utils/linux/Condition.h>
-#else
 #include <utils/generic/Condition.h>
-#endif
 
 #endif // TNT_UTILS_CONDITION_H

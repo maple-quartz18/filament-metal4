@@ -74,7 +74,7 @@ OSX + OpenGL2 example. <BR>
 [example_glfw_wgpu/](https://github.com/ocornut/imgui/blob/master/examples/example_glfw_wgpu/) <BR>
 GLFW + WebGPU example. Supports Emscripten (web), Dawn (native), WGPU (native). <BR>
 = main.cpp + imgui_impl_glfw.cpp + imgui_impl_wgpu.cpp
-Note that the 'example_glfw_opengl3' and 'example_sdl2_opengl3' examples also supports Emscripten!
+Note that the 'example_glfw_opengl3' example also supports Emscripten!
 
 [example_glfw_metal/](https://github.com/ocornut/imgui/blob/master/examples/example_glfw_metal/) <BR>
 GLFW (Mac) + Metal example. <BR>
@@ -114,47 +114,6 @@ This is used to quickly test compilation of core imgui files in as many setups a
 Because this application doesn't create a window nor a graphic context, there's no graphics output.
 Please note that imgui_impl_null itself is a rather empty backend. We provide it for consistency but
 it is similarly easy to create a skeleton application without the null backend.
-
-[example_sdl2_directx11/](https://github.com/ocornut/imgui/blob/master/examples/example_sdl2_directx11/) <BR>
-SDL2 + DirectX11 example, Windows only. <BR>
-= main.cpp + imgui_impl_sdl2.cpp + imgui_impl_dx11.cpp <BR>
-This to demonstrate usage of DirectX with SDL2.
-
-[example_sdl2_metal/](https://github.com/ocornut/imgui/blob/master/examples/example_sdl2_metal/) <BR>
-SDL2 + Metal example, Mac only. <BR>
-= main.mm + imgui_impl_sdl2.cpp + imgui_impl_metal.mm
-
-[example_sdl2_opengl2/](https://github.com/ocornut/imgui/blob/master/examples/example_sdl2_opengl2/) <BR>
-SDL2 (Win32, Mac, Linux etc.) + OpenGL example (legacy, fixed pipeline). <BR>
-= main.cpp + imgui_impl_sdl2.cpp + imgui_impl_opengl2.cpp <BR>
-**DO NOT USE OPENGL2 CODE IF YOUR CODE/ENGINE IS USING GL OR WEBGL (SHADERS, VBO, VAO, etc.)** <BR>
-This code is mostly provided as a reference to learn about Dear ImGui integration, because it is shorter.
-If your code is using GL3+ context or any semi modern GL calls, using this renderer is likely to
-make things more complicated, will require your code to reset many GL attributes to their initial
-state, and might confuse your GPU driver. One star, not recommended.
-
-[example_sdl2_opengl3/](https://github.com/ocornut/imgui/blob/master/examples/example_sdl2_opengl3/) <BR>
-SDL2 (Win32, Mac, Linux, etc.) + OpenGL3+/ES2/ES3 example. <BR>
-= main.cpp + imgui_impl_sdl2.cpp + imgui_impl_opengl3.cpp <BR>
-This uses more modern GL calls and custom shaders. <BR>
-This support building with Emscripten and targeting WebGL.<BR>
-Prefer using that if you are using modern GL or WebGL in your application.
-
-[example_sdl2_sdlrenderer2/](https://github.com/ocornut/imgui/blob/master/examples/example_sdl2_sdlrenderer2/) <BR>
-SDL2 (Win32, Mac, Linux, etc.) + SDL_Renderer for SDL2 example.<BR>
-= main.cpp + imgui_impl_sdl2.cpp + imgui_impl_sdlrenderer2.cpp <BR>
-This requires SDL 2.0.18+ (released November 2021) <BR>
-
-[example_sdl2_vulkan/](https://github.com/ocornut/imgui/blob/master/examples/example_sdl2_vulkan/) <BR>
-SDL2 (Win32, Mac, Linux, etc.) + Vulkan example. <BR>
-= main.cpp + imgui_impl_sdl2.cpp + imgui_impl_vulkan.cpp <BR>
-This is quite long and tedious, because: Vulkan. <BR>
-For this example, the main.cpp file exceptionally use helpers function from imgui_impl_vulkan.h/cpp.
-
-[example_sdl2_wgpu/](https://github.com/ocornut/imgui/blob/master/examples/example_sdl2_wgpu/) <BR>
-SDL2 + WebGPU example. Supports Emscripten (web), Dawn (native), WGPU (native). <BR>
-= main.cpp + imgui_impl_sdl2.cpp + imgui_impl_wgpu.cpp
-(note that the 'example_sdl2_opengl3' example also supports Emscripten!)
 
 [example_sdl3_directx11/](https://github.com/ocornut/imgui/blob/master/examples/example_sdl3_directx11/) <BR>
 SDL3 + DirectX11 examples, Windows only. <BR>
@@ -253,4 +212,3 @@ when an interactive drag is in progress.
 Note that some setup configurations or GPU drivers may introduce additional display lag depending on their settings.
 If you notice that dragging windows is laggy and you are not sure what the cause is: try drawing a simple
 2D shape directly under the mouse cursor to help identify the issue!
-

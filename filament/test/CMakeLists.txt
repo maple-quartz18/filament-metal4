@@ -1,9 +1,6 @@
 cmake_minimum_required(VERSION 3.19)
 project(filament-tests)
 
-if(IOS OR WASM)
-    return()
-endif()
 
 # ==================================================================================================
 # Filament test resources
@@ -108,11 +105,4 @@ if (FILAMENT_BUILD_TESTING)
     target_include_directories(test_material_parser PRIVATE ${RESOURCE_DIR})
     set_target_properties(test_material_parser PROPERTIES FOLDER Tests)
 
-    if (ANDROID)
-        add_executable(test_compiler compiler_test.cpp)
-        target_link_libraries(test_compiler PRIVATE gtest utils EGL GLESv3)
-
-        add_executable(test_framerate test_framerate.cpp)
-        target_link_libraries(test_framerate PRIVATE filament gtest utils mediandk android)
-    endif()
 endif()

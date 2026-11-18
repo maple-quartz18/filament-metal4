@@ -40,18 +40,7 @@ static constexpr uint32_t HANDLE_HEAP_FLAG = 0x80000000u;
 static constexpr size_t POOL_SIZE_BYTES = 8 * 1024U * 1024U;
 // The allocator must be an instantiation that exists in the backend library:
 // HandleAllocatorGL normally, or HandleAllocatorMTL on Metal-only builds
-// (e.g. an iOS build with the OpenGL backend disabled).
-#if defined(FILAMENT_SUPPORTS_OPENGL)
-#define HandleAllocatorTest  HandleAllocatorGL
-#elif defined(FILAMENT_SUPPORTS_METAL)
 #define HandleAllocatorTest  HandleAllocatorMTL
-#elif defined(FILAMENT_SUPPORTS_VULKAN)
-#define HandleAllocatorTest  HandleAllocatorVK
-#elif defined(FILAMENT_SUPPORTS_WEBGPU)
-#define HandleAllocatorTest  HandleAllocatorWGPU
-#else
-#error test_Handles requires at least one backend
-#endif
 struct MyHandle {
 };
 

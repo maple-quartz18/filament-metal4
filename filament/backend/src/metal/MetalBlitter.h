@@ -30,9 +30,7 @@
 namespace filament::backend {
 
 struct MetalContext;
-#if defined(__MAC_26_0) || defined(__IPHONE_26_0) || defined(__TVOS_26_0)
 class API_AVAILABLE(macos(26.0), ios(26.0)) Metal4CommandBatch;
-#endif
 
 /**
  * MetalBlitter provides GPU blitting operations for texture copying and format conversions.
@@ -73,13 +71,11 @@ public:
      * Executes a blit operation into the provided command buffer. A nil buffer is allowed only on
      * the driver thread and permits optional hybrid submission. Non-nil calls are thread-safe.
      */
-    void blit(id<MTLCommandBuffer> cmdBuffer, const BlitArgs& args, const char* label);
+    void blit(const BlitArgs& args, const char* label);
 
-#if defined(__MAC_26_0) || defined(__IPHONE_26_0) || defined(__TVOS_26_0)
     // Encode a format-converting render blit into a worker-owned Metal 4 batch.
     API_AVAILABLE(macos(26.0), ios(26.0))
     bool encodeMetal4Blit(Metal4CommandBatch& batch, const BlitArgs& args, const char* label);
-#endif
 
     /**
      * Free resources. Should be called at least once per process when no further calls to blit will
@@ -115,15 +111,13 @@ private:
         }
     };
 
-    bool blitFastPath(id<MTLCommandBuffer> cmdBuffer,
-            const BlitArgs& args, const char* label);
+    bool blitFastPath(const BlitArgs& args, const char* label);
 
-    void blitSlowPath(id<MTLCommandBuffer> cmdBuffer,
-            const BlitArgs& args, const char* label);
+    void blitSlowPath(const BlitArgs& args, const char* label);
 
-    void blitDepthPlane(id <MTLCommandBuffer> cmdBuffer, const BlitArgs& args,
+    void blitDepthPlane(const BlitArgs& args,
             uint32_t depthPlaneSource, uint32_t depthPlaneDest, const char* label,
-            void* externalBatch = nullptr);
+            Metal4CommandBatch* externalBatch = nullptr);
 
     struct BlitShader {
         id<MTLFunction> function = nil;

@@ -118,7 +118,7 @@ def _select_model_file(name, files):
 
   The choice must not depend on the filesystem: glob returns entries in directory order, which
   differs between runner images. Letting that order decide once swapped Duck to its
-  glTF-Quantized variant and broke the WebGPU golden.
+  glTF-Quantized variant and broke a rendering golden.
   """
   for preferred in _PREFERRED_VARIANT_DIRS:
     matches = [f for f in files if _variant_of(f) == preferred]

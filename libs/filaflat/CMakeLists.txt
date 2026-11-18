@@ -26,10 +26,6 @@ set_target_properties(${TARGET} PROPERTIES FOLDER Libs)
 
 target_link_libraries(${TARGET} filabridge utils)
 
-if (FILAMENT_SUPPORTS_VULKAN)
-    target_link_libraries(${TARGET} smol-v)
-endif()
-
 # ==================================================================================================
 # Installation
 # ==================================================================================================

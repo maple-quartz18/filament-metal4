@@ -43,8 +43,8 @@ struct [[deprecated("Use FilamentApp2::Builder methods instead. Deadline: 2027/0
     int stereoscopicEyeCount = 2;
     uint8_t samples = 1;
 
-    enum class DisplayManager { SDL, WEB };
-    DisplayManager displayManager = DisplayManager::SDL;
+    enum class DisplayManager { NATIVE, WEB };
+    DisplayManager displayManager = DisplayManager::NATIVE;
 
     // Asynchronous mode for Engine
     filament::backend::AsynchronousMode asynchronousMode =

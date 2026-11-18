@@ -79,10 +79,6 @@
 #include <thread>
 #include <utility>
 
-#ifdef __ANDROID__
-#include <sys/system_properties.h>
-#endif
-
 #include <stddef.h>
 #include <stdint.h>
 

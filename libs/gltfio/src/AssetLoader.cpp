@@ -2210,11 +2210,7 @@ FFilamentAsset* FAssetLoader::preresolveTextures(FFilamentAsset* fAsset,
 }
 
 bool AssetConfigurationExtended::isSupported() {
-#if defined(__ANDROID__) || defined(FILAMENT_IOS) || defined(__EMSCRIPTEN__)
-    return false;
-#else
     return true;
-#endif
 }
 
 AssetLoader* AssetLoader::create(const AssetConfiguration& config) {

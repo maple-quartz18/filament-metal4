@@ -119,18 +119,7 @@ namespace {
 
 #if FILAMENT_ENABLE_FGVIEWER || FILAMENT_ENABLE_MATDBG
 utils::CString getPortString(std::string_view serviceType) {
-    #ifndef __ANDROID__
     char const* portString = getenv(serviceType.data());
-    #else
-    char const* portString = [&]() -> char const*{
-        if (serviceType == "FILAMENT_MATDBG_PORT") {
-            return "8081";
-        } else if (serviceType == "FILAMENT_FGVIEWER_PORT") {
-            return "8085";
-        }
-        return nullptr;
-    }();
-    #endif
     if (portString) {
         return utils::CString { portString };
     }
@@ -1745,12 +1734,6 @@ bool FEngine::isAsynchronousModeEnabled() const noexcept {
     DriverApi& driver = const_cast<FEngine*>(this)->getDriverApi();
     return driver.isAsynchronousModeEnabled();
 }
-
-#if defined(__EMSCRIPTEN__)
-void FEngine::resetBackendState() noexcept {
-    getDriverApi().resetState();
-}
-#endif
 
 void FEngine::unprotected() noexcept {
     if (UTILS_UNLIKELY(!mUnprotectedDummySwapchain)) {

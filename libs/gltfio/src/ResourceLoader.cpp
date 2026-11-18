@@ -93,7 +93,7 @@ struct ResourceLoader::Impl {
     std::string mGltfPath;
 
     // User-provided resource data with URI string keys, populated with addResourceData().
-    // This is used on platforms without traditional file systems, such as Android, iOS, and WebGL.
+    // This is used for resources that are not available through the normal file system.
     UriDataCacheHandle mUriDataCache;
 
     // User-provided mapping from mime types to texture providers.

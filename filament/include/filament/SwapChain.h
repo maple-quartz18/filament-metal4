@@ -47,106 +47,18 @@ class Engine;
  * parameter above must be of type:
  *
  * Platform        | nativeWindow type
- * :---------------|:----------------------------:
- * Android         | ANativeWindow*
- * macOS - OpenGL  | NSView*
+ * :---------------|:----------------
  * macOS - Metal   | CAMetalLayer*
- * iOS - OpenGL    | CAEAGLLayer*
- * iOS - Metal     | CAMetalLayer*
- * X11             | Window
- * Windows         | HWND
  *
  * Otherwise, the `nativeWindow` is defined by the concrete implementation of Platform.
  *
  *
  * Examples:
  *
- * Android
- * -------
- *
- * On Android, an `ANativeWindow*` can be obtained from a Java `Surface` object using:
- *
- * ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
- *  #include <android/native_window_jni.h>
- *  // parameters
- *  // env:         JNIEnv*
- *  // surface:     jobject
- *  ANativeWindow* win = ANativeWindow_fromSurface(env, surface);
- * ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
- *
- * \warning
- * Don't use reflection to access the `mNativeObject` field, it won't work.
- *
- * A `Surface` can be retrieved from a `SurfaceView` or `SurfaceHolder` easily using
- * `SurfaceHolder.getSurface()` and/or `SurfaceView.getHolder()`.
- *
- * \note
- * To use a `TextureView` as a SwapChain, it is necessary to first get its `SurfaceTexture`,
- * for instance using `TextureView.SurfaceTextureListener` and then create a `Surface`:
- *
- * ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~{.java}
- *  // using a TextureView.SurfaceTextureListener:
- *  public void onSurfaceTextureAvailable(SurfaceTexture surfaceTexture, int width, int height) {
- *      mSurface = new Surface(surfaceTexture);
- *      // mSurface can now be used in JNI to create an ANativeWindow.
- *  }
- * ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
- *
- * Linux
- * -----
- *
- * Example using SDL:
- *
- * ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
- * SDL_SysWMinfo wmi;
- * SDL_VERSION(&wmi.version);
- * SDL_GetWindowWMInfo(sdlWindow, &wmi);
- * Window nativeWindow = (Window) wmi.info.x11.window;
- *
- * using namespace filament;
- * Engine* engine       = Engine::create();
- * SwapChain* swapChain = engine->createSwapChain((void*) nativeWindow);
- * ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
- *
- * Windows
- * -------
- *
- * Example using SDL:
- *
- * ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
- * SDL_SysWMinfo wmi;
- * SDL_VERSION(&wmi.version);
- * FILAMENT_CHECK_POSTCONDITION(SDL_GetWindowWMInfo(sdlWindow, &wmi)) << "SDL version unsupported!";
- * HDC nativeWindow = (HDC) wmi.info.win.hdc;
- *
- * using namespace filament;
- * Engine* engine       = Engine::create();
- * SwapChain* swapChain = engine->createSwapChain((void*) nativeWindow);
- * ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
- *
- * OSX
+ * macOS
  * ---
  *
  * On OSX, any `NSView` can be used *directly* as a `nativeWindow` with createSwapChain().
- *
- * Example using SDL/Objective-C:
- *
- * ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~{.mm}
- *  #include <filament/Engine.h>
- *
- *  #include <Cocoa/Cocoa.h>
- *  #include <SDL_syswm.h>
- *
- *  SDL_SysWMinfo wmi;
- *  SDL_VERSION(&wmi.version);
- *  NSWindow* win = (NSWindow*) wmi.info.cocoa.window;
- *  NSView* view = [win contentView];
- *  void* nativeWindow = view;
- *
- *  using namespace filament;
- *  Engine* engine       = Engine::create();
- *  SwapChain* swapChain = engine->createSwapChain(nativeWindow);
- * ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
  *
  * @see Engine
  */
@@ -242,7 +154,7 @@ public:
      * given sample points within each pixel. Only supported when isMSAASwapChainSupported(4) is
      * true.
      *
-     * This is supported by EGL(Android) and Metal. Other GL platforms (GLX, WGL, etc) don't support
+     * This is supported by Metal. Other GL platforms don't support
      * it because the swapchain MSAA settings must be configured before window creation.
      *
      * With Metal, this flag should only be used when rendering a single View into a SwapChain. This
@@ -344,7 +256,7 @@ public:
      * Engine::flushAndWait() before Engine::shutdown(). This is necessary to ensure the Engine has
      * a chance to clean up all memory related to frame presentation.
      *
-     * Other Backends (OpenGL, Vulkan, WebGPU)
+     * Other backends
      * =======================================
      *
      * On other backends, this callback serves as a notification that Filament has completed all

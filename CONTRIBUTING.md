@@ -43,8 +43,7 @@ Metal4 资源必须通过 residency set 管理。渲染资源必须通过
 ```bash
 git diff --check
 ninja -C out/cmake-debug
-FILAMENT_METAL4_PURE=1 \
-  ./out/cmake-debug/filament/test/test_filament
+./out/cmake-debug/filament/test/test_filament
 ```
 
 涉及材质生成时，还必须运行：

@@ -31,7 +31,7 @@
  *
  * where C' is the clip-from-world transform of the View's camera at its previous render, P' is the
  * position of P at the previous render, and uvRT() converts clip space to UVs over the viewport,
- * whose y axis points down on Vulkan, Metal and WebGPU. The motion vectors are in render-target
+ * whose y axis points down on Vulkan and Metal. The motion vectors are in render-target
  * UVs, which also cover the padding and the guard band of the color pass: s' is the scale of that
  * padding (the xy of its clipTransform) at the previous render.
  */

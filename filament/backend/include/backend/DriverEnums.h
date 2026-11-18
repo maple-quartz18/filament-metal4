@@ -106,8 +106,7 @@ static constexpr uint64_t SWAP_CHAIN_CONFIG_PROTECTED_CONTENT   = 0x40;
  * given sample points within each pixel. Only supported when isMSAASwapChainSupported(4) is
  * true.
  *
- * This is only supported by EGL(Android). Other GL platforms (GLX, WGL, etc) don't support it
- * because the swapchain MSAA settings must be configured before window creation.
+ * This legacy compatibility flag is retained for source compatibility.
  */
 static constexpr uint64_t SWAP_CHAIN_CONFIG_MSAA_4_SAMPLES      = 0x80;
 
@@ -133,8 +132,8 @@ static constexpr struct {
     const size_t MAX_FRAGMENT_SAMPLER_COUNT;
 } FEATURE_LEVEL_CAPS[4] = {
         {  0,  0 }, // do not use
-        { 16, 16 }, // guaranteed by OpenGL ES, Vulkan, Metal And WebGPU
-        { 16, 16 }, // guaranteed by OpenGL ES, Vulkan, Metal And WebGPU
+        { 16, 16 }, // guaranteed by the supported graphics backends
+        { 16, 16 }, // guaranteed by the supported graphics backends
         { 31, 31 }, // guaranteed by Metal
 };
 
@@ -178,7 +177,7 @@ constexpr std::string_view to_string(FeatureLevel level) noexcept {
  */
 enum class Backend : uint8_t {
     DEFAULT = 0,  //!< Automatically selects an appropriate driver for the platform.
-    OPENGL = 1,   //!< Selects the OpenGL/ES driver (default on Android)
+    OPENGL = 1,   //!< Selects the OpenGL/ES driver
     METAL = 2,    //!< Selects the Metal driver if the platform supports it.
     NOOP = 3,     //!< Selects the no-op driver for testing purposes.
 };
@@ -933,7 +932,7 @@ enum class CompressedPixelDataType : uint16_t {
     ETC2_RGB8_A1, ETC2_SRGB8_A1,
     ETC2_EAC_RGBA8, ETC2_EAC_SRGBA8,
 
-    // Available everywhere except Android/iOS
+    // Available on the supported macOS target.
     DXT1_RGB, DXT1_RGBA, DXT3_RGBA, DXT5_RGBA,
     DXT1_SRGB, DXT1_SRGBA, DXT3_SRGBA, DXT5_SRGBA,
 
@@ -1100,7 +1099,7 @@ enum class TextureFormat : uint16_t {
     ETC2_RGB8_A1, ETC2_SRGB8_A1, // [61 - 62]
     ETC2_EAC_RGBA8, ETC2_EAC_SRGBA8, // [63 - 64]
 
-    // Available everywhere except Android/iOS
+    // Available on the supported macOS target.
     DXT1_RGB, DXT1_RGBA, DXT3_RGBA, DXT5_RGBA, // [65 - 68]
     DXT1_SRGB, DXT1_SRGBA, DXT3_SRGBA, DXT5_SRGBA, // [69 - 72]
 
@@ -1445,7 +1444,7 @@ private:
 
 static_assert(sizeof(SamplerParams) == 4);
 
-// The limitation to 64-bits max comes from how we store a SamplerParams in our JNI code
+// The limitation to 64 bits comes from the compact SamplerParams representation.
 // see android/.../TextureSampler.cpp
 static_assert(sizeof(SamplerParams) <= sizeof(uint64_t),
         "SamplerParams must be no more than 64 bits");
@@ -1638,7 +1637,7 @@ struct RenderPassFlags {
 
 // A clear-color value for a color attachment, stored as four doubles. The actual type family
 // (float / signed-int / unsigned-int) is inferred from the attachment's TextureFormat at clear
-// time, and the doubles are converted as-is into the matching GL/Vulkan/Metal/WebGPU call.
+// time, and the doubles are converted as-is into the matching backend call.
 // The caller must put a value into this double4 that is meaningful for the attachment family --
 // e.g., for a UINT attachment, put a value in [0, UINT32_MAX]. int32/uint32 round-trip through a
 // double exactly because double has a 53-bit mantissa.
@@ -1783,7 +1782,7 @@ enum class Workaround : uint16_t {
     DISABLE_DEPTH_PRECACHE_FOR_DEFAULT_MATERIAL,
     // Emulate an sRGB swapchain in shader code.
     EMULATE_SRGB_SWAPCHAIN,
-    // WebGL with ANGLE's Metal backend can incur significant overhead when binding many ranges
+    // Binding many ranges can incur significant overhead on some backend implementations.
     // from a large UBO.
     DISABLE_MATERIAL_INSTANCE_UNIFORM_BATCHING,
 };

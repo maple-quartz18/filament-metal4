@@ -20,7 +20,6 @@
 #include "Metal4CommandBatch.h"
 #include "Metal4RenderAdapter.h"
 #include "MetalBlitter.h"
-#include "MetalBufferPool.h"
 #include "MetalContext.h"
 #include "MetalDriverFactory.h"
 #include "MetalEnums.h"
@@ -52,10 +51,8 @@
 #include <Metal/Metal.h>
 #include <QuartzCore/QuartzCore.h>
 #include <TargetConditionals.h>
-#if defined(__MAC_26_0) || defined(__IPHONE_26_0) || defined(__TVOS_26_0)
 #import <MetalFX/MetalFX.h>
 #include <simd/simd.h>
-#endif
 
 #include <algorithm>
 #include <chrono>
@@ -76,7 +73,6 @@
 namespace filament {
 namespace backend {
 
-#if defined(__MAC_26_0) || defined(__IPHONE_26_0) || defined(__TVOS_26_0)
 static constexpr uint64_t DEFAULT_METAL4_FINISH_TIMEOUT_MS = 5000;
 
 static uint64_t getMetal4FinishTimeoutMs() noexcept {
@@ -92,21 +88,14 @@ static uint64_t getMetal4FinishTimeoutMs() noexcept {
     return static_cast<uint64_t>(parsed);
 }
 
-static void disableHybridRenderForUnsupportedResource(MetalContext& context,
-        id<MTLResource> resource) {
-    if (context.hybridRender && resource && resource.storageMode != MTLStorageModeShared &&
-            resource.storageMode != MTLStorageModePrivate) {
-        FILAMENT_CHECK_PRECONDITION(!context.pureMetal4)
-                << "Strict Metal 4 mode cannot bind descriptor resource storage mode "
-                << (unsigned) resource.storageMode << ".";
-        LOG(WARNING) << "Metal: descriptor resource storage mode " << (unsigned) resource.storageMode
-                     << " is unsupported by Metal 4; using Metal 3 rendering for this driver.";
-        context.hybridRender = false;
-    }
+static void requireMetal4DescriptorResource(id<MTLResource> resource) {
+    FILAMENT_CHECK_PRECONDITION(!resource || resource.storageMode == MTLStorageModeShared ||
+            resource.storageMode == MTLStorageModePrivate)
+            << "Metal 4 requires shared or private descriptor resources.";
 }
 
-API_AVAILABLE(macos(26.0), ios(26.0))
-static void queuePureMetal4BufferUpload(MetalDriver* driver, MetalContext& context,
+API_AVAILABLE(macos(26.0))
+static void queueMetal4BufferUpload(MetalDriver* driver, MetalContext& context,
         AsyncCallId jobId, MetalBuffer* buffer, BufferDescriptor&& data, uint32_t byteOffset,
         CallbackHandler* handler, AsyncCallback callback, void* user,
         utils::ImmutableCString&& tag) {
@@ -158,8 +147,8 @@ static void queuePureMetal4BufferUpload(MetalDriver* driver, MetalContext& conte
             jobId);
 }
 
-API_AVAILABLE(macos(26.0), ios(26.0))
-static void queuePureMetal4TextureUpload(MetalDriver* driver, MetalContext& context,
+API_AVAILABLE(macos(26.0))
+static void queueMetal4TextureUpload(MetalDriver* driver, MetalContext& context,
         AsyncCallId jobId, MetalTexture* texture, uint32_t level, MTLRegion region,
         PixelBufferDescriptor&& data, CallbackHandler* handler, AsyncCallback callback, void* user,
         utils::ImmutableCString&& tag) {
@@ -209,7 +198,6 @@ static void queuePureMetal4TextureUpload(MetalDriver* driver, MetalContext& cont
             },
             jobId);
 }
-#endif
 
 Driver* MetalDriverFactory::create(PlatformMetal* const platform, const Platform::DriverConfig& driverConfig) {
 #if 0
@@ -260,7 +248,6 @@ Dispatcher MetalDriver::getDispatcher() const noexcept {
     return ConcreteDispatcher<MetalDriver>::make();
 }
 
-#if defined(__MAC_26_0) || defined(__IPHONE_26_0) || defined(__TVOS_26_0)
 API_AVAILABLE(macos(26.0), ios(26.0))
 static simd_float4x4 toSimdMatrix(math::mat4f const& value) noexcept {
     return simd_matrix(
@@ -269,29 +256,25 @@ static simd_float4x4 toSimdMatrix(math::mat4f const& value) noexcept {
             simd_make_float4(value[2][0], value[2][1], value[2][2], value[2][3]),
             simd_make_float4(value[3][0], value[3][1], value[3][2], value[3][3]));
 }
-#endif
 
 API_AVAILABLE(macos(26.0), ios(26.0))
 bool MetalDriver::isMetal4TemporalSupported() const noexcept {
-#if defined(__MAC_26_0) || defined(__IPHONE_26_0) || defined(__TVOS_26_0)
-    if (!mContext->pureMetal4 || mContext->metal4TemporalFailed) {
+    if (mContext->metal4TemporalFailed) {
         return false;
     }
-    if (@available(macOS 26.0, iOS 26.0, tvOS 27.1, *)) {
+    if (@available(macOS 26.0, *)) {
         return mContext->supportsMetal4 &&
                 [MTLFXTemporalScalerDescriptor supportsMetal4FX:mContext->device];
     }
-#endif
     return false;
 }
 
 API_AVAILABLE(macos(26.0), ios(26.0))
 void MetalDriver::metal4Temporal(Metal4TemporalConfig config) noexcept {
-#if defined(__MAC_26_0) || defined(__IPHONE_26_0) || defined(__TVOS_26_0)
     if (!isMetal4TemporalSupported()) {
         return;
     }
-    if (@available(macOS 26.0, iOS 26.0, tvOS 27.1, *)) {
+    if (@available(macOS 26.0, *)) {
         auto getTexture = [&](TextureHandle handle, bool forWrite) -> id<MTLTexture> {
             if (!handle) {
                 return nil;
@@ -356,7 +339,7 @@ void MetalDriver::metal4Temporal(Metal4TemporalConfig config) noexcept {
             config.shouldResetHistory = true;
         }
 
-        Metal4CommandBatch batch(mContext->device, mContext->hybridQueue);
+        Metal4CommandBatch batch(mContext->device, mContext->metal4Queue);
         if (!batch || !batch.addAllocation(color) || !batch.addAllocation(depth) ||
                 !batch.addAllocation(motion) || !batch.addAllocation(output) ||
                 !batch.retainObject(scaler)) {
@@ -384,7 +367,7 @@ void MetalDriver::metal4Temporal(Metal4TemporalConfig config) noexcept {
                 mContext->metal4TemporalHistoryId != config.historyId;
         mContext->metal4TemporalHistoryId = config.historyId;
         [scaler encodeToCommandBuffer:batch.getCommandBuffer()];
-        if (!submitMetal4HybridBatch(*mContext, batch, @"MetalFX temporal")) {
+        if (!submitMetal4Batch(*mContext, batch, @"MetalFX temporal")) {
             LOG(ERROR) << "Could not submit MetalFX temporal batch.";
             mContext->metal4TemporalFailed = true;
         } else if (!mContext->metal4TemporalDenoisedLogged) {
@@ -392,32 +375,26 @@ void MetalDriver::metal4Temporal(Metal4TemporalConfig config) noexcept {
             mContext->metal4TemporalDenoisedLogged = true;
         }
     }
-#else
-    (void) config;
-#endif
 }
 
-API_AVAILABLE(macos(26.0), ios(26.0))
+API_AVAILABLE(macos(26.0))
 bool MetalDriver::isMetal4TemporalDenoisedSupported() const noexcept {
-#if defined(__MAC_26_0) || defined(__IPHONE_26_0) || defined(__TVOS_26_0)
-    if (!mContext->pureMetal4 || mContext->metal4TemporalDenoisedFailed) {
+    if (mContext->metal4TemporalDenoisedFailed) {
         return false;
     }
-    if (@available(macOS 26.0, iOS 26.0, tvOS 27.1, *)) {
+    if (@available(macOS 26.0, *)) {
         return mContext->supportsMetal4 &&
                 [MTLFXTemporalDenoisedScalerDescriptor supportsMetal4FX:mContext->device];
     }
-#endif
     return false;
 }
 
 API_AVAILABLE(macos(26.0), ios(26.0))
 void MetalDriver::metal4TemporalDenoised(Metal4TemporalDenoisedConfig config) noexcept {
-#if defined(__MAC_26_0) || defined(__IPHONE_26_0) || defined(__TVOS_26_0)
     if (!isMetal4TemporalDenoisedSupported()) {
         return;
     }
-    if (@available(macOS 26.0, iOS 26.0, tvOS 27.1, *)) {
+    if (@available(macOS 26.0, *)) {
         auto getTexture = [&](TextureHandle handle, bool forWrite) -> id<MTLTexture> {
             if (!handle) {
                 return nil;
@@ -536,7 +513,7 @@ void MetalDriver::metal4TemporalDenoised(Metal4TemporalDenoisedConfig config) no
             return;
         }
 
-        Metal4CommandBatch batch(mContext->device, mContext->hybridQueue);
+        Metal4CommandBatch batch(mContext->device, mContext->metal4Queue);
         if (!batch || !batch.addAllocation(color) || !batch.addAllocation(depth) ||
                 !batch.addAllocation(motion) || !batch.addAllocation(normal) ||
                 !batch.addAllocation(getTexture(config.diffuseAlbedo, false)) ||
@@ -576,7 +553,7 @@ void MetalDriver::metal4TemporalDenoised(Metal4TemporalDenoisedConfig config) no
                 mContext->metal4TemporalDenoisedHistoryId != config.historyId;
         mContext->metal4TemporalDenoisedHistoryId = config.historyId;
         [scaler encodeToCommandBuffer:batch.getCommandBuffer()];
-        if (!submitMetal4HybridBatch(*mContext, batch, @"MetalFX temporal denoised")) {
+        if (!submitMetal4Batch(*mContext, batch, @"MetalFX temporal denoised")) {
             LOG(ERROR) << "Could not submit MetalFX temporal denoised batch.";
             mContext->metal4TemporalDenoisedFailed = true;
         } else if (!mContext->metal4TemporalDenoisedLogged) {
@@ -584,9 +561,6 @@ void MetalDriver::metal4TemporalDenoised(Metal4TemporalDenoisedConfig config) no
             mContext->metal4TemporalDenoisedLogged = true;
         }
     }
-#else
-    (void) config;
-#endif
 }
 
 MetalDriver::MetalDriver(PlatformMetal* platform,
@@ -632,25 +606,15 @@ MetalDriver::MetalDriver(PlatformMetal* platform,
         LOG(INFO) << "  MTLGPUFamilyMac" << (int) mContext->highestSupportedGpuFamily.mac;
     }
     LOG(INFO) << "Features:";
-    LOG(INFO) << "  Metal 4 device support (not backend selection): "
+    LOG(INFO) << "  Metal 4 device support: "
               << mContext->supportsMetal4;
     LOG(INFO) << "  readWriteTextureSupport: " << (bool) mContext->device.readWriteTextureSupport;
 
-    // In order to support texture swizzling, the GPU needs to support it and the system be running
-    // iOS 13+.
-    mContext->supportsTextureSwizzling = false;
-    if (@available(iOS 13, *)) {
-        mContext->supportsTextureSwizzling =
-            mContext->highestSupportedGpuFamily.apple >= 1 ||   // all Apple GPUs
-            mContext->highestSupportedGpuFamily.mac   >= 2;     // newer macOS GPUs
-    }
+    mContext->supportsTextureSwizzling =
+        mContext->highestSupportedGpuFamily.apple >= 1 ||
+        mContext->highestSupportedGpuFamily.mac >= 2;
 
-    mContext->supportsDepthClamp = false;
-#if !TARGET_OS_SIMULATOR
-    if (@available(macOS 10.11, iOS 11.0, *)) {
-        mContext->supportsDepthClamp = true;
-    }
-#endif
+    mContext->supportsDepthClamp = true;
 
     // In order to support resolve store action on depth attachment, the GPU needs to support it.
     // Note that support for depth resolve implies support for stencil resolve using .sample0 resolve filter.
@@ -661,7 +625,6 @@ MetalDriver::MetalDriver(PlatformMetal* platform,
 
     // In order to support memoryless render targets, an Apple GPU is needed.
     // Available starting macOS 11.0, the first version to run on Apple GPUs.
-    // On iOS, it's available on all OS versions.
     mContext->supportsMemorylessRenderTargets = mContext->highestSupportedGpuFamily.apple >= 1;
 
     mContext->maxColorRenderTargets = 4;
@@ -682,103 +645,41 @@ MetalDriver::MetalDriver(PlatformMetal* platform,
             [mContext->device.name containsString:@"Apple A8 GPU"] ||
             [mContext->device.name containsString:@"Apple A7 GPU"];
 
-    const char* pureMetal4 = std::getenv("FILAMENT_METAL4_PURE");
-    mContext->pureMetal4 = pureMetal4 && std::strcmp(pureMetal4, "1") == 0;
-    if (!mContext->pureMetal4) {
-        MetalCommandQueue commandQueue;
-        commandQueue.commandQueue = nil;
-        mPlatform.createCommandQueue(device, commandQueue);
-        FILAMENT_CHECK_POSTCONDITION(commandQueue.commandQueue)
-                << "Could not create Metal command queue.";
-        mContext->commandQueue = commandQueue.commandQueue;
+    FILAMENT_CHECK_POSTCONDITION(mContext->supportsMetal4)
+            << "Filament requires a Metal 4-capable GPU.";
+    id<MTL4CommandQueue> queue = [mContext->device newMTL4CommandQueue];
+    FILAMENT_CHECK_POSTCONDITION(queue) << "Could not create the Metal 4 command queue.";
+    mContext->metal4Queue = queue;
+    auto terminal = std::make_shared<Metal4TerminalState>();
+    auto timeline = std::make_shared<Metal4SubmissionTimeline>(mContext->device, queue, terminal);
+    FILAMENT_CHECK_POSTCONDITION(*timeline) << "Could not create the Metal 4 submission timeline.";
+    mContext->metal4Timeline = std::move(timeline);
+    mContext->metal4TerminalState = terminal;
+    mContext->metal4TimestampFrequency = [mContext->device queryTimestampFrequency];
+
+    NSError* compilerError = nil;
+    mContext->metal4Compiler = [mContext->device
+            newCompilerWithDescriptor:[MTL4CompilerDescriptor new] error:&compilerError];
+    FILAMENT_CHECK_POSTCONDITION(mContext->metal4Compiler)
+            << "Could not create Metal 4 compiler: "
+            << (compilerError ? compilerError.localizedDescription.UTF8String : "unknown error");
+    if (driverConfig.asynchronousMode != AsynchronousMode::NONE) {
+        id<MTL4CommandQueue> asyncQueue = [mContext->device newMTL4CommandQueue];
+        FILAMENT_CHECK_POSTCONDITION(asyncQueue)
+                << "Could not create the Metal 4 asynchronous queue.";
+        auto asyncTimeline = std::make_shared<Metal4SubmissionTimeline>(
+                mContext->device, asyncQueue, terminal);
+        FILAMENT_CHECK_POSTCONDITION(*asyncTimeline)
+                << "Could not create the Metal 4 asynchronous timeline.";
+        mContext->metal4AsyncQueue = asyncQueue;
+        mContext->metal4AsyncTimeline = std::move(asyncTimeline);
     }
-#if defined(__MAC_26_0) || defined(__IPHONE_26_0) || defined(__TVOS_26_0)
-    const char* hybrid = std::getenv("FILAMENT_METAL4_HYBRID");
-    const char* hybridMipmaps = std::getenv("FILAMENT_METAL4_HYBRID_MIPMAPS");
-    const char* hybridUploads = std::getenv("FILAMENT_METAL4_HYBRID_UPLOADS");
-    const char* hybridBlits = std::getenv("FILAMENT_METAL4_HYBRID_BLITS");
-    const char* hybridRender = std::getenv("FILAMENT_METAL4_HYBRID_RENDER");
-    const char* hybridExternal = std::getenv("FILAMENT_METAL4_HYBRID_CV");
-    const bool allHybrid = mContext->pureMetal4 || (hybrid && std::strcmp(hybrid, "1") == 0);
-    mContext->hybridMipmaps = allHybrid || (hybridMipmaps && std::strcmp(hybridMipmaps, "1") == 0);
-    mContext->hybridBufferUploads =
-            allHybrid || (hybridUploads && std::strcmp(hybridUploads, "1") == 0);
-    mContext->hybridBlits = allHybrid || (hybridBlits && std::strcmp(hybridBlits, "1") == 0);
-    mContext->hybridRender = allHybrid || (hybridRender && std::strcmp(hybridRender, "1") == 0);
-    mContext->hybridExternalImages = mContext->hybridRender ||
-            (hybridExternal && std::strcmp(hybridExternal, "1") == 0);
-    if (mContext->hybridMipmaps || mContext->hybridBufferUploads || mContext->hybridBlits ||
-            mContext->hybridRender || mContext->hybridExternalImages) {
-        if (@available(macOS 26.0, iOS 26.0, tvOS 26.0, *)) {
-            if (mContext->supportsMetal4) {
-                mContext->hybridQueue = [mContext->device newMTL4CommandQueue];
-                mContext->hybridEvent = [mContext->device newEvent];
-                if (mContext->hybridQueue && mContext->hybridEvent) {
-                    id<MTL4CommandQueue> queue = mContext->hybridQueue;
-                    auto terminal = mContext->pureMetal4
-                            ? std::make_shared<Metal4TerminalState>() : nullptr;
-                    auto timeline = std::make_shared<Metal4SubmissionTimeline>(
-                            mContext->device, queue, terminal);
-                    if (*timeline) {
-                        mContext->metal4Timeline = std::move(timeline);
-                        mContext->metal4TerminalState = std::move(terminal);
-                    }
-                }
-            }
-        }
-        if (mContext->hybridQueue && mContext->hybridEvent && mContext->metal4Timeline) {
-            if (mContext->pureMetal4) {
-                if (@available(macOS 26.0, iOS 26.0, tvOS 26.0, *)) {
-                    mContext->metal4TimestampFrequency = [mContext->device queryTimestampFrequency];
-                    NSError* compilerError = nil;
-                    mContext->metal4Compiler = [mContext->device
-                            newCompilerWithDescriptor:[MTL4CompilerDescriptor new]
-                                                 error:&compilerError];
-                    FILAMENT_CHECK_POSTCONDITION(mContext->metal4Compiler)
-                            << "Could not create Metal 4 compiler: "
-                            << (compilerError ? compilerError.localizedDescription.UTF8String :
-                                                "unknown error");
-                    if (driverConfig.asynchronousMode != AsynchronousMode::NONE) {
-                        id<MTL4CommandQueue> queue = [mContext->device newMTL4CommandQueue];
-                        auto timeline =
-                                std::make_shared<Metal4SubmissionTimeline>(mContext->device, queue,
-                                        std::static_pointer_cast<Metal4TerminalState>(
-                                                mContext->metal4TerminalState));
-                        FILAMENT_CHECK_POSTCONDITION(queue && *timeline)
-                                << "Could not create the strict Metal 4 asynchronous queue.";
-                        mContext->metal4AsyncQueue = queue;
-                        mContext->metal4AsyncTimeline = std::move(timeline);
-                    }
-                }
-                LOG(INFO) << "Metal: strict experimental Metal 4 mode enabled; Metal 3 queue disabled.";
-            } else {
-                LOG(INFO) << "Metal: experimental Metal 4 hybrid mode enabled; Metal 3 fallback remains active.";
-            }
-        } else {
-            FILAMENT_CHECK_POSTCONDITION(!mContext->pureMetal4)
-                    << "Strict Metal 4 mode requires a supported device, OS, queue, and event.";
-            mContext->hybridQueue = nil;
-            mContext->hybridEvent = nil;
-            mContext->metal4Timeline.reset();
-            mContext->hybridMipmaps = false;
-            mContext->hybridBufferUploads = false;
-            mContext->hybridBlits = false;
-            mContext->hybridRender = false;
-            mContext->hybridExternalImages = false;
-            LOG(WARNING) << "Metal: Metal 4 hybrid queue unavailable; using Metal 3.";
-        }
-    }
-#else
-    FILAMENT_CHECK_POSTCONDITION(!mContext->pureMetal4)
-            << "Strict Metal 4 mode requires an SDK with Metal 4 declarations.";
-#endif
+    LOG(INFO) << "Metal: using the Metal 4 backend.";
+
     mContext->pipelineStateCache.setDevice(mContext->device);
     mContext->depthStencilStateCache.setDevice(mContext->device);
     mContext->samplerStateCache.setDevice(mContext->device);
     mContext->argumentEncoderCache.setDevice(mContext->device);
-    mContext->bufferPool = new MetalBufferPool(*mContext);
-    mContext->bumpAllocator =
-            new MetalBumpAllocator(mContext->device, driverConfig.metalUploadBufferSizeBytes);
     mContext->blitter = new MetalBlitter(*mContext);
 
     mContext->timerQueryImpl = new MetalTimerQueryImpl(*mContext);
@@ -788,10 +689,8 @@ MetalDriver::MetalDriver(PlatformMetal* platform,
     FILAMENT_CHECK_POSTCONDITION(success == kCVReturnSuccess)
             << "Could not create Metal texture cache.";
 
-    if (@available(iOS 12, *)) {
-        dispatch_queue_t queue = dispatch_get_global_queue(QOS_CLASS_DEFAULT, 0);
-        mContext->eventListener = [[MTLSharedEventListener alloc] initWithDispatchQueue:queue];
-    }
+    dispatch_queue_t eventQueue = dispatch_get_global_queue(QOS_CLASS_DEFAULT, 0);
+    mContext->eventListener = [[MTLSharedEventListener alloc] initWithDispatchQueue:eventQueue];
 
     const MetalShaderCompiler::Mode compilerMode =
             (driverConfig.featureFlagManager ? driverConfig.featureFlagManager->features.backend
@@ -800,9 +699,7 @@ MetalDriver::MetalDriver(PlatformMetal* platform,
                     ? MetalShaderCompiler::Mode::SYNCHRONOUS
                     : MetalShaderCompiler::Mode::ASYNCHRONOUS;
     id metal4Compiler = nil;
-#if defined(__MAC_26_0) || defined(__IPHONE_26_0) || defined(__TVOS_26_0)
     metal4Compiler = mContext->metal4Compiler;
-#endif
     mContext->shaderCompiler =
             new MetalShaderCompiler(mContext->device, *this, compilerMode, metal4Compiler);
     mContext->shaderCompiler->init();
@@ -843,9 +740,8 @@ MetalDriver::MetalDriver(PlatformMetal* platform,
 }
 
 MetalDriver::~MetalDriver() noexcept {
-#if defined(__MAC_26_0) || defined(__IPHONE_26_0) || defined(__TVOS_26_0)
-    if (@available(macOS 26.0, iOS 26.0, tvOS 26.0, *)) {
-        if (mContext && mContext->pureMetal4) {
+    if (@available(macOS 26.0, *)) {
+        if (mContext) {
             if (auto terminal = std::static_pointer_cast<Metal4TerminalState>(
                         mContext->metal4TerminalState)) {
                 terminal->report(Metal4TerminalState::Reason::SHUTTING_DOWN);
@@ -853,7 +749,6 @@ MetalDriver::~MetalDriver() noexcept {
             quarantineMetal4Timelines();
         }
     }
-#endif
     // Notify any pending asynchronous MTLSharedEvent listener blocks that the MetalDriver
     // is being destroyed. This avoids executing blocks accessing a dangling driver pointer.
     {
@@ -865,8 +760,6 @@ MetalDriver::~MetalDriver() noexcept {
     mContext->device = nil;
     mContext->emptyTexture = nil;
     CFRelease(mContext->textureCache);
-    delete mContext->bufferPool;
-    delete mContext->bumpAllocator;
     delete mContext->blitter;
     delete mContext->timerQueryImpl;
     delete mContext->shaderCompiler;
@@ -950,20 +843,14 @@ void MetalDriver::endFrame(uint32_t frameId) {
     // be commands in it (like fence signaling) that need to execute.
     submitPendingCommands(mContext);
 
-    mContext->bufferPool->gc();
-
     // If we acquired a drawable for this frame, ensure that we release it here.
     if (mContext->currentDrawSwapChain) {
         mContext->currentDrawSwapChain->releaseDrawable();
     }
-#if defined(__MAC_26_0) || defined(__IPHONE_26_0) || defined(__TVOS_26_0)
-    if (mContext->pureMetal4) {
-        // makeCurrent() may have switched away from other acquired swap chains this frame.
-        while (!mContext->metal4DrawableSwapChains.empty()) {
-            (*mContext->metal4DrawableSwapChains.begin())->releaseDrawable();
-        }
+    // makeCurrent() may have switched away from other acquired swap chains this frame.
+    while (!mContext->metal4DrawableSwapChains.empty()) {
+        (*mContext->metal4DrawableSwapChains.begin())->releaseDrawable();
     }
-#endif
 
     CVMetalTextureCacheFlush(mContext->textureCache, 0);
 
@@ -1013,9 +900,7 @@ void MetalDriver::updateDescriptorSetBuffer(
     auto* descriptorSet = handle_cast<MetalDescriptorSet>(dsh);
     auto* bo = handle_cast<MetalBufferObject>(boh);
     id<MTLBuffer> mtlBuffer = bo->getBuffer()->getGpuBufferForDraw();
-#if defined(__MAC_26_0) || defined(__IPHONE_26_0) || defined(__TVOS_26_0)
-    disableHybridRenderForUnsupportedResource(*mContext, mtlBuffer);
-#endif
+    requireMetal4DescriptorResource(mtlBuffer);
     auto const& bindings = descriptorSet->layout->getBindings();
     auto found = std::find_if(bindings.begin(), bindings.end(),
             [binding](const auto& b) { return b.binding == binding; });
@@ -1028,13 +913,6 @@ void MetalDriver::updateDescriptorSetBuffer(
     }
 
     descriptorSet->buffers[binding] = { mtlBuffer, offset, size };
-    ShaderStageFlags stageFlags = found->stageFlags;
-    if (any(stageFlags & ShaderStageFlags::VERTEX)) {
-        descriptorSet->vertexResources.push_back(mtlBuffer);
-    }
-    if (any(stageFlags & ShaderStageFlags::FRAGMENT)) {
-        descriptorSet->fragmentResources.push_back(mtlBuffer);
-    }
 }
 
 void MetalDriver::updateDescriptorSetTexture(
@@ -1060,9 +938,7 @@ void MetalDriver::updateDescriptorSetTexture(
     }
 
     id<MTLTexture> mtlTexture = texture->getMtlTextureForRead();
-#if defined(__MAC_26_0) || defined(__IPHONE_26_0) || defined(__TVOS_26_0)
-    disableHybridRenderForUnsupportedResource(*mContext, mtlTexture);
-#endif
+    requireMetal4DescriptorResource(mtlTexture);
     if (texture->target == SamplerType::SAMPLER_EXTERNAL) {
         auto externalImage = texture->getExternalImage();
         assert_invariant(externalImage != nil);
@@ -1071,14 +947,6 @@ void MetalDriver::updateDescriptorSetTexture(
     assert_invariant(mtlTexture != nil);
 
     descriptorSet->textures[binding] = MetalDescriptorSet::TextureBinding { mtlTexture, params };
-
-    ShaderStageFlags stageFlags = found->stageFlags;
-    if (any(stageFlags & ShaderStageFlags::VERTEX)) {
-        descriptorSet->vertexResources.push_back(mtlTexture);
-    }
-    if (any(stageFlags & ShaderStageFlags::FRAGMENT)) {
-        descriptorSet->fragmentResources.push_back(mtlTexture);
-    }
 }
 
 void MetalDriver::flush(int) {
@@ -1087,12 +955,8 @@ void MetalDriver::flush(int) {
     submitPendingCommands(mContext);
 }
 
-#if defined(__MAC_26_0) || defined(__IPHONE_26_0) || defined(__TVOS_26_0)
 API_AVAILABLE(macos(26.0), ios(26.0))
 void MetalDriver::quarantineMetal4Timelines() noexcept {
-    if (!mContext->pureMetal4) {
-        return;
-    }
     if (mContext->metal4Timeline) {
         std::static_pointer_cast<Metal4SubmissionTimeline>(
                 mContext->metal4Timeline)->quarantine();
@@ -1106,9 +970,6 @@ void MetalDriver::quarantineMetal4Timelines() noexcept {
 
 API_AVAILABLE(macos(26.0), ios(26.0))
 bool MetalDriver::waitForMetal4Idle(uint64_t timeoutMs) noexcept {
-    if (!mContext->pureMetal4) {
-        return true;
-    }
     auto terminal = std::static_pointer_cast<Metal4TerminalState>(
             mContext->metal4TerminalState);
     if (!terminal) {
@@ -1178,20 +1039,17 @@ bool MetalDriver::waitForMetal4Idle(uint64_t timeoutMs) noexcept {
     }
     return true;
 }
-#endif
 
 void MetalDriver::finish(int) {
     FILAMENT_CHECK_PRECONDITION(!isInRenderPass(mContext))
             << "finish must be called outside of a render pass.";
 
-#if defined(__MAC_26_0) || defined(__IPHONE_26_0) || defined(__TVOS_26_0)
-    if (mContext->pureMetal4 && mContext->metal4Quarantined) {
+    if (mContext->metal4Quarantined) {
         return;
     }
     if (mContext->pendingMetal4BufferUploads) {
         submitPendingCommands(mContext);
     }
-#endif
     if (getJobWorker()) {
         getJobWorker()->drain();
     }
@@ -1199,36 +1057,13 @@ void MetalDriver::finish(int) {
     // Wait for all frames to finish by submitting and waiting on a dummy command buffer.
     submitPendingCommands(mContext);
 
-#if defined(__MAC_26_0) || defined(__IPHONE_26_0) || defined(__TVOS_26_0)
-    if (mContext->pureMetal4) {
-        if (@available(macOS 26.0, iOS 26.0, tvOS 26.0, *)) {
-            if (mContext->metal4Quarantined ||
-                    !waitForMetal4Idle(getMetal4FinishTimeoutMs())) {
-                // Do not execute deferred destruction after retirement was not proven. The
-                // timeline quarantine owns the Metal 4 batch state until an event arrives, or
-                // conservatively for the rest of the process if it never does.
-                return;
-            }
-            executeTickOps();
-            executeDeferredOps();
-            return;
-        }
+    if (mContext->metal4Quarantined ||
+            !waitForMetal4Idle(getMetal4FinishTimeoutMs())) {
+        // Do not execute deferred destruction after retirement was not proven. The
+        // timeline quarantine owns the Metal 4 batch state until an event arrives, or
+        // conservatively for the rest of the process if it never does.
+        return;
     }
-#endif
-    id<MTLCommandBuffer> oneOffBuffer = getPendingCommandBuffer(mContext);
-    submitPendingCommands(mContext);
-    [oneOffBuffer waitUntilCompleted];
-
-#if defined(__MAC_26_0) || defined(__IPHONE_26_0) || defined(__TVOS_26_0)
-    if (mContext->metal4Timeline) {
-        if (@available(macOS 26.0, iOS 26.0, tvOS 26.0, *)) {
-            auto timeline =
-                    std::static_pointer_cast<Metal4SubmissionTimeline>(mContext->metal4Timeline);
-            FILAMENT_CHECK_POSTCONDITION(
-                    timeline->waitUntilFeedback(timeline->lastSubmitted(), UINT64_MAX));
-        }
-    }
-#endif
     executeTickOps();
     executeDeferredOps();
 }
@@ -2009,56 +1844,27 @@ void MetalDriver::destroyDescriptorSet(Handle<HwDescriptorSet> dsh) {
 }
 
 void MetalDriver::terminate() {
-    bool jobWorkerTerminated = false;
-#if defined(__MAC_26_0) || defined(__IPHONE_26_0) || defined(__TVOS_26_0)
-    if (@available(macOS 26.0, iOS 26.0, tvOS 26.0, *)) {
-        if (mContext->pureMetal4) {
-            // Submit work already encoded before closing admission to new work.
-            auto terminal = std::static_pointer_cast<Metal4TerminalState>(
-                    mContext->metal4TerminalState);
-            if (!mContext->metal4Quarantined &&
-                    (!terminal || terminal->reason() == Metal4TerminalState::Reason::NONE)) {
-                submitPendingCommands(mContext);
-            }
-            if (terminal) {
-                terminal->report(Metal4TerminalState::Reason::SHUTTING_DOWN);
-            }
-            // Stop jobs before waiting. Queued jobs observe SHUTTING_DOWN and settle as CANCELED or
-            // FAILED without touching a context that is about to be destroyed.
-            if (getJobWorker()) {
-                getJobWorker()->terminate();
-                jobWorkerTerminated = true;
-            }
-            bool const retired = mContext->metal4Quarantined ||
-                    waitForMetal4Idle(getMetal4FinishTimeoutMs());
-            if (retired && !mContext->metal4Quarantined) {
-                executeTickOps();
-                executeDeferredOps();
-            }
-        } else {
-            finish();
-        }
-    } else {
-        // finish() will flush the pending command buffer and will ensure all GPU work has finished.
-        // This must be done before calling bufferPool->reset() to ensure no buffers are in flight.
-        finish();
+    // Submit work already encoded before closing admission to new work.
+    auto terminal = std::static_pointer_cast<Metal4TerminalState>(
+            mContext->metal4TerminalState);
+    if (!mContext->metal4Quarantined &&
+            (!terminal || terminal->reason() == Metal4TerminalState::Reason::NONE)) {
+        submitPendingCommands(mContext);
     }
-#else
-    // finish() will flush the pending command buffer and will ensure all GPU work has finished.
-    // This must be done before calling bufferPool->reset() to ensure no buffers are in flight.
-    finish();
-#endif
-
-    bool metal4Quarantined = false;
-#if defined(__MAC_26_0) || defined(__IPHONE_26_0) || defined(__TVOS_26_0)
-    metal4Quarantined = mContext->metal4Quarantined;
-#endif
-    if (!metal4Quarantined) {
-        mContext->bufferPool->reset();
-    } else {
-        LOG(WARNING) << "Metal 4 resources remain quarantined; skipping buffer pool reset.";
+    if (terminal) {
+        terminal->report(Metal4TerminalState::Reason::SHUTTING_DOWN);
     }
-    mContext->commandQueue = nil;
+    // Stop jobs before waiting. Queued jobs observe SHUTTING_DOWN and settle as CANCELED or
+    // FAILED without touching a context that is about to be destroyed.
+    if (getJobWorker()) {
+        getJobWorker()->terminate();
+    }
+    bool const retired = mContext->metal4Quarantined ||
+            waitForMetal4Idle(getMetal4FinishTimeoutMs());
+    if (retired && !mContext->metal4Quarantined) {
+        executeTickOps();
+        executeDeferredOps();
+    }
 
     MetalExternalImage::shutdown(*mContext);
     mContext->blitter->shutdown();
@@ -2069,9 +1875,6 @@ void MetalDriver::terminate() {
     // early stop the ServiceThread to ensure these are processed as well. Tasks posted to the main
     // thread (due to no user handler) during this process are handled later by `Driver::purge`
     // within `FEngine::shutdown`.
-    if (getJobWorker() && !jobWorkerTerminated) {
-        getJobWorker()->terminate();
-    }
     if constexpr (UTILS_HAS_THREADING) {
         // Flush any callbacks the drained jobs posted via scheduleCallback().
         stopServiceThread();
@@ -2079,11 +1882,7 @@ void MetalDriver::terminate() {
 }
 
 ShaderModel MetalDriver::getShaderModel() const noexcept {
-#if defined(FILAMENT_IOS)
-    return ShaderModel::MOBILE;
-#else
     return ShaderModel::DESKTOP;
-#endif
 }
 
 utils::FixedCapacityVector<ShaderLanguage> MetalDriver::getShaderLanguages(
@@ -2186,19 +1985,11 @@ bool MetalDriver::isTextureFormatMipmappable(TextureFormat format) {
         case MTLPixelFormatRGBA16Float:
             return true;
 
-#if !defined(FILAMENT_IOS)
         // Mipmappable only on desktop:
         case MTLPixelFormatR32Float:
         case MTLPixelFormatRG32Float:
         case MTLPixelFormatRGBA32Float:
             return true;
-#endif
-
-#if defined(FILAMENT_IOS)
-        // Mipmappable only on iOS:
-        case MTLPixelFormatRGB9E5Float:
-            return true;
-#endif
 
         default:
             return false;
@@ -2207,7 +1998,7 @@ bool MetalDriver::isTextureFormatMipmappable(TextureFormat format) {
 
 bool MetalDriver::isTextureFormatFilterable(TextureFormat format) {
     if (isFp32ColorFormat(format)) {
-        if (@available(macOS 11.0, iOS 14.0, *)) {
+        if (@available(macOS 11.0, *)) {
             return mContext->device.supports32BitFloatFiltering;
         }
         return mContext->highestSupportedGpuFamily.apple >= 7 ||
@@ -2239,12 +2030,7 @@ bool MetalDriver::isFrameBufferFetchMultiSampleSupported() {
 }
 
 bool MetalDriver::isFrameTimeSupported() {
-#if defined(__MAC_26_0) || defined(__IPHONE_26_0) || defined(__TVOS_26_0)
-    if (mContext->pureMetal4) {
-        return mContext->metal4TimestampFrequency != 0;
-    }
-#endif
-    return true;
+    return mContext->metal4TimestampFrequency != 0;
 }
 
 bool MetalDriver::isAutoDepthResolveSupported() {
@@ -2412,7 +2198,7 @@ void MetalDriver::updateIndexBuffer(Handle<HwIndexBuffer> ibh, BufferDescriptor&
     FILAMENT_CHECK_PRECONDITION(data.buffer)
             << "updateIndexBuffer called with a null buffer.";
     auto* ib = handle_cast<MetalIndexBuffer>(ibh);
-    ib->buffer.copyIntoBuffer(nil, data.buffer, data.size, byteOffset,
+    ib->buffer.copyIntoBuffer(data.buffer, data.size, byteOffset,
             [&]() { return mHandleAllocator.getHandleTag(ibh.getId()).c_str_safe(); });
     scheduleDestroy(std::move(data));
 }
@@ -2426,57 +2212,11 @@ void MetalDriver::updateIndexBufferAsyncR(AsyncCallId jobId, Handle<HwIndexBuffe
     auto* ib = promoteToAsync(handle_cast<MetalIndexBuffer>(ibh));
     auto tag = mHandleAllocator.getHandleTag(ibh.getId());
 
-#if defined(__MAC_26_0) || defined(__IPHONE_26_0) || defined(__TVOS_26_0)
-    // The worker can commit independently. Submit both the queued Metal 4 uploads and their
-    // Metal 3 wait before allowing later worker work onto the same Metal 3 queue.
     if (mContext->pendingMetal4BufferUploads) {
         submitPendingCommands(mContext);
     }
-    if (mContext->pureMetal4) {
-        if (@available(macOS 26.0, iOS 26.0, tvOS 26.0, *)) {
-            queuePureMetal4BufferUpload(this, *mContext, jobId, &ib->buffer, std::move(data),
-                    byteOffset, handler, callback, user, std::move(tag));
-            return;
-        }
-    }
-#endif
-    // The completion callback fires from the command buffer's completed handler, an Objective-C
-    // block. A block copies what it captures, and AsyncCompletion is move-only because two copies
-    // could each fire the callback, so the job and the block share ownership of one instead. If
-    // the job is canceled or dropped, its reference is the last one and the destructor reports
-    // CANCELED; otherwise the block outlives the job and reports COMPLETED once the GPU is done.
-    //
-    // The job takes its command buffer when it runs. The queue hands out a limited number of
-    // command buffers that are not yet committed, and blocks once they are all out; the
-    // AmortizationWorker runs the jobs on this thread, so command buffers taken here, one per
-    // queued job, would block it before it got to the jobs that commit them.
-    getJobQueue()->push(
-            [this, ib, byteOffset,
-                    bufferRelease = AsyncBufferRelease(this, std::move(data)),
-                    completion = std::make_shared<AsyncCompletion>(this, handler, callback, user),
-                    tag = std::move(tag)]() mutable {
-                id<MTLCommandBuffer> cmdBuffer = [mContext->commandQueue commandBuffer];
-                BufferDescriptor&& data = bufferRelease.detach();
-                ib->buffer.copyIntoBuffer(cmdBuffer, data.buffer, data.size, byteOffset,
-                        [&tag]() { return tag.c_str_safe(); });
-
-                std::weak_ptr<DriverLifetimeTracker> weakDriverLifetime =
-                        mContext->driverLifetimeTracker;
-                [cmdBuffer addCompletedHandler:^(id<MTLCommandBuffer> cb) {
-                  if (auto driverTracker = weakDriverLifetime.lock()) {
-                      utils::LockGuard const lock(driverTracker->mutex);
-                      if (driverTracker->driver) {
-                          completion->schedule(AsyncCallStatus::COMPLETED);
-                          return;
-                      }
-                  }
-                  completion->abandon();
-                }];
-
-                [cmdBuffer commit];
-                scheduleDestroy(std::move(data));
-            },
-            jobId);
+    queueMetal4BufferUpload(this, *mContext, jobId, &ib->buffer, std::move(data),
+            byteOffset, handler, callback, user, std::move(tag));
 }
 
 void MetalDriver::updateBufferObject(Handle<HwBufferObject> boh, BufferDescriptor&& data,
@@ -2507,47 +2247,11 @@ void MetalDriver::updateBufferObjectAsyncR(AsyncCallId jobId, Handle<HwBufferObj
     auto* bo = promoteToAsync(handle_cast<MetalBufferObject>(boh));
     auto tag = mHandleAllocator.getHandleTag(boh.getId());
 
-#if defined(__MAC_26_0) || defined(__IPHONE_26_0) || defined(__TVOS_26_0)
     if (mContext->pendingMetal4BufferUploads) {
         submitPendingCommands(mContext);
     }
-    if (mContext->pureMetal4) {
-        if (@available(macOS 26.0, iOS 26.0, tvOS 26.0, *)) {
-            queuePureMetal4BufferUpload(this, *mContext, jobId, bo->getBuffer(), std::move(data),
-                    byteOffset, handler, callback, user, std::move(tag));
-            return;
-        }
-    }
-#endif
-    // The completion is shared with the completed handler, and the job takes its command buffer
-    // when it runs, see updateIndexBufferAsyncR.
-    getJobQueue()->push(
-            [this, bo, byteOffset,
-                    bufferRelease = AsyncBufferRelease(this, std::move(data)),
-                    completion = std::make_shared<AsyncCompletion>(this, handler, callback, user),
-                    tag = std::move(tag)]() mutable {
-                id<MTLCommandBuffer> cmdBuffer = [mContext->commandQueue commandBuffer];
-                BufferDescriptor&& data = bufferRelease.detach();
-                bo->getBuffer()->copyIntoBuffer(cmdBuffer, data.buffer, data.size, byteOffset,
-                        [&tag]() { return tag.c_str_safe(); });
-
-                std::weak_ptr<DriverLifetimeTracker> weakDriverLifetime =
-                        mContext->driverLifetimeTracker;
-                [cmdBuffer addCompletedHandler:^(id<MTLCommandBuffer> cb) {
-                  if (auto driverTracker = weakDriverLifetime.lock()) {
-                      utils::LockGuard const lock(driverTracker->mutex);
-                      if (driverTracker->driver) {
-                          completion->schedule(AsyncCallStatus::COMPLETED);
-                          return;
-                      }
-                  }
-                  completion->abandon();
-                }];
-
-                [cmdBuffer commit];
-                scheduleDestroy(std::move(data));
-            },
-            jobId);
+    queueMetal4BufferUpload(this, *mContext, jobId, bo->getBuffer(), std::move(data),
+            byteOffset, handler, callback, user, std::move(tag));
 }
 
 void MetalDriver::updateBufferObjectUnsynchronized(Handle<HwBufferObject> boh,
@@ -2590,7 +2294,7 @@ void MetalDriver::update3DImage(Handle<HwTexture> th, uint32_t level,
     FILAMENT_CHECK_PRECONDITION(!isInRenderPass(mContext))
             << "update3DImage must be called outside of a render pass.";
     auto tex = handle_cast<MetalTexture>(th);
-    tex->loadImage(nil, level,
+    tex->loadImage(level,
             MTLRegionMake3D(xoffset, yoffset, zoffset, width, height, depth), data);
     scheduleDestroy(std::move(data));
 
@@ -2611,53 +2315,12 @@ void MetalDriver::update3DImageAsyncR(AsyncCallId jobId, Handle<HwTexture> th, u
     auto* tex = promoteToAsync(handle_cast<MetalTexture>(th));
     auto tag = mHandleAllocator.getHandleTag(th.getId());
 
-#if defined(__MAC_26_0) || defined(__IPHONE_26_0) || defined(__TVOS_26_0)
     if (mContext->pendingMetal4BufferUploads) {
         submitPendingCommands(mContext);
     }
-    if (mContext->pureMetal4) {
-        if (@available(macOS 26.0, iOS 26.0, tvOS 26.0, *)) {
-            queuePureMetal4TextureUpload(this, *mContext, jobId, tex, level,
-                    MTLRegionMake3D(xoffset, yoffset, zoffset, width, height, depth),
-                    std::move(data), handler, callback, user, std::move(tag));
-            return;
-        }
-    }
-#endif
-    DEBUG_LOG("update3DImageAsyncR(th = %d, level = %d, xoffset = %d, yoffset = %d, zoffset = %d, "
-              "width = "
-              "%d, height = %d, depth = %d, data = ?)\n",
-            th.getId(), level, xoffset, yoffset, zoffset, width, height, depth);
-
-    // The completion is shared with the completed handler, and the job takes its command buffer
-    // when it runs, see updateIndexBufferAsyncR.
-    getJobQueue()->push(
-            [this, tex, level, xoffset, yoffset, zoffset, width, height, depth,
-                    bufferRelease = AsyncBufferRelease(this, std::move(data)),
-                    completion = std::make_shared<AsyncCompletion>(this, handler, callback, user),
-                    tag = std::move(tag)]() mutable {
-                id<MTLCommandBuffer> cmdBuffer = [mContext->commandQueue commandBuffer];
-                PixelBufferDescriptor&& data = bufferRelease.detach();
-                tex->loadImage(cmdBuffer, level,
-                        MTLRegionMake3D(xoffset, yoffset, zoffset, width, height, depth), data);
-
-                std::weak_ptr<DriverLifetimeTracker> weakDriverLifetime =
-                        mContext->driverLifetimeTracker;
-                [cmdBuffer addCompletedHandler:^(id<MTLCommandBuffer> cb) {
-                  if (auto driverTracker = weakDriverLifetime.lock()) {
-                      utils::LockGuard const lock(driverTracker->mutex);
-                      if (driverTracker->driver) {
-                          completion->schedule(AsyncCallStatus::COMPLETED);
-                          return;
-                      }
-                  }
-                  completion->abandon();
-                }];
-
-                [cmdBuffer commit];
-                scheduleDestroy(std::move(data));
-            },
-            jobId);
+    queueMetal4TextureUpload(this, *mContext, jobId, tex, level,
+            MTLRegionMake3D(xoffset, yoffset, zoffset, width, height, depth),
+            std::move(data), handler, callback, user, std::move(tag));
 }
 
 void MetalDriver::setupExternalImage2(Platform::ExternalImageHandleRef image) {
@@ -2716,7 +2379,7 @@ void MetalDriver::beginRenderPass(Handle<HwRenderTarget> rth,
     mContext->currentRenderTarget = renderTarget;
     mContext->currentRenderPassFlags = params.flags;
 
-    MTLRenderPassDescriptor* descriptor = [MTLRenderPassDescriptor renderPassDescriptor];
+    MTL4RenderPassDescriptor* descriptor = [MTL4RenderPassDescriptor new];
     renderTarget->setUpRenderPassAttachments(descriptor, params);
 
     if (renderTarget->involvesAbandonedSwapChain()) {
@@ -2726,54 +2389,41 @@ void MetalDriver::beginRenderPass(Handle<HwRenderTarget> rth,
         mContext->currentRenderPassAbandoned = false;
     }
 
-#if defined(__MAC_26_0) || defined(__IPHONE_26_0) || defined(__TVOS_26_0)
-    const bool hybridSupportedTarget = !renderTarget->isDefaultRenderTarget() ||
-            (mContext->currentDrawSwapChain &&
-                    (mContext->currentDrawSwapChain->isHeadlessSurface() ||
-                            mContext->currentDrawSwapChain->isNativeSurface() ||
-                            mContext->currentDrawSwapChain->isPixelBuffer()));
-    if (mContext->hybridRender && hybridSupportedTarget) {
-        if (@available(macOS 26.0, iOS 26.0, tvOS 26.0, *)) {
-            MetalSwapChain* swapChain = mContext->currentDrawSwapChain;
-            const bool nativeDrawable = renderTarget->isDefaultRenderTarget() && swapChain &&
-                    swapChain->isNativeSurface();
-            id<CAMetalDrawable> drawable = nativeDrawable ? swapChain->getMetal4Drawable() : nil;
-            id<MTLResidencySet> drawableResidency =
-                    nativeDrawable ? swapChain->getMetal4DrawableResidency() : nil;
-            if (!nativeDrawable || (drawable && drawableResidency)) {
-                mContext->currentRenderPassEncoder =
-                        createMetal4HybridRenderEncoder(
-                                *mContext, descriptor, drawable, drawableResidency);
-            }
-            if (mContext->currentRenderPassEncoder && nativeDrawable) {
-                swapChain->markMetal4DrawableUsed();
-            }
-            if (mContext->currentRenderPassEncoder) {
-                Metal4CommandBatch* batch = getMetal4RenderBatch(mContext->currentRenderPassEncoder);
-                assert_invariant(batch);
-                auto retainExternal = [&](const MetalAttachment& attachment) {
-                    auto lifetime = attachment.getExternalImage();
-                    if (lifetime) {
-                        FILAMENT_CHECK_POSTCONDITION(batch->retainSharedObject(std::move(lifetime)));
-                    }
-                };
-                for (size_t i = 0; i < MRT::MAX_SUPPORTED_RENDER_TARGET_COUNT; i++) {
-                    retainExternal(renderTarget->getDrawColorAttachment(i));
-                }
-                retainExternal(renderTarget->getDepthAttachment());
-                retainExternal(renderTarget->getStencilAttachment());
-            }
-            if (mContext->currentRenderPassEncoder && !mContext->hybridRenderLogged) {
-                LOG(INFO) << "Metal: encoding first Metal 4 render pass.";
-                mContext->hybridRenderLogged = true;
-            }
-        }
-    }
-#endif
-    if (!mContext->currentRenderPassEncoder) {
+    MetalSwapChain* swapChain = mContext->currentDrawSwapChain;
+    const bool nativeDrawable = renderTarget->isDefaultRenderTarget() && swapChain &&
+            swapChain->isNativeSurface();
+    id<CAMetalDrawable> drawable = nativeDrawable ? swapChain->getMetal4Drawable() : nil;
+    id<MTLResidencySet> drawableResidency =
+            nativeDrawable ? swapChain->getMetal4DrawableResidency() : nil;
+    if (!nativeDrawable || (drawable && drawableResidency)) {
         mContext->currentRenderPassEncoder =
-                [getPendingCommandBuffer(mContext) renderCommandEncoderWithDescriptor:descriptor];
+                createMetal4RenderEncoder(
+                        *mContext, descriptor, drawable, drawableResidency);
     }
+    if (mContext->currentRenderPassEncoder && nativeDrawable) {
+        swapChain->markMetal4DrawableUsed();
+    }
+    if (mContext->currentRenderPassEncoder) {
+        Metal4CommandBatch* batch = [mContext->currentRenderPassEncoder batch];
+        assert_invariant(batch);
+        auto retainExternal = [&](const MetalAttachment& attachment) {
+            auto lifetime = attachment.getExternalImage();
+            if (lifetime) {
+                FILAMENT_CHECK_POSTCONDITION(batch->retainSharedObject(std::move(lifetime)));
+            }
+        };
+        for (size_t i = 0; i < MRT::MAX_SUPPORTED_RENDER_TARGET_COUNT; i++) {
+            retainExternal(renderTarget->getDrawColorAttachment(i));
+        }
+        retainExternal(renderTarget->getDepthAttachment());
+        retainExternal(renderTarget->getStencilAttachment());
+    }
+    if (mContext->currentRenderPassEncoder && !mContext->metal4RenderLogged) {
+        LOG(INFO) << "Metal: encoding first Metal 4 render pass.";
+        mContext->metal4RenderLogged = true;
+    }
+    FILAMENT_CHECK_POSTCONDITION(mContext->currentRenderPassEncoder)
+            << "Could not create the Metal 4 render encoder.";
     if (!mContext->groupMarkers.empty()) {
         mContext->currentRenderPassEncoder.label =
                 [NSString stringWithCString:mContext->groupMarkers.top()
@@ -2801,7 +2451,6 @@ void MetalDriver::beginRenderPass(Handle<HwRenderTarget> rth,
     mContext->finalizedDescriptorSets.clear();
     mContext->vertexDescriptorBindings.invalidate();
     mContext->fragmentDescriptorBindings.invalidate();
-    mContext->computeDescriptorBindings.invalidate();
     mContext->dynamicOffsets.setDirty(true);
 
     // Finalize any descriptor sets that were bound before the render pass.
@@ -2889,7 +2538,7 @@ void MetalDriver::commit(Handle<HwSwapChain> sch) {
 
 void MetalDriver::setPushConstant(backend::ShaderStage stage, uint8_t index,
         backend::PushConstantVariant value) {
-    const bool nativeCompute = mContext->pureMetal4 && stage == ShaderStage::COMPUTE;
+    const bool nativeCompute = stage == ShaderStage::COMPUTE;
     if (UTILS_UNLIKELY(mContext->currentRenderPassAbandoned && !nativeCompute)) {
         return;
     }
@@ -2918,27 +2567,17 @@ void MetalDriver::startCapture(int) {
     // Submit any pending command buffers. Metal will only capture command buffers created and
     // submitted during the capture period.
     submitPendingCommands(mContext);
-    if (@available(iOS 13, *)) {
+    if (@available(macOS 13, *)) {
         MTLCaptureDescriptor* descriptor = [MTLCaptureDescriptor new];
         descriptor.captureObject = mContext->device;
-#if defined(FILAMENT_IOS)
-        descriptor.destination = MTLCaptureDestinationDeveloperTools;
-#else
         descriptor.destination = MTLCaptureDestinationGPUTraceDocument;
         descriptor.outputURL = [[NSURL alloc] initFileURLWithPath:@"filament.gputrace"];
-#endif
         NSError* error = nil;
         [[MTLCaptureManager sharedCaptureManager] startCaptureWithDescriptor:descriptor
                                                                            error:&error];
         if (error) {
             NSLog(@"%@", [error localizedDescription]);
         }
-    } else {
-        // This compile-time check is used to silence deprecation warnings when compiling for the
-        // iOS simulator, which only supports Metal on iOS 13.0+.
-#if (TARGET_OS_IOS && __IPHONE_OS_VERSION_MIN_REQUIRED < __IPHONE_13_0)
-        [[MTLCaptureManager sharedCaptureManager] startCaptureWithDevice:mContext->device];
-#endif
     }
 }
 
@@ -3001,47 +2640,29 @@ void MetalDriver::readTextureCommon(id<MTLTexture> srcTexture, uint8_t level, ui
     MTLSize levelSize = MTLSizeMake(std::max(1lu, srcTexture.width >> level),
             std::max(1lu, srcTexture.height >> level), 1);
 
-    bool hybridReadback = false;
-#if defined(__MAC_26_0) || defined(__IPHONE_26_0) || defined(__TVOS_26_0)
     MetalSwapChain* drawableSource = nullptr;
-    if (mContext->hybridBlits && mContext->hybridQueue && srcTexture) {
-        if (@available(macOS 26.0, iOS 26.0, tvOS 26.0, *)) {
-            auto isDrawableTexture = [&](MetalSwapChain* swapChain) {
-                if (!swapChain || !swapChain->isNativeSurface()) {
-                    return false;
-                }
-                id<CAMetalDrawable> drawable = swapChain->getMetal4Drawable();
-                return drawable && drawable.texture == srcTexture;
-            };
-            if (isDrawableTexture(mContext->currentDrawSwapChain)) {
-                drawableSource = mContext->currentDrawSwapChain;
-            } else if (isDrawableTexture(mContext->currentReadSwapChain)) {
-                drawableSource = mContext->currentReadSwapChain;
-            }
-            hybridReadback = !srcTexture.framebufferOnly &&
-                    (srcTexture.storageMode == MTLStorageModeShared ||
-                            srcTexture.storageMode == MTLStorageModePrivate ||
-                            (mContext->pureMetal4 && drawableSource));
-            if (drawableSource && !mContext->pureMetal4) {
-                hybridReadback = false;
-            }
+    auto isDrawableTexture = [&](MetalSwapChain* swapChain) {
+        if (!swapChain || !swapChain->isNativeSurface()) {
+            return false;
         }
+        id<CAMetalDrawable> drawable = swapChain->getMetal4Drawable();
+        return drawable && drawable.texture == srcTexture;
+    };
+    if (isDrawableTexture(mContext->currentDrawSwapChain)) {
+        drawableSource = mContext->currentDrawSwapChain;
+    } else if (isDrawableTexture(mContext->currentReadSwapChain)) {
+        drawableSource = mContext->currentReadSwapChain;
     }
-#endif
-
-    FILAMENT_CHECK_PRECONDITION(!mContext->pureMetal4 || hybridReadback)
-            << "Strict Metal 4 cannot read this texture: storage=" << (unsigned)srcTexture.storageMode
-            << ", framebufferOnly=" << (bool)srcTexture.framebufferOnly << ".";
+    FILAMENT_CHECK_PRECONDITION(srcTexture && !srcTexture.framebufferOnly &&
+            (drawableSource || srcTexture.storageMode == MTLStorageModeShared ||
+                    srcTexture.storageMode == MTLStorageModePrivate))
+            << "Metal 4 cannot read this texture.";
     MTLTextureDescriptor* textureDescriptor =
             [MTLTextureDescriptor texture2DDescriptorWithPixelFormat:format
                                                                width:levelSize.width
                                                               height:levelSize.height
                                                            mipmapped:NO];
-#if defined(FILAMENT_IOS)
     textureDescriptor.storageMode = MTLStorageModeShared;
-#else
-    textureDescriptor.storageMode = hybridReadback ? MTLStorageModeShared : MTLStorageModeManaged;
-#endif
     textureDescriptor.usage = MTLTextureUsageShaderWrite | MTLTextureUsageRenderTarget;
     id<MTLTexture> readPixelsTexture = [mContext->device newTextureWithDescriptor:textureDescriptor];
 
@@ -3056,56 +2677,19 @@ void MetalDriver::readTextureCommon(id<MTLTexture> srcTexture, uint8_t level, ui
     args.destination.slice = 0;
     args.destination.region = MTLRegionMake2D(0, 0, readPixelsTexture.width, readPixelsTexture.height);
     args.destination.texture = readPixelsTexture;
-#if defined(__MAC_26_0) || defined(__IPHONE_26_0) || defined(__TVOS_26_0)
-    if (hybridReadback && drawableSource) {
-        if (@available(macOS 26.0, iOS 26.0, tvOS 26.0, *)) {
-            args.source.drawable = drawableSource->getMetal4Drawable();
-            args.source.drawableResidency = drawableSource->getMetal4DrawableResidency();
-            FILAMENT_CHECK_POSTCONDITION(args.source.drawable && args.source.drawableResidency)
-                    << "Metal 4 drawable readback requires layer residency.";
-            drawableSource->markMetal4DrawableUsed();
-        }
+    if (drawableSource) {
+        args.source.drawable = drawableSource->getMetal4Drawable();
+        args.source.drawableResidency = drawableSource->getMetal4DrawableResidency();
+        FILAMENT_CHECK_POSTCONDITION(args.source.drawable && args.source.drawableResidency)
+                << "Metal 4 drawable readback requires layer residency.";
+        drawableSource->markMetal4DrawableUsed();
     }
-#endif
 
-    // A nil-buffer blit can still fall back to Metal 3 if it cannot create a Metal 4 encoder.
-    // Compare the single driver-thread timeline before and after the operation rather than
-    // assuming that an eligible source implies successful Metal 4 submission.
-    bool submittedMetal4Readback = false;
-#if defined(__MAC_26_0) || defined(__IPHONE_26_0) || defined(__TVOS_26_0)
-    uint64_t previousMetal4Value = 0;
-    if (hybridReadback && mContext->metal4Timeline) {
-        if (@available(macOS 26.0, iOS 26.0, tvOS 26.0, *)) {
-            auto timeline =
-                    std::static_pointer_cast<Metal4SubmissionTimeline>(mContext->metal4Timeline);
-            previousMetal4Value = timeline->lastSubmitted();
-        }
-    }
-#endif
-    mContext->blitter->blit(
-            hybridReadback ? nil : getPendingCommandBuffer(mContext), args, "readTexture blit");
-#if defined(__MAC_26_0) || defined(__IPHONE_26_0) || defined(__TVOS_26_0)
-    if (hybridReadback && mContext->metal4Timeline) {
-        if (@available(macOS 26.0, iOS 26.0, tvOS 26.0, *)) {
-            auto timeline =
-                    std::static_pointer_cast<Metal4SubmissionTimeline>(mContext->metal4Timeline);
-            submittedMetal4Readback = timeline->lastSubmitted() > previousMetal4Value;
-        }
-    }
-#endif
-
-#if !defined(FILAMENT_IOS)
-    // Managed textures on macOS require explicit synchronization between GPU / CPU.
-    if (!hybridReadback) {
-#if defined(__MAC_26_0) || defined(__IPHONE_26_0) || defined(__TVOS_26_0)
-        logHybridMetal3Fallback(
-                mContext, HYBRID_FALLBACK_READBACK_SYNC, "managed readback synchronization");
-#endif
-        id <MTLBlitCommandEncoder> blitEncoder = [getPendingCommandBuffer(mContext) blitCommandEncoder];
-        [blitEncoder synchronizeResource:readPixelsTexture];
-        [blitEncoder endEncoding];
-    }
-#endif
+    auto timeline = std::static_pointer_cast<Metal4SubmissionTimeline>(mContext->metal4Timeline);
+    uint64_t const previousValue = timeline->lastSubmitted();
+    mContext->blitter->blit(args, "readTexture blit");
+    FILAMENT_CHECK_POSTCONDITION(timeline->lastSubmitted() > previousValue)
+            << "Could not submit the Metal 4 readback copy.";
 
     PixelBufferDescriptor* p = new PixelBufferDescriptor(std::move(data));
     std::weak_ptr<DriverLifetimeTracker> weakDriverLifetime = mContext->driverLifetimeTracker;
@@ -3135,107 +2719,84 @@ void MetalDriver::readTextureCommon(id<MTLTexture> srcTexture, uint8_t level, ui
         delete p;
     };
 
-#if defined(__MAC_26_0) || defined(__IPHONE_26_0) || defined(__TVOS_26_0)
-    if (submittedMetal4Readback) {
-        if (@available(macOS 26.0, iOS 26.0, tvOS 26.0, *)) {
-            // The copy's cross-queue bridge is already in place. A marker on the same Metal 4
-            // timeline makes CPU readback completion independent of a Metal 3 command buffer.
-            id<MTL4CommandQueue> queue = mContext->hybridQueue;
-            Metal4CommandBatch marker(mContext->device, queue);
-            auto timeline =
-                    std::static_pointer_cast<Metal4SubmissionTimeline>(mContext->metal4Timeline);
-            uint64_t const copyValue = timeline->lastSubmitted();
-            auto terminal =
-                    std::static_pointer_cast<Metal4TerminalState>(mContext->metal4TerminalState);
-            auto const markerResult = timeline->submitAfter(marker, nil, 0, ^(NSError* error) {
-                if (error) {
-                    if (auto tracker = weakDriverLifetime.lock()) {
-                        utils::LockGuard const lock(tracker->mutex);
-                        if (tracker->driver) {
-                            LOG(ERROR) << "Metal 4 readback marker failed: "
-                                       << error.localizedDescription.UTF8String;
-                            tracker->driver->getContext()->commandBufferErrors.push(error);
-                            tracker->driver->setUnrecoverableError();
-                        }
-                    }
-                    completeReadback(false);
-                    return;
+    // Wait for successful GPU feedback before reading the shared staging texture.
+    id<MTL4CommandQueue> queue = mContext->metal4Queue;
+    Metal4CommandBatch marker(mContext->device, queue);
+    uint64_t const copyValue = timeline->lastSubmitted();
+    auto terminal =
+            std::static_pointer_cast<Metal4TerminalState>(mContext->metal4TerminalState);
+    auto const markerResult = timeline->submitAfter(marker, nil, 0, ^(NSError* error) {
+        if (error) {
+            if (auto tracker = weakDriverLifetime.lock()) {
+                utils::LockGuard const lock(tracker->mutex);
+                if (tracker->driver) {
+                    LOG(ERROR) << "Metal 4 readback marker failed: "
+                               << error.localizedDescription.UTF8String;
+                    tracker->driver->getContext()->commandBufferErrors.push(error);
+                    tracker->driver->setUnrecoverableError();
                 }
-                // GPU queue order does not order feedback delivery. Do not read the destination
-                // until the copy's feedback, and all earlier feedback, have succeeded.
-                timeline->afterFeedback(copyValue, ^(bool success) {
-                    completeReadback(success && (!terminal ||
-                            terminal->reason() == Metal4TerminalState::Reason::NONE));
-                });
-            });
-            if (markerResult.status == Metal4SubmissionTimeline::SubmitStatus::SUBMITTED) {
-                if (!mContext->hybridReadbackCallbackLogged) {
-                    LOG(INFO) << "Metal: scheduled first readback using Metal 4 feedback.";
-                    mContext->hybridReadbackCallbackLogged = true;
-                }
-                return;
             }
-            if (markerResult.status == Metal4SubmissionTimeline::SubmitStatus::TERMINAL) {
-                completeReadback(false);
-                return;
-            }
-            FILAMENT_CHECK_POSTCONDITION(!mContext->pureMetal4)
-                    << "Could not submit the Metal 4 readback marker.";
+            completeReadback(false);
+            return;
         }
+        // GPU queue order does not order feedback delivery. Do not read the destination
+        // until the copy's feedback, and all earlier feedback, have succeeded.
+        timeline->afterFeedback(copyValue, ^(bool success) {
+            completeReadback(success && (!terminal ||
+                    terminal->reason() == Metal4TerminalState::Reason::NONE));
+        });
+    });
+    if (markerResult.status == Metal4SubmissionTimeline::SubmitStatus::SUBMITTED) {
+        if (!mContext->metal4ReadbackCallbackLogged) {
+            LOG(INFO) << "Metal: scheduled first readback using Metal 4 feedback.";
+            mContext->metal4ReadbackCallbackLogged = true;
+        }
+        return;
     }
-#else
-    (void) submittedMetal4Readback;
-#endif
-    [getPendingCommandBuffer(mContext) addCompletedHandler:^(id<MTLCommandBuffer> cb) {
-        completeReadback(true);
-    }];
+    if (markerResult.status == Metal4SubmissionTimeline::SubmitStatus::TERMINAL) {
+        completeReadback(false);
+        return;
+    }
+    FILAMENT_CHECK_POSTCONDITION(false)
+            << "Could not submit the Metal 4 readback marker.";
 }
 
 void MetalDriver::readBufferSubData(backend::BufferObjectHandle boh,
         uint32_t offset, uint32_t size, backend::BufferDescriptor&& p) {
-#if defined(__MAC_26_0) || defined(__IPHONE_26_0) || defined(__TVOS_26_0)
-    if (mContext->pureMetal4) {
-        if (@available(macOS 26.0, iOS 26.0, tvOS 26.0, *)) {
-            auto* object = handle_cast<MetalBufferObject>(boh);
-            id<MTLBuffer> source = object->getBuffer()->getGpuBufferForDraw();
-            FILAMENT_CHECK_PRECONDITION(source && offset <= source.length &&
-                    size <= source.length - offset && p.buffer && p.size >= size)
-                    << "Invalid Metal 4 buffer readback range.";
-            if (!size) {
-                scheduleDestroy(std::move(p));
-                return;
-            }
-            id<MTLBuffer> staging = [mContext->device newBufferWithLength:size
-                                                                  options:MTLResourceStorageModeShared];
-            id<MTL4CommandQueue> queue = mContext->hybridQueue;
-            Metal4CommandBatch batch(mContext->device, queue);
-            FILAMENT_CHECK_POSTCONDITION(batch && staging && batch.addAllocation(source) &&
-                    batch.addAllocation(staging));
-            id<MTL4ComputeCommandEncoder> encoder = [batch.getCommandBuffer() computeCommandEncoder];
-            FILAMENT_CHECK_POSTCONDITION(encoder);
-            [encoder copyFromBuffer:source sourceOffset:offset
-                            toBuffer:staging destinationOffset:0 size:size];
-            [encoder endEncoding];
-            auto data = std::make_shared<BufferDescriptor>(std::move(p));
-            std::weak_ptr<DriverLifetimeTracker> weakDriverLifetime = mContext->driverLifetimeTracker;
-            FILAMENT_CHECK_POSTCONDITION(submitMetal4HybridBatch(
-                    *mContext, batch, @"buffer readback", ^(NSError* error) {
-                        if (!error) {
-                            std::memcpy(data->buffer, staging.contents, size);
-                        }
-                        if (auto tracker = weakDriverLifetime.lock()) {
-                            utils::LockGuard const lock(tracker->mutex);
-                            if (tracker->driver) {
-                                tracker->driver->scheduleDestroy(std::move(*data));
-                            }
-                        }
-                    }));
-            return;
-        }
+    auto* object = handle_cast<MetalBufferObject>(boh);
+    id<MTLBuffer> source = object->getBuffer()->getGpuBufferForDraw();
+    FILAMENT_CHECK_PRECONDITION(source && offset <= source.length &&
+            size <= source.length - offset && p.buffer && p.size >= size)
+            << "Invalid Metal 4 buffer readback range.";
+    if (!size) {
+        scheduleDestroy(std::move(p));
+        return;
     }
-#endif
-    // TODO: implement readBufferSubData
-    scheduleDestroy(std::move(p));
+    id<MTLBuffer> staging = [mContext->device newBufferWithLength:size
+                                                          options:MTLResourceStorageModeShared];
+    id<MTL4CommandQueue> queue = mContext->metal4Queue;
+    Metal4CommandBatch batch(mContext->device, queue);
+    FILAMENT_CHECK_POSTCONDITION(batch && staging && batch.addAllocation(source) &&
+            batch.addAllocation(staging));
+    id<MTL4ComputeCommandEncoder> encoder = [batch.getCommandBuffer() computeCommandEncoder];
+    FILAMENT_CHECK_POSTCONDITION(encoder);
+    [encoder copyFromBuffer:source sourceOffset:offset
+                    toBuffer:staging destinationOffset:0 size:size];
+    [encoder endEncoding];
+    auto data = std::make_shared<BufferDescriptor>(std::move(p));
+    std::weak_ptr<DriverLifetimeTracker> weakDriverLifetime = mContext->driverLifetimeTracker;
+    FILAMENT_CHECK_POSTCONDITION(submitMetal4Batch(
+            *mContext, batch, @"buffer readback", ^(NSError* error) {
+                if (!error) {
+                    std::memcpy(data->buffer, staging.contents, size);
+                }
+                if (auto tracker = weakDriverLifetime.lock()) {
+                    utils::LockGuard const lock(tracker->mutex);
+                    if (tracker->driver) {
+                        tracker->driver->scheduleDestroy(std::move(*data));
+                    }
+                }
+            }));
 }
 
 void MetalDriver::resolve(
@@ -3336,7 +2897,7 @@ void MetalDriver::blit(
 
     // TODO: The blit() call below always take the fast path.
 
-    mContext->blitter->blit(nil, args, "blit/resolve");
+    mContext->blitter->blit(args, "blit/resolve");
 
     DEBUG_LOG(
             "blit(dst = %d, srcLevel = %d, srcLayer = %d, dstOrigin = (%d, %d), src = %d, dstLevel "
@@ -3406,35 +2967,26 @@ void MetalDriver::blitDEPRECATED(TargetBufferFlags buffers,
         args.destination.slice = dstColorAttachment.getLayer();
 
         // Strict Metal 4 uses the layer-owned residency set for native drawable attachments.
-        bool needsMetal3 = srcTarget->isDefaultRenderTarget() || dstTarget->isDefaultRenderTarget();
-        if (mContext->pureMetal4) {
-#if defined(__MAC_26_0) || defined(__IPHONE_26_0) || defined(__TVOS_26_0)
-            if (@available(macOS 26.0, iOS 26.0, tvOS 26.0, *)) {
-                auto attachDrawable = [&](MetalSwapChain* swapChain,
-                                              MetalBlitter::BlitArgs::Attachment& attachment) {
-                    if (!swapChain || !swapChain->isNativeSurface()) {
-                        return;
-                    }
-                    id<CAMetalDrawable> drawable = swapChain->getMetal4Drawable();
-                    FILAMENT_CHECK_POSTCONDITION(drawable && drawable.texture == attachment.texture)
-                            << "Metal 4 blit drawable does not match its attachment.";
-                    attachment.drawable = drawable;
-                    attachment.drawableResidency = swapChain->getMetal4DrawableResidency();
-                    FILAMENT_CHECK_POSTCONDITION(attachment.drawableResidency);
-                    swapChain->markMetal4DrawableUsed();
-                };
-                if (srcTarget->isDefaultRenderTarget()) {
-                    attachDrawable(mContext->currentReadSwapChain, args.source);
-                }
-                if (dstTarget->isDefaultRenderTarget()) {
-                    attachDrawable(mContext->currentDrawSwapChain, args.destination);
-                }
+        auto attachDrawable = [&](MetalSwapChain* swapChain,
+                                      MetalBlitter::BlitArgs::Attachment& attachment) {
+            if (!swapChain || !swapChain->isNativeSurface()) {
+                return;
             }
-#endif
-            needsMetal3 = false;
+            id<CAMetalDrawable> drawable = swapChain->getMetal4Drawable();
+            FILAMENT_CHECK_POSTCONDITION(drawable && drawable.texture == attachment.texture)
+                    << "Metal 4 blit drawable does not match its attachment.";
+            attachment.drawable = drawable;
+            attachment.drawableResidency = swapChain->getMetal4DrawableResidency();
+            FILAMENT_CHECK_POSTCONDITION(attachment.drawableResidency);
+            swapChain->markMetal4DrawableUsed();
+        };
+        if (srcTarget->isDefaultRenderTarget()) {
+            attachDrawable(mContext->currentReadSwapChain, args.source);
         }
-        id<MTLCommandBuffer> commandBuffer = needsMetal3 ? getPendingCommandBuffer(mContext) : nil;
-        mContext->blitter->blit(commandBuffer, args, "blitDEPRECATED");
+        if (dstTarget->isDefaultRenderTarget()) {
+            attachDrawable(mContext->currentDrawSwapChain, args.destination);
+        }
+        mContext->blitter->blit(args, "blitDEPRECATED");
     }
 }
 
@@ -3492,9 +3044,7 @@ void MetalDriver::bindPipeline(PipelineState const& ps) {
         assert_invariant(stencilAttachment.getSampleCount() == rt->getSampleCount());
     }
     id metal4Compiler = nil;
-#if defined(__MAC_26_0) || defined(__IPHONE_26_0) || defined(__TVOS_26_0)
     metal4Compiler = mContext->metal4Compiler;
-#endif
     MetalPipelineState const pipelineState {
         .vertexFunction = vertex,
         .fragmentFunction = fragment,
@@ -3616,10 +3166,6 @@ void MetalDriver::bindRenderPrimitive(Handle<HwRenderPrimitive> rph) {
             << "bindRenderPrimitive() without a valid command encoder.";
 
     // Bind the user vertex buffers.
-    MetalBuffer* vertexBuffers[MAX_VERTEX_BUFFER_COUNT] = {};
-    size_t vertexBufferOffsets[MAX_VERTEX_BUFFER_COUNT] = {};
-    size_t maxBufferIndex = 0;
-
     MetalRenderPrimitive const* const primitive = handle_cast<MetalRenderPrimitive>(rph);
     MetalVertexBufferInfo const* const vbi =
             handle_cast<MetalVertexBufferInfo>(primitive->vertexBuffer->vbih);
@@ -3631,18 +3177,9 @@ void MetalDriver::bindRenderPrimitive(Handle<HwRenderPrimitive> rph) {
         assert_invariant(
                 m.bufferArgumentIndex >= USER_VERTEX_BUFFER_BINDING_START &&
                 m.bufferArgumentIndex < USER_VERTEX_BUFFER_BINDING_START + MAX_VERTEX_BUFFER_COUNT);
-        size_t const vertexBufferIndex = m.bufferArgumentIndex - USER_VERTEX_BUFFER_BINDING_START;
-        vertexBuffers[vertexBufferIndex] = vb->buffers[m.sourceBufferIndex];
-        maxBufferIndex = std::max(maxBufferIndex, vertexBufferIndex);
-    }
-
-    // For attribute-less primitives `vbi->bufferMapping` is empty, in which case the loop above
-    // never runs. Don't bind a phantom buffer in that case (would otherwise be a 1-slot bind of
-    // a nil pointer).
-    if (UTILS_LIKELY(!vbi->bufferMapping.empty())) {
-        const auto bufferCount = maxBufferIndex + 1;
-        MetalBuffer::bindBuffers(mContext->currentRenderPassEncoder, USER_VERTEX_BUFFER_BINDING_START,
-                MetalBuffer::Stage::VERTEX, vertexBuffers, vertexBufferOffsets, bufferCount);
+        MetalBuffer* buffer = vb->buffers[m.sourceBufferIndex];
+        [mContext->currentRenderPassEncoder setVertexBuffer:buffer ? buffer->getGpuBufferForDraw() : nil
+                                                     offset:0 atIndex:m.bufferArgumentIndex];
     }
 
     // Bind the zero buffer, used for missing vertex attributes.
@@ -3838,123 +3375,89 @@ void MetalDriver::dispatchCompute(Handle<HwProgram> program, math::uint3 workGro
         return;
     }
 
-    auto compute = functions.getComputeFunction();
-
-    assert_invariant(bool(functions) && compute);
-
-#if defined(__MAC_26_0) || defined(__IPHONE_26_0) || defined(__TVOS_26_0)
-    if (mContext->pureMetal4) {
-        if (@available(macOS 26.0, iOS 26.0, tvOS 26.0, *)) {
-            NSError* error = nil;
-            MTL4ComputePipelineDescriptor* pipelineDescriptor = [MTL4ComputePipelineDescriptor new];
-            pipelineDescriptor.computeFunctionDescriptor =
-                    functions.getMetal4FunctionDescriptor(ShaderStage::COMPUTE);
-            id<MTL4Compiler> compiler = mContext->metal4Compiler;
-            FILAMENT_CHECK_POSTCONDITION(compiler && pipelineDescriptor.computeFunctionDescriptor);
-            id<MTLComputePipelineState> pipeline =
-                    [compiler newComputePipelineStateWithDescriptor:pipelineDescriptor
-                                                compilerTaskOptions:nil error:&error];
-            FILAMENT_CHECK_POSTCONDITION(pipeline)
-                    << "Could not create compute pipeline: "
-                    << (error ? error.localizedDescription.UTF8String : "unknown error");
-            const MTLSize threadsPerThreadgroup =
-                    getComputeThreadgroupSize(mtlProgram, mContext->device, pipeline);
-            MTL4ArgumentTableDescriptor* descriptor = [MTL4ArgumentTableDescriptor new];
-            descriptor.maxBufferBindCount = 31;
-            descriptor.initializeBindings = YES;
-            id<MTL4ArgumentTable> table =
-                    [mContext->device newArgumentTableWithDescriptor:descriptor error:&error];
-            id<MTL4CommandQueue> queue = mContext->hybridQueue;
-            Metal4CommandBatch batch(mContext->device, queue);
-            FILAMENT_CHECK_POSTCONDITION(batch && table && batch.retainObject(table) &&
-                    batch.retainObject(pipeline));
-
-            for (size_t i = 0; i < MAX_DESCRIPTOR_SET_COUNT; ++i) {
-                auto* set = mContext->currentDescriptorSets[i];
-                if (!set) {
-                    continue;
-                }
-                id<MTLBuffer> argumentBuffer = set->finalizeAndGetBuffer(this, ShaderStage::COMPUTE);
-                if (!argumentBuffer) {
-                    continue;
-                }
-                FILAMENT_CHECK_POSTCONDITION(batch.addAllocation(argumentBuffer));
-                [table setAddress:argumentBuffer.gpuAddress atIndex:DESCRIPTOR_SET_BINDING_START + i];
-                FILAMENT_CHECK_POSTCONDITION(batch.addAllocation(mContext->emptyBuffer));
-                for (const auto& [binding, resource] : set->buffers) {
-                    (void) binding;
-                    FILAMENT_CHECK_PRECONDITION(resource.buffer &&
-                            (resource.buffer.storageMode == MTLStorageModeShared ||
-                                    resource.buffer.storageMode == MTLStorageModePrivate));
-                    FILAMENT_CHECK_POSTCONDITION(batch.addAllocation(resource.buffer));
-                }
-                for (const auto& [binding, resource] : set->textures) {
-                    (void) binding;
-                    FILAMENT_CHECK_PRECONDITION(resource.texture &&
-                            (resource.texture.storageMode == MTLStorageModeShared ||
-                                    resource.texture.storageMode == MTLStorageModePrivate));
-                    FILAMENT_CHECK_POSTCONDITION(batch.addAllocation(resource.texture));
-                    SamplerState samplerState { .samplerParams = resource.sampler };
-                    FILAMENT_CHECK_POSTCONDITION(batch.retainObject(
-                            mContext->samplerStateCache.getOrCreateState(samplerState)));
-                }
-                for (const auto& image : set->externalImages) {
-                    FILAMENT_CHECK_POSTCONDITION(batch.retainSharedObject(image));
-                }
-                FILAMENT_CHECK_POSTCONDITION(batch.addAllocation(getOrCreateEmptyTexture(mContext)));
-                FILAMENT_CHECK_POSTCONDITION(batch.retainObject(
-                        mContext->samplerStateCache.getOrCreateState({})));
-            }
-            const auto [offsetCount, offsets] = mContext->dynamicOffsets.getOffsets();
-            if (offsetCount) {
-                id<MTLBuffer> offsetBuffer = [mContext->device newBufferWithBytes:offsets
-                        length:offsetCount * sizeof(uint32_t) options:MTLResourceStorageModeShared];
-                FILAMENT_CHECK_POSTCONDITION(offsetBuffer && batch.addAllocation(offsetBuffer));
-                [table setAddress:offsetBuffer.gpuAddress atIndex:DYNAMIC_OFFSET_BINDING];
-            }
-            const auto constants =
-                    mContext->currentPushConstants[size_t(ShaderStage::COMPUTE)].getWords();
-            if (!constants.empty()) {
-                id<MTLBuffer> constantBuffer = [mContext->device newBufferWithBytes:constants.data()
-                        length:constants.size() * sizeof(uint32_t) options:MTLResourceStorageModeShared];
-                FILAMENT_CHECK_POSTCONDITION(constantBuffer && batch.addAllocation(constantBuffer));
-                [table setAddress:constantBuffer.gpuAddress atIndex:PUSH_CONSTANT_BUFFER_INDEX];
-            }
-            id<MTL4ComputeCommandEncoder> encoder = [batch.getCommandBuffer() computeCommandEncoder];
-            FILAMENT_CHECK_POSTCONDITION(encoder);
-            [encoder setComputePipelineState:pipeline];
-            [encoder setArgumentTable:table];
-            [encoder dispatchThreadgroups:MTLSizeMake(workGroupCount.x, workGroupCount.y, workGroupCount.z)
-                    threadsPerThreadgroup:threadsPerThreadgroup];
-            [encoder endEncoding];
-            FILAMENT_CHECK_POSTCONDITION(submitMetal4HybridBatch(*mContext, batch, @"compute dispatch"));
-            return;
-        }
-    }
-#endif
-    id<MTLComputeCommandEncoder> computeEncoder =
-            [getPendingCommandBuffer(mContext) computeCommandEncoder];
-
     NSError* error = nil;
-    id<MTLComputePipelineState> computePipelineState =
-            [mContext->device newComputePipelineStateWithFunction:compute
-                                                            error:&error];
-    if (error) {
-        auto description = [error.localizedDescription cStringUsingEncoding:NSUTF8StringEncoding];
-        LOG(ERROR) << description;
+    MTL4ComputePipelineDescriptor* pipelineDescriptor = [MTL4ComputePipelineDescriptor new];
+    pipelineDescriptor.computeFunctionDescriptor =
+            functions.getMetal4FunctionDescriptor(ShaderStage::COMPUTE);
+    id<MTL4Compiler> compiler = mContext->metal4Compiler;
+    FILAMENT_CHECK_POSTCONDITION(compiler && pipelineDescriptor.computeFunctionDescriptor);
+    id<MTLComputePipelineState> pipeline =
+            [compiler newComputePipelineStateWithDescriptor:pipelineDescriptor
+                                        compilerTaskOptions:nil error:&error];
+    FILAMENT_CHECK_POSTCONDITION(pipeline)
+            << "Could not create compute pipeline: "
+            << (error ? error.localizedDescription.UTF8String : "unknown error");
+    const MTLSize threadsPerThreadgroup =
+            getComputeThreadgroupSize(mtlProgram, mContext->device, pipeline);
+    MTL4ArgumentTableDescriptor* descriptor = [MTL4ArgumentTableDescriptor new];
+    descriptor.maxBufferBindCount = 31;
+    descriptor.initializeBindings = YES;
+    id<MTL4ArgumentTable> table =
+            [mContext->device newArgumentTableWithDescriptor:descriptor error:&error];
+    id<MTL4CommandQueue> queue = mContext->metal4Queue;
+    Metal4CommandBatch batch(mContext->device, queue);
+    FILAMENT_CHECK_POSTCONDITION(batch && table && batch.retainObject(table) &&
+            batch.retainObject(pipeline));
+
+    for (size_t i = 0; i < MAX_DESCRIPTOR_SET_COUNT; ++i) {
+        auto* set = mContext->currentDescriptorSets[i];
+        if (!set) {
+            continue;
+        }
+        id<MTLBuffer> argumentBuffer = set->finalizeAndGetBuffer(this, ShaderStage::COMPUTE);
+        if (!argumentBuffer) {
+            continue;
+        }
+        FILAMENT_CHECK_POSTCONDITION(batch.addAllocation(argumentBuffer));
+        [table setAddress:argumentBuffer.gpuAddress atIndex:DESCRIPTOR_SET_BINDING_START + i];
+        FILAMENT_CHECK_POSTCONDITION(batch.addAllocation(mContext->emptyBuffer));
+        for (const auto& [binding, resource] : set->buffers) {
+            (void) binding;
+            FILAMENT_CHECK_PRECONDITION(resource.buffer &&
+                    (resource.buffer.storageMode == MTLStorageModeShared ||
+                            resource.buffer.storageMode == MTLStorageModePrivate));
+            FILAMENT_CHECK_POSTCONDITION(batch.addAllocation(resource.buffer));
+        }
+        for (const auto& [binding, resource] : set->textures) {
+            (void) binding;
+            FILAMENT_CHECK_PRECONDITION(resource.texture &&
+                    (resource.texture.storageMode == MTLStorageModeShared ||
+                            resource.texture.storageMode == MTLStorageModePrivate));
+            FILAMENT_CHECK_POSTCONDITION(batch.addAllocation(resource.texture));
+            SamplerState samplerState { .samplerParams = resource.sampler };
+            FILAMENT_CHECK_POSTCONDITION(batch.retainObject(
+                    mContext->samplerStateCache.getOrCreateState(samplerState)));
+        }
+        for (const auto& image : set->externalImages) {
+            FILAMENT_CHECK_POSTCONDITION(batch.retainSharedObject(image));
+        }
+        FILAMENT_CHECK_POSTCONDITION(batch.addAllocation(getOrCreateEmptyTexture(mContext)));
+        FILAMENT_CHECK_POSTCONDITION(batch.retainObject(
+                mContext->samplerStateCache.getOrCreateState({})));
     }
-    FILAMENT_CHECK_POSTCONDITION(computePipelineState != nil)
-            << "Unable to create Metal compute pipeline state.";
-
-    [computeEncoder setComputePipelineState:computePipelineState];
-
-    MTLSize threadgroupsPerGrid = MTLSizeMake(workGroupCount.x, workGroupCount.y, workGroupCount.z);
-    MTLSize threadsPerThreadgroup =
-            getComputeThreadgroupSize(mtlProgram, mContext->device, computePipelineState);
-    [computeEncoder dispatchThreadgroups:threadgroupsPerGrid
-                   threadsPerThreadgroup:threadsPerThreadgroup];
-
-    [computeEncoder endEncoding];
+    const auto [offsetCount, offsets] = mContext->dynamicOffsets.getOffsets();
+    if (offsetCount) {
+        id<MTLBuffer> offsetBuffer = [mContext->device newBufferWithBytes:offsets
+                length:offsetCount * sizeof(uint32_t) options:MTLResourceStorageModeShared];
+        FILAMENT_CHECK_POSTCONDITION(offsetBuffer && batch.addAllocation(offsetBuffer));
+        [table setAddress:offsetBuffer.gpuAddress atIndex:DYNAMIC_OFFSET_BINDING];
+    }
+    const auto constants =
+            mContext->currentPushConstants[size_t(ShaderStage::COMPUTE)].getWords();
+    if (!constants.empty()) {
+        id<MTLBuffer> constantBuffer = [mContext->device newBufferWithBytes:constants.data()
+                length:constants.size() * sizeof(uint32_t) options:MTLResourceStorageModeShared];
+        FILAMENT_CHECK_POSTCONDITION(constantBuffer && batch.addAllocation(constantBuffer));
+        [table setAddress:constantBuffer.gpuAddress atIndex:PUSH_CONSTANT_BUFFER_INDEX];
+    }
+    id<MTL4ComputeCommandEncoder> encoder = [batch.getCommandBuffer() computeCommandEncoder];
+    FILAMENT_CHECK_POSTCONDITION(encoder);
+    [encoder setComputePipelineState:pipeline];
+    [encoder setArgumentTable:table];
+    [encoder dispatchThreadgroups:MTLSizeMake(workGroupCount.x, workGroupCount.y, workGroupCount.z)
+            threadsPerThreadgroup:threadsPerThreadgroup];
+    [encoder endEncoding];
+    FILAMENT_CHECK_POSTCONDITION(submitMetal4Batch(*mContext, batch, @"compute dispatch"));
 }
 
 void MetalDriver::scissor(Viewport scissorBox) {
@@ -4023,40 +3526,25 @@ void MetalDriver::executeTickOps() noexcept {
 }
 
 void MetalDriver::executeAfterCurrentCommandBufferCompletes(utils::Invocable<void()>&& fn) noexcept {
-#if defined(__MAC_26_0) || defined(__IPHONE_26_0) || defined(__TVOS_26_0)
-    if (mContext->pureMetal4) {
-        if (@available(macOS 26.0, iOS 26.0, tvOS 26.0, *)) {
-            if (mContext->pendingMetal4BufferUploads) {
-                flushMetal4BufferUploads(*mContext);
-            }
-            auto timeline =
-                    std::static_pointer_cast<Metal4SubmissionTimeline>(mContext->metal4Timeline);
-            uint64_t value = timeline->lastSubmitted();
-            if (isInRenderPass(mContext)) {
-                FILAMENT_CHECK_POSTCONDITION(value < UINT64_MAX);
-                ++value; // the active render adapter will submit the next batch on endEncoding
-            }
-            mDeferredTasks.emplace_back(value, std::move(fn));
-            return;
-        }
+    if (mContext->pendingMetal4BufferUploads) {
+        flushMetal4BufferUploads(*mContext);
     }
-#endif
-    mDeferredTasks.emplace_back(mContext->pendingCommandBufferId, std::move(fn));
+    auto timeline =
+            std::static_pointer_cast<Metal4SubmissionTimeline>(mContext->metal4Timeline);
+    uint64_t value = timeline->lastSubmitted();
+    if (isInRenderPass(mContext)) {
+        FILAMENT_CHECK_POSTCONDITION(value < UINT64_MAX);
+        ++value; // the active render adapter will submit the next batch on endEncoding
+    }
+    mDeferredTasks.emplace_back(value, std::move(fn));
 }
 
 void MetalDriver::executeDeferredOps() noexcept {
     for (; !mDeferredTasks.empty(); mDeferredTasks.pop_front()) {
         const auto& task = mDeferredTasks.front();
-        bool completed = task.commandBufferId <= mContext->latestCompletedCommandBufferId;
-#if defined(__MAC_26_0) || defined(__IPHONE_26_0) || defined(__TVOS_26_0)
-        if (mContext->pureMetal4) {
-            if (@available(macOS 26.0, iOS 26.0, tvOS 26.0, *)) {
-                auto timeline =
-                        std::static_pointer_cast<Metal4SubmissionTimeline>(mContext->metal4Timeline);
-                completed = timeline->waitUntilCompleted(task.commandBufferId, 0);
-            }
-        }
-#endif
+        auto timeline = std::static_pointer_cast<Metal4SubmissionTimeline>(
+                mContext->metal4Timeline);
+        bool const completed = timeline->waitUntilCompleted(task.commandBufferId, 0);
         if (completed) {
             task.fn();
         } else {
@@ -4098,11 +3586,9 @@ void MetalDriver::copyToMemoryMappedBuffer(MemoryMappedBufferHandle mmbh, size_t
 void MetalDriver::queueCommandAsyncR(AsyncCallId jobId, utils::Invocable<void()>&& command,
         CallbackHandler* handler, AsyncCallback const callback, void* user) {
     assert_invariant(getJobQueue());
-#if defined(__MAC_26_0) || defined(__IPHONE_26_0) || defined(__TVOS_26_0)
     if (mContext->pendingMetal4BufferUploads) {
         submitPendingCommands(mContext);
     }
-#endif
     getJobQueue()->push(
             [command = std::move(command),
                     completion = AsyncCompletion(this, handler, callback, user)]() mutable {

@@ -26,11 +26,6 @@
 
 #include <vector>
 
-#if defined(__ANDROID__)
-#include <android/choreographer.h>
-#include <android/log.h>
-#endif
-
 namespace filament {
 
 // ------------------------------------------------------------------------------------------------
@@ -334,7 +329,7 @@ bool FFramePacer::hasGpuFallenBehind(FRenderer const* renderer) {
 }
 
 void FFramePacer::applyPresentationTime(FRenderer* renderer) const {
-    // In order for Android's SurfaceFlinger to latch the buffer reliably for our exact target VSYNC deadline,
+    // In order for the display compositor to latch the buffer reliably for our exact target VSYNC deadline,
     // the presentation timestamp given to `setPresentationTime` must fall well within the preceding refresh period.
     // We aim for the middle of the chosen timeline and the one that presents immediately before it.
     renderer->setPresentationTime(mAdjustedPresentation);
@@ -428,34 +423,5 @@ float FFramePacer::getSelectedFrameRate() const noexcept {
 bool FFramePacer::isExactFrameRateAchieved() const noexcept {
     return mExactFrameRateAchieved;
 }
-
-#if defined(__ANDROID__)
-std::vector<FramePacer::HardwareTimeline>& FramePacer::extractTimelines(
-        std::vector<HardwareTimeline>& out,
-        const AChoreographerFrameCallbackData* data) noexcept {
-    out.clear();
-
-    if (UTILS_UNLIKELY(data == nullptr)) {
-        return out;
-    }
-
-    if (__builtin_available(android 33, *)) {
-        size_t const count = AChoreographerFrameCallbackData_getFrameTimelinesLength(data);
-        out.reserve(count);
-
-        for (size_t i = 0; i < count; ++i) {
-            int64_t expectedNanos = AChoreographerFrameCallbackData_getFrameTimelineExpectedPresentationTimeNanos(data, i);
-            int64_t deadlineNanos = AChoreographerFrameCallbackData_getFrameTimelineDeadlineNanos(data, i);
-
-            HardwareTimeline timeline;
-            timeline.expectedPresentationTime = time_point_t(std::chrono::nanoseconds(expectedNanos));
-            timeline.deadline                 = time_point_t(std::chrono::nanoseconds(deadlineNanos));
-            out.push_back(timeline);
-        }
-    }
-
-    return out;
-}
-#endif
 
 } // namespace filament

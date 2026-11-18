@@ -63,24 +63,7 @@
 #    include <pthread.h>
 #endif
 
-#ifdef __ANDROID__
-    // see https://developer.android.com/topic/performance/threads#priority
-#    include <sys/time.h>
-#    include <sys/resource.h>
-#    include <unistd.h>
-#    ifndef ANDROID_PRIORITY_URGENT_DISPLAY
-#        define ANDROID_PRIORITY_URGENT_DISPLAY (-8)
-#    endif
-#    ifndef ANDROID_PRIORITY_DISPLAY
-#        define ANDROID_PRIORITY_DISPLAY (-4)
-#    endif
-#    ifndef ANDROID_PRIORITY_NORMAL
-#        define ANDROID_PRIORITY_NORMAL (0)
-#    endif
-#    ifndef ANDROID_PRIORITY_BACKGROUND
-#        define ANDROID_PRIORITY_BACKGROUND (10)
-#    endif
-#elif defined(__linux__)
+#if defined(__linux__)
 // There is no glibc wrapper for gettid on linux so we need to syscall it.
 #    include <unistd.h>
 #    include <sys/syscall.h>
@@ -121,31 +104,7 @@ void JobSystem::setThreadName(const char* threadName) noexcept {
 }
 
 void JobSystem::setThreadPriority(Priority const priority) noexcept {
-#ifdef __ANDROID__
-    int androidPriority = 0;
-    switch (priority) {
-        case Priority::BACKGROUND:
-            androidPriority = ANDROID_PRIORITY_BACKGROUND;
-            break;
-        case Priority::NORMAL:
-            androidPriority = ANDROID_PRIORITY_NORMAL;
-            break;
-        case Priority::DISPLAY:
-            androidPriority = ANDROID_PRIORITY_DISPLAY;
-            break;
-        case Priority::URGENT_DISPLAY:
-            androidPriority = ANDROID_PRIORITY_URGENT_DISPLAY;
-            break;
-    }
-    errno = 0;
-    UTILS_UNUSED_IN_RELEASE int error;
-    error = setpriority(PRIO_PROCESS, 0, androidPriority);
-#ifndef NDEBUG
-    if (UTILS_UNLIKELY(error)) {
-        slog.w << "setpriority failed: " << strerror(errno) << io::endl;
-    }
-#endif
-#elif defined(__APPLE__)
+#if defined(__APPLE__)
     qos_class_t qosClass = QOS_CLASS_DEFAULT;
     switch (priority) {
         case Priority::BACKGROUND:

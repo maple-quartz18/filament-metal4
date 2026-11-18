@@ -1,6 +1,6 @@
 # RenderDiff Test Configuration Specification (`FORMAT.md`)
 
-This document defines the schema for RenderDiff test suite configurations used across desktop Python runners ([`test/renderdiff/src/test_config.py`](test_config.py)) and the Android validation harness ([`android/samples/sample-render-validation`](../../android/samples/sample-render-validation)).
+This document defines the schema for RenderDiff test suite configurations used by the desktop Python runner.
 
 ---
 
@@ -11,7 +11,7 @@ A test configuration file is a JSON object with the following top-level fields:
 | Field | Type | Required? | Description |
 | :--- | :--- | :--- | :--- |
 | `name` | `string` | **Yes** | Identifier for the test suite (e.g. `"presubmit"`, `"SampleSuite"`). |
-| `renderers` / `backends` | `list[string]` | **Yes** | Target execution backends or platforms (e.g. `["desktop-opengl", "desktop-vulkan"]` on desktop, or `["opengl", "vulkan"]` on Android). |
+| `renderers` / `backends` | `list[string]` | **Yes** | Target desktop execution backends. |
 | `presets` | `list[Preset]` | Optional | List of reusable configurations inherited via `apply_presets`. |
 | `tests` | `list[Test]` | **Yes** | List of test definitions to execute. |
 

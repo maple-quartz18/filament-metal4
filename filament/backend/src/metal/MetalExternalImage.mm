@@ -70,7 +70,6 @@ ycbcrToRgb(texture2d<half, access::read>  inYTexture    [[texture(0)]],
 }
 )";
 
-#if defined(__MAC_26_0) || defined(__IPHONE_26_0) || defined(__TVOS_26_0)
 // CVMetalTexture must remain retained until all GPU work using its image is complete.
 struct Metal4CVPlaneLifetime {
     Metal4CVPlaneLifetime() = default;
@@ -134,10 +133,10 @@ static bool encodeMetal4ColorConversion(MetalContext& context,
     id<MTLTexture> y = CVMetalTextureGetTexture(lifetime->y);
     id<MTLTexture> cbcr = CVMetalTextureGetTexture(lifetime->cbcr);
     id<MTLComputePipelineState> pipeline = getMetal4ExternalImagePipeline(context);
-    if (!y || !cbcr || !output || !pipeline || !context.hybridQueue) {
+    if (!y || !cbcr || !output || !pipeline || !context.metal4Queue) {
         return false;
     }
-    id<MTL4CommandQueue> queue = context.hybridQueue;
+    id<MTL4CommandQueue> queue = context.metal4Queue;
     Metal4CommandBatch batch(context.device, queue);
     MTL4ArgumentTableDescriptor* descriptor = [MTL4ArgumentTableDescriptor new];
     descriptor.maxTextureBindCount = 3;
@@ -167,16 +166,15 @@ static bool encodeMetal4ColorConversion(MetalContext& context,
             (output.height + tgSize.height - 1) / tgSize.height, 1);
     [encoder dispatchThreadgroups:tgCount threadsPerThreadgroup:tgSize];
     [encoder endEncoding];
-    if (!submitMetal4HybridBatch(context, batch, @"CV YCbCr conversion")) {
+    if (!submitMetal4Batch(context, batch, @"CV YCbCr conversion")) {
         return false;
     }
-    if (!context.hybridExternalConversionLogged) {
+    if (!context.metal4ExternalConversionLogged) {
         LOG(INFO) << "Metal: submitted first Metal 4 CV YCbCr conversion.";
-        context.hybridExternalConversionLogged = true;
+        context.metal4ExternalConversionLogged = true;
     }
     return true;
 }
-#endif
 
 NSUInteger MetalExternalImage::getWidth() const noexcept {
     if (mImage) {
@@ -223,48 +221,17 @@ MetalExternalImage MetalExternalImage::createFromImage(
     }
 
     if (planeCount == 2) {
-#if defined(__MAC_26_0) || defined(__IPHONE_26_0) || defined(__TVOS_26_0)
-        if (context.hybridExternalImages) {
-            if (@available(macOS 26.0, iOS 26.0, tvOS 26.0, *)) {
-                auto lifetime = std::make_shared<Metal4CVPlaneLifetime>();
-                lifetime->image = CVPixelBufferRetain(image);
-                lifetime->y = createTextureFromImage(context, image, MTLPixelFormatR8Unorm, Y_PLANE);
-                lifetime->cbcr =
-                        createTextureFromImage(context, image, MTLPixelFormatRG8Unorm, CBCR_PLANE);
-                const NSUInteger width = CVPixelBufferGetWidthOfPlane(image, Y_PLANE);
-                const NSUInteger height = CVPixelBufferGetHeightOfPlane(image, Y_PLANE);
-                id<MTLTexture> rgbTexture = createRgbTexture(context.device, width, height, true);
-                FILAMENT_CHECK_POSTCONDITION(
-                        encodeMetal4ColorConversion(context, lifetime, rgbTexture))
-                        << "Could not submit Metal 4 CV YCbCr conversion.";
-                return MetalExternalImage { rgbTexture };
-            }
-        }
-#endif
-        CVPixelBufferRetain(image);
-
-        CVMetalTextureRef yPlane =
-                createTextureFromImage(context, image, MTLPixelFormatR8Unorm, Y_PLANE);
-        CVMetalTextureRef cbcrPlane =
+        auto lifetime = std::make_shared<Metal4CVPlaneLifetime>();
+        lifetime->image = CVPixelBufferRetain(image);
+        lifetime->y = createTextureFromImage(context, image, MTLPixelFormatR8Unorm, Y_PLANE);
+        lifetime->cbcr =
                 createTextureFromImage(context, image, MTLPixelFormatRG8Unorm, CBCR_PLANE);
-
-        // Get the size of luminance plane.
-        NSUInteger width = CVPixelBufferGetWidthOfPlane(image, Y_PLANE);
-        NSUInteger height = CVPixelBufferGetHeightOfPlane(image, Y_PLANE);
-
-        id<MTLTexture> rgbTexture = createRgbTexture(context.device, width, height, false);
-        id<MTLCommandBuffer> commandBuffer = encodeColorConversionPass(context,
-                CVMetalTextureGetTexture(yPlane),
-                CVMetalTextureGetTexture(cbcrPlane),
-                rgbTexture);
-
-        [commandBuffer addCompletedHandler:^(id <MTLCommandBuffer> o) {
-            CVBufferRelease(yPlane);
-            CVBufferRelease(cbcrPlane);
-            CVPixelBufferRelease(image);
-        }];
-
-        [commandBuffer commit];
+        const NSUInteger width = CVPixelBufferGetWidthOfPlane(image, Y_PLANE);
+        const NSUInteger height = CVPixelBufferGetHeightOfPlane(image, Y_PLANE);
+        id<MTLTexture> rgbTexture = createRgbTexture(context.device, width, height);
+        FILAMENT_CHECK_POSTCONDITION(
+                encodeMetal4ColorConversion(context, lifetime, rgbTexture))
+                << "Could not submit Metal 4 CV YCbCr conversion.";
         return MetalExternalImage { rgbTexture };
     }
 
@@ -346,16 +313,9 @@ CVMetalTextureRef MetalExternalImage::createTextureFromImage(MetalContext& conte
     FILAMENT_CHECK_POSTCONDITION(width > 0 && height > 0)
             << "Cannot create a CVMetalTexture with an empty image plane.";
 
-    NSDictionary* attributes = nil;
-#if defined(__MAC_26_0) || defined(__IPHONE_26_0) || defined(__TVOS_26_0)
-    if (context.hybridExternalImages) {
-        if (@available(macOS 26.0, iOS 26.0, tvOS 26.0, *)) {
-            attributes = @{
-                (__bridge NSString*) kCVMetalTextureStorageMode : @(MTLStorageModeShared)
-            };
-        }
-    }
-#endif
+    NSDictionary* attributes = @{
+        (__bridge NSString*) kCVMetalTextureStorageMode : @(MTLStorageModeShared)
+    };
 
     CVMetalTextureRef texture = nullptr;
     CVReturn result = CVMetalTextureCacheCreateTextureFromImage(kCFAllocatorDefault,
@@ -367,95 +327,34 @@ CVMetalTextureRef MetalExternalImage::createTextureFromImage(MetalContext& conte
                 << "Could not create a CVMetalTexture from CVPixelBuffer, CVReturn=" << result << ".";
     }
 
-#if defined(__MAC_26_0) || defined(__IPHONE_26_0) || defined(__TVOS_26_0)
-    if (context.hybridExternalImages) {
-        id<MTLTexture> mapped = CVMetalTextureGetTexture(texture);
-        if (!mapped || mapped.storageMode != MTLStorageModeShared) {
-            CVBufferRelease(texture);
-            FILAMENT_CHECK_POSTCONDITION(false)
-                    << "CoreVideo did not produce a shared Metal 4 CV texture.";
-        }
-        if (!context.hybridExternalTextureLogged) {
-            LOG(INFO) << "Metal: created first shared Metal 4-compatible CV texture.";
-            context.hybridExternalTextureLogged = true;
-        }
+    id<MTLTexture> mapped = CVMetalTextureGetTexture(texture);
+    if (!mapped || mapped.storageMode != MTLStorageModeShared) {
+        CVBufferRelease(texture);
+        FILAMENT_CHECK_POSTCONDITION(false)
+                << "CoreVideo did not produce a shared Metal 4 CV texture.";
     }
-#endif
+    if (!context.metal4ExternalTextureLogged) {
+        LOG(INFO) << "Metal: created first shared Metal 4-compatible CV texture.";
+        context.metal4ExternalTextureLogged = true;
+    }
 
     return texture;
 }
 
 void MetalExternalImage::shutdown(MetalContext& context) noexcept {
-    context.externalImageComputePipelineState = nil;
     context.externalImageMetal4ComputePipelineState = nil;
 }
 
 id<MTLTexture> MetalExternalImage::createRgbTexture(
-        id<MTLDevice> device, size_t width, size_t height, bool forMetal4) {
+        id<MTLDevice> device, size_t width, size_t height) {
     MTLTextureDescriptor *descriptor =
             [MTLTextureDescriptor texture2DDescriptorWithPixelFormat:MTLPixelFormatRGBA8Unorm
                                                                width:width
                                                               height:height
                                                            mipmapped:NO];
     descriptor.usage = MTLTextureUsageShaderWrite | MTLTextureUsageShaderRead;
-    if (forMetal4) {
-        descriptor.storageMode = MTLStorageModePrivate;
-    }
+    descriptor.storageMode = MTLStorageModePrivate;
     return [device newTextureWithDescriptor:descriptor];
-}
-
-void MetalExternalImage::ensureComputePipelineState(MetalContext& context) {
-    if (context.externalImageComputePipelineState != nil) {
-        return;
-    }
-
-    NSError* error = nil;
-
-    NSString* objcSource = [NSString stringWithCString:kernel
-                                              encoding:NSUTF8StringEncoding];
-    FILAMENT_CHECK_POSTCONDITION(objcSource != nil)
-            << "Unable to create NSString from kernel source.";
-    id<MTLLibrary> library = [context.device newLibraryWithSource:objcSource
-                                                          options:nil
-                                                            error:&error];
-    NSERROR_CHECK("Unable to compile Metal shading library.");
-
-    id<MTLFunction> kernelFunction = [library newFunctionWithName:@"ycbcrToRgb"];
-    FILAMENT_CHECK_POSTCONDITION(kernelFunction != nil)
-            << "Unable to create Metal function 'ycbcrToRgb'.";
-
-    context.externalImageComputePipelineState =
-            [context.device newComputePipelineStateWithFunction:kernelFunction error:&error];
-    NSERROR_CHECK("Unable to create Metal compute pipeline state.");
-}
-
-id<MTLCommandBuffer> MetalExternalImage::encodeColorConversionPass(MetalContext& context,
-        id<MTLTexture> inYPlane, id<MTLTexture> inCbCrTexture, id<MTLTexture> outTexture) {
-    ensureComputePipelineState(context);
-
-    id<MTLCommandBuffer> commandBuffer = [context.commandQueue commandBuffer];
-    commandBuffer.label = @"YCbCr to RGB conversion";
-
-    id<MTLComputeCommandEncoder> computeEncoder = [commandBuffer computeCommandEncoder];
-
-    FILAMENT_CHECK_POSTCONDITION(context.externalImageComputePipelineState != nil)
-            << "Metal compute pipeline state is nil.";
-    [computeEncoder setComputePipelineState:context.externalImageComputePipelineState];
-    [computeEncoder setTexture:inYPlane atIndex:0];
-    [computeEncoder setTexture:inCbCrTexture atIndex:1];
-    [computeEncoder setTexture:outTexture atIndex:2];
-
-    MTLSize tgSize = MTLSizeMake(16, 16, 1);
-    MTLSize tgCount;
-    tgCount.width = (outTexture.width  + tgSize.width -  1) / tgSize.width;
-    tgCount.height = (outTexture.height + tgSize.height - 1) / tgSize.height;
-    tgCount.depth = 1;
-
-    [computeEncoder dispatchThreadgroups:tgCount threadsPerThreadgroup:tgSize];
-
-    [computeEncoder endEncoding];
-
-    return commandBuffer;
 }
 
 void MetalExternalImage::assertWritableImage(CVPixelBufferRef image) {

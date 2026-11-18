@@ -25,14 +25,6 @@ struct MetalDevice {
     id<MTLDevice> device;
 };
 
-struct MetalCommandQueue {
-    id<MTLCommandQueue> commandQueue;
-};
-
-struct MetalCommandBuffer {
-    id<MTLCommandBuffer> commandBuffer;
-};
-
 } // namespace filament::backend
 
 #endif // TNT_FILAMENT_BACKEND_PRIVATE_PLATFORMMETAL_OBJC_H

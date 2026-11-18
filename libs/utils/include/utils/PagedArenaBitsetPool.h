@@ -30,7 +30,7 @@ namespace utils {
  *
  * @details
  * Frequently allocating and freeing temporary PagedArenaBitsets inside engine hot loops causes
- * heavy L2/L3 cache misses and allocator overhead due to randomized heap placements on Android.
+ * heavy cache misses and allocator overhead due to randomized heap placements.
  * This pool acts as a thread-local/thread-isolated high-water mark allocator.
  *
  * Outstanding allocations are checked out as move-only ScopedBitset RAII wrappers, which are

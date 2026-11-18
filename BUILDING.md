@@ -18,8 +18,7 @@ cmake -S . -B out/cmake-debug -G Ninja \
   -DFILAMENT_BUILD_TESTING=ON \
   -DFILAMENT_SUPPORTS_METAL=ON \
   -DFILAMENT_SUPPORTS_OPENGL=OFF \
-  -DFILAMENT_SUPPORTS_VULKAN=OFF \
-  -DFILAMENT_SUPPORTS_WEBGPU=OFF
+  -DFILAMENT_SUPPORTS_VULKAN=OFF
 ```
 
 ## 构建
@@ -38,15 +37,35 @@ ninja -C out/cmake-debug test_filament
 
 ## Metal4 运行
 
-严格 Metal4 路径：
+Metal 4 是唯一后端路径，无需环境变量。运行需要 macOS 26 或更高版本，
+以及支持 Metal 4 的 Apple GPU。
 
 ```bash
-FILAMENT_METAL4_PURE=1 \
-  ./out/cmake-debug/filament/test/test_filament
+./out/cmake-debug/filament/test/test_filament
 ```
 
 该路径使用 `MTL4CommandQueue`、`MTL4CommandBuffer`、`MTL4ArgumentTable`
 和 `MTL4Compiler`。
+
+## macOS 原生窗口运行
+
+桌面 sample 使用 AppKit 原生窗口，不依赖 SDL。`filamentapp` 通过
+`NSApplication`、`NSWindow`、`NSView` 和 `CAMetalLayer` 创建窗口，并使用标准
+AppKit event loop 驱动 Metal 4 渲染。
+
+```bash
+./out/cmake-debug/samples/hellotriangle
+```
+
+窗口关闭按钮和应用菜单中的 `Quit hellotriangle` 会结束 AppKit event loop。
+无窗口测试显式使用：
+
+```bash
+./out/cmake-debug/filament/test/test_filament
+```
+
+窗口 resize 会按 backing scale factor 更新 `CAMetalLayer.drawableSize`，因此
+Retina 窗口的逻辑尺寸和 drawable 像素尺寸可能不同。
 
 ## Shader 验证
 

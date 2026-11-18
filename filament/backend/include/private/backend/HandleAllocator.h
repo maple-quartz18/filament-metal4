@@ -48,7 +48,6 @@
 #endif
 #define HandleAllocatorVK   HandleAllocator<64, 160, 312>    // ~1820 / pool / MiB
 #define HandleAllocatorMTL  HandleAllocator<32,  64, 552>    // ~1660 / pool / MiB
-// TODO WebGPU examine right size of handles
 #define HandleAllocatorWGPU HandleAllocator<64, 160, 552>    // ~1820 / pool / MiB
 
 namespace filament::backend {
@@ -341,7 +340,7 @@ private:
     template<typename D>
     HandleBase::HandleId allocateHandle() {
         // getAlignment() is alignof(std::max_align_t), which is 16 on some targets (e.g. x86-64,
-        // Android arm64) and 8 on others (e.g. armv7, Apple arm64, MSVC), so a 16-byte aligned
+        // Some architectures use 16-byte alignment while others use 8-byte alignment, so a
         // type is only caught when building for the latter.
         static_assert(alignof(D) <= Allocator::getAlignment(),
                 "handle pools don't support over-aligned types");

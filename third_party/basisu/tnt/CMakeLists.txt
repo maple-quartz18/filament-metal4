@@ -110,7 +110,7 @@ if (IS_HOST_PLATFORM)
     endif()
     install(TARGETS basisu DESTINATION bin)
 
-    if (NOT MSVC AND NOT ANDROID)
+    if (NOT MSVC)
        target_link_libraries(basisu m pthread)
     endif()
 endif()
