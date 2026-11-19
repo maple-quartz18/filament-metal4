@@ -5,9 +5,7 @@
 
 #include <stdlib.h>
 #include <stdio.h>
-#ifndef __wasi__
 #include <setjmp.h>
-#endif
 #include <assert.h>
 #include <stdint.h>
 

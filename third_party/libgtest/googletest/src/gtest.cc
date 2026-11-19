@@ -136,9 +136,7 @@
 #endif  // GTEST_OS_WINDOWS
 
 #ifdef GTEST_OS_MAC
-#ifndef GTEST_OS_IOS
 #include <crt_externs.h>
-#endif
 #endif
 
 #ifdef GTEST_HAS_ABSL
@@ -2206,10 +2204,10 @@ bool String::CaseInsensitiveWideCStringEquals(const wchar_t* lhs,
 
 #ifdef GTEST_OS_WINDOWS
   return _wcsicmp(lhs, rhs) == 0;
-#elif defined(GTEST_OS_LINUX) && !defined(GTEST_OS_LINUX_ANDROID)
+#elif defined(GTEST_OS_LINUX)
   return wcscasecmp(lhs, rhs) == 0;
 #else
-  // Android, Mac OS X and Cygwin don't define wcscasecmp.
+  // Mac OS X and Cygwin don't define wcscasecmp.
   // Other unknown OSes may not define it either.
   wint_t left, right;
   do {
@@ -6914,11 +6912,9 @@ void ParseGoogleTestFlagsOnly(int* argc, char** argv) {
   // *_NSGetArgv() == argv
   // Only applicable to char** version of argv
 #ifdef GTEST_OS_MAC
-#ifndef GTEST_OS_IOS
   if (*_NSGetArgv() == argv) {
     *_NSGetArgc() = *argc;
   }
-#endif
 #endif
 }
 void ParseGoogleTestFlagsOnly(int* argc, wchar_t** argv) {

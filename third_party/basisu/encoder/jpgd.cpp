@@ -25,10 +25,6 @@
 // v2.00, March 20, 2020: Fuzzed with zzuf and afl. Fixed several issues, converted most assert()'s to run-time checks. Added chroma upsampling. Removed freq. domain upsampling. gcc/clang warnings.
 //
 
-#if defined(__wasi__)
-#pragma message("__wasi__ defined in jpgd.cpp: note if a decode error occurs, the app will exit because wasi doesn't support longjmp yet.")
-#endif
-
 #include "jpgd.h"
 #include <string.h>
 #include <algorithm>
