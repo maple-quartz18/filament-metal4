@@ -19,9 +19,7 @@
 
 using namespace basist;
 
-#ifndef __EMSCRIPTEN__
-	#define BASISU_MULTITHREADED_INIT (0)
-#endif
+#define BASISU_MULTITHREADED_INIT (0)
 
 namespace basisu
 {
@@ -6371,4 +6369,3 @@ bool refine_endpoints(
 }
 
 } // namespace basisu
-
