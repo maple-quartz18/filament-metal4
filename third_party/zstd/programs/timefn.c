@@ -91,7 +91,7 @@ UTIL_time_t UTIL_getTime(void)
  * However, some versions of Android manage to simultaneously define TIME_UTC
  * and lack timespec_get() support... */
 #elif (defined (__STDC_VERSION__) && (__STDC_VERSION__ >= 201112L) /* C11 */) \
-    && defined(TIME_UTC) && !defined(__ANDROID__)
+     && defined(TIME_UTC)
 
 #include <stdlib.h>   /* abort */
 #include <stdio.h>    /* perror */
