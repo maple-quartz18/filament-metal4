@@ -31,7 +31,7 @@ using namespace filament;
 // This will re-compile the test material with the current version of matc.
 // To verify, rebuild and re-run test_material_parser (this test suite).
 TEST(MaterialParser, Parse) {
-    MaterialParser parser({ backend::ShaderLanguage::ESSL3 },
+    MaterialParser parser({ backend::ShaderLanguage::METAL_LIBRARY, backend::ShaderLanguage::MSL },
             FILAMENT_TEST_RESOURCES_TEST_MATERIAL_DATA, FILAMENT_TEST_RESOURCES_TEST_MATERIAL_SIZE);
     MaterialParser::ParseResult materialOk = parser.parse();
 
@@ -161,7 +161,7 @@ TEST(MaterialParser, AcceptSingleDynamicOffsetDescriptorSetLayout) {
 }
 
 TEST(MaterialParser, TestMaterialDescriptorSetLayoutIsValid) {
-    MaterialParser parser({ backend::ShaderLanguage::ESSL3 },
+    MaterialParser parser({ backend::ShaderLanguage::METAL_LIBRARY, backend::ShaderLanguage::MSL },
             FILAMENT_TEST_RESOURCES_TEST_MATERIAL_DATA, FILAMENT_TEST_RESOURCES_TEST_MATERIAL_SIZE);
     ASSERT_EQ(parser.parse(), MaterialParser::ParseResult::SUCCESS);
 
@@ -189,7 +189,8 @@ TEST(MaterialParser, RejectOutOfRangeCustomBlendFunction) {
     // 11 is the first value past SRC_ALPHA_SATURATE, 15 is the largest that fits 4 bits.
     for (uint32_t const blendFunctions : { 0x0000000Bu, 0x0F0F0F0Fu }) {
         std::vector<uint8_t> const package = makeBlendFunctionPackage(blendFunctions);
-        MaterialParser parser({ backend::ShaderLanguage::ESSL3 }, package.data(), package.size());
+        MaterialParser parser({ backend::ShaderLanguage::METAL_LIBRARY, backend::ShaderLanguage::MSL },
+                package.data(), package.size());
         // No shader chunks, but the chunk container is still parsed.
         EXPECT_EQ(parser.parse(), MaterialParser::ParseResult::ERROR_MISSING_BACKEND);
 
@@ -200,7 +201,8 @@ TEST(MaterialParser, RejectOutOfRangeCustomBlendFunction) {
 
 TEST(MaterialParser, AcceptValidCustomBlendFunction) {
     std::vector<uint8_t> const package = makeBlendFunctionPackage(0x0A070601);
-    MaterialParser parser({ backend::ShaderLanguage::ESSL3 }, package.data(), package.size());
+        MaterialParser parser({ backend::ShaderLanguage::METAL_LIBRARY, backend::ShaderLanguage::MSL },
+                package.data(), package.size());
     EXPECT_EQ(parser.parse(), MaterialParser::ParseResult::ERROR_MISSING_BACKEND);
 
     std::array<backend::BlendFunction, 4> functions{};

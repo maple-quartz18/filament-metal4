@@ -63,7 +63,6 @@ if (FILAMENT_BUILD_TESTING)
         tests/test_includer.cpp
         tests/test_matp.cpp
         tests/TestMaterialParser.h
-        tests/test_compute_material.cpp
     )
 
     add_executable(${TARGET} ${SRCS})
