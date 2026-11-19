@@ -70,10 +70,6 @@
 #define GTEST_OS_OS2 1
 #elif defined __APPLE__
 #define GTEST_OS_MAC 1
-#include <TargetConditionals.h>
-#if TARGET_OS_IPHONE
-#define GTEST_OS_IOS 1
-#endif
 #elif defined __DragonFly__
 #define GTEST_OS_DRAGONFLY 1
 #elif defined __FreeBSD__
@@ -86,9 +82,6 @@
 #define GTEST_OS_GNU_KFREEBSD 1
 #elif defined __linux__
 #define GTEST_OS_LINUX 1
-#if defined __ANDROID__
-#define GTEST_OS_LINUX_ANDROID 1
-#endif
 #elif defined __MVS__
 #define GTEST_OS_ZOS 1
 #elif defined(__sun) && defined(__SVR4)

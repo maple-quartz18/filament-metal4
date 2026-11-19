@@ -1,10 +1,3 @@
-option(FILAMENT_USE_EXTERNAL_GTEST "Use find_package to locate an external gtest dependency" OFF)
-
-if (FILAMENT_USE_EXTERNAL_GTEST)
-  find_package(gtest CONFIG QUIET)
-  return()
-endif()
-
 cmake_minimum_required(VERSION 3.19)
 project(gtest)
 
@@ -35,12 +28,6 @@ include_directories(
 
 # we're building a library
 add_library(${TARGET} STATIC ${SRCS})
-
-if (LINUX)
-    set(THREADS_PREFER_PTHREAD_FLAG ON)
-    find_package(Threads REQUIRED)
-    target_link_libraries(${TARGET} Threads::Threads)
-endif()
 
 
 # specify where the public headers of this library are
