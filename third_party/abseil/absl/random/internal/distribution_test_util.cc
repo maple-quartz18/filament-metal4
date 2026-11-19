@@ -29,11 +29,6 @@ ABSL_NAMESPACE_BEGIN
 namespace random_internal {
 namespace {
 
-#if defined(__EMSCRIPTEN__)
-// Workaround __EMSCRIPTEN__ error: llvm_fma_f64 not found.
-inline double fma(double x, double y, double z) { return (x * y) + z; }
-#endif
-
 }  // namespace
 
 DistributionMoments ComputeDistributionMoments(
@@ -108,9 +103,7 @@ double beta(double p, double q) {
 // Approximation to inverse of the Error Function in double precision.
 // (http://people.maths.ox.ac.uk/gilesm/files/gems_erfinv.pdf)
 double erfinv(double x) {
-#if !defined(__EMSCRIPTEN__)
   using std::fma;
-#endif
 
   double w = 0.0;
   double p = 0.0;

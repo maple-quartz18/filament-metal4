@@ -23,17 +23,10 @@ ABSL_NAMESPACE_BEGIN
 namespace random_internal {
 namespace {
 
-#if defined(__EMSCRIPTEN__)
-// Workaround __EMSCRIPTEN__ error: llvm_fma_f64 not found.
-inline double fma(double x, double y, double z) { return (x * y) + z; }
-#endif
-
 // Use Horner's method to evaluate a polynomial.
 template <typename T, unsigned N>
 inline T EvaluatePolynomial(T x, const T (&poly)[N]) {
-#if !defined(__EMSCRIPTEN__)
   using std::fma;
-#endif
   T p = poly[N - 1];
   for (unsigned i = 2; i <= N; i++) {
     p = fma(p, x, poly[N - i]);
