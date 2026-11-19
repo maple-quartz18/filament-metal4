@@ -1,9 +1,6 @@
 # Filament
 
-[![Linux Build Status](https://github.com/google/filament/actions/workflows/status-linux.yml/badge.svg)](https://github.com/google/filament/actions/workflows/status-linux.yml)
 [![macOS Build Status](https://github.com/google/filament/actions/workflows/status-macos.yml/badge.svg)](https://github.com/google/filament/actions/workflows/status-macos.yml)
-[![Windows Build Status](https://github.com/google/filament/actions/workflows/status-windows.yml/badge.svg)](https://github.com/google/filament/actions/workflows/status-windows.yml)
-[![Web Build Status](https://github.com/google/filament/actions/workflows/status-web.yml/badge.svg)](https://github.com/google/filament/actions/workflows/status-web.yml)
 
 Filament is a real-time physically based rendering engine for macOS with a Metal 4 backend.
 
@@ -282,7 +279,6 @@ and tools.
   - `resgen`                  Aggregates binary blobs into embeddable resources
   - `roughness-prefilter`:    Pre-filters a roughness map from a normal map to reduce aliasing
   - `specular-color`:         Computes the specular color of conductors based on spectral data
-- `web`:                      JavaScript bindings, documentation, and samples
 
 ## License
 

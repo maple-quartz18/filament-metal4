@@ -22,7 +22,7 @@ To completely reset the build environment and remove all compiled artifacts, cac
 For active development, local debugging, and interactive testing, compile the desktop target with debug symbols and no optimizations:
 
 ```bash
-./build.sh -ip desktop debug
+./build.sh -i desktop debug
 ```
 
 ## 3. Compiling Desktop Release Build
@@ -30,7 +30,7 @@ For active development, local debugging, and interactive testing, compile the de
 For performance analysis, optimizations, profiling, and running local benchmarks on desktop systems, compile the release build:
 
 ```bash
-./build.sh -ip desktop release
+./build.sh -i desktop release
 ```
 
 ## 4. Incremental Builds with Ninja
@@ -60,4 +60,4 @@ ninja -C out/prebuilt-tools-release matc resgen
 ninja -C out/cmake-debug <target>
 ```
 
-`./build.sh -ip desktop debug` performs both steps automatically, so prefer it when in doubt.
+`./build.sh -i desktop debug` performs both steps automatically, so prefer it when in doubt.

@@ -437,6 +437,9 @@ for arg; do
         ISSUE_RELEASE_BUILD=true
     elif [[ $(echo "${arg}" | tr '[:upper:]' '[:lower:]') == "debug" ]]; then
         ISSUE_DEBUG_BUILD=true
+    elif [[ $(echo "${arg}" | tr '[:upper:]' '[:lower:]') == "desktop" ]]; then
+        # Keep accepting the legacy platform selector; desktop is the only supported build.
+        :
     else
         BUILD_CUSTOM_TARGETS="${BUILD_CUSTOM_TARGETS} ${arg}"
     fi

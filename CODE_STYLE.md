@@ -1,7 +1,6 @@
 # Filament Code style and Formatting
 
-Filament largely uses Android's code style, which is significantly different from the
-Google code style and is derived from the Java code style, but not quite.
+Filament uses its own C++ code style, documented below.
 
 The guiding principles of the filament code style and code formatting can be resumed as:
 - no nonsense
@@ -112,7 +111,7 @@ private:
 
 ```c++
 /*
- * Copyright (C) 2018 The Android Open Source Project
+ * Copyright (C) 2018 Filament contributors
  *
  * Licensed under the Apache License, Version 2.0 (the "License");
  * you may not use this file except in compliance with the License.
@@ -156,7 +155,7 @@ To maximize readability for local quoted includes:
 
 ```c++
 /*
- * Copyright (C) 2018 The Android Open Source Project
+ * Copyright (C) 2018 Filament contributors
  *
  * Licensed under the Apache License, Version 2.0 (the "License");
  * you may not use this file except in compliance with the License.
