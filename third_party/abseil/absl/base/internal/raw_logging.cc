@@ -21,10 +21,6 @@
 #include <cstring>
 #include <string>
 
-#ifdef __EMSCRIPTEN__
-#include <emscripten/console.h>
-#endif
-
 #include "absl/base/attributes.h"
 #include "absl/base/config.h"
 #include "absl/base/internal/atomic_hook.h"
@@ -44,7 +40,7 @@
 #if defined(__linux__) || defined(__APPLE__) || defined(__FreeBSD__) || \
     defined(__hexagon__) || defined(__Fuchsia__) ||                     \
     defined(__native_client__) || defined(__OpenBSD__) ||               \
-    defined(__EMSCRIPTEN__) || defined(__ASYLO__)
+    defined(__ASYLO__)
 
 #include <unistd.h>
 
@@ -57,7 +53,7 @@
 // ABSL_HAVE_SYSCALL_WRITE is defined when the platform provides the syscall
 //   syscall(SYS_write, /*int*/ fd, /*char* */ buf, /*size_t*/ len);
 // for low level operations that want to avoid libc.
-#if (defined(__linux__) || defined(__FreeBSD__)) && !defined(__ANDROID__)
+#if defined(__linux__) || defined(__FreeBSD__)
 #include <sys/syscall.h>
 #define ABSL_HAVE_SYSCALL_WRITE 1
 #define ABSL_LOW_LEVEL_WRITE_SUPPORTED 1
@@ -206,31 +202,7 @@ void DefaultInternalLog(absl::LogSeverity severity, const char* file, int line,
 void AsyncSignalSafeWriteError(const char* s, size_t len) {
   if (!len) return;
   absl::base_internal::ErrnoSaver errno_saver;
-#if defined(__EMSCRIPTEN__)
-  // In WebAssembly, bypass filesystem emulation via fwrite.
-  if (s[len - 1] == '\n') {
-    // Skip a trailing newline character as emscripten_errn adds one itself.
-    len--;
-  }
-  // emscripten_errn was introduced in 3.1.41 but broken in standalone mode
-  // until 3.1.43.
-#if ABSL_INTERNAL_EMSCRIPTEN_VERSION >= 3001043
-  emscripten_errn(s, len);
-#else
-  char buf[kLogBufSize];
-  if (len >= kLogBufSize) {
-    len = kLogBufSize - 1;
-    constexpr size_t trunc_len = sizeof(kTruncated) - 2;
-    memcpy(buf + len - trunc_len, kTruncated, trunc_len);
-    buf[len] = '\0';
-    len -= trunc_len;
-  } else {
-    buf[len] = '\0';
-  }
-  memcpy(buf, s, len);
-  _emscripten_err(buf);
-#endif
-#elif defined(ABSL_HAVE_SYSCALL_WRITE)
+#if defined(ABSL_HAVE_SYSCALL_WRITE)
   // We prefer calling write via `syscall` to minimize the risk of libc doing
   // something "helpful".
   syscall(SYS_write, STDERR_FILENO, s, len);
