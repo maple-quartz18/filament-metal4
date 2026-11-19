@@ -9,10 +9,6 @@
 #include <stdlib.h>
 #include <string.h>
 
-#ifdef __wasi__
-#include <unistd.h>
-#endif
-
 #include "../src/meshoptimizer.h"
 
 std::string getVersion()
@@ -984,9 +980,6 @@ int gltfpack(const char* input, const char* output, const char* report, Settings
 	if (data->images_count && settings.texture_ktx2)
 	{
 		fprintf(stderr, "Error: gltfpack was built without BasisU support, texture compression is not available\n");
-#ifdef __wasi__
-		fprintf(stderr, "Note: node.js builds do not support BasisU due to lack of platform features; download a native build from https://github.com/zeux/meshoptimizer/releases\n");
-#endif
 		return 3;
 	}
 #endif
@@ -1160,9 +1153,7 @@ unsigned int textureMask(const char* arg)
 
 int main(int argc, char** argv)
 {
-#ifndef __wasi__
 	setlocale(LC_ALL, "C"); // disable locale specific convention for number parsing/printing
-#endif
 
 	meshopt_encodeIndexVersion(1);
 
@@ -1524,14 +1515,3 @@ int main(int argc, char** argv)
 
 	return gltfpack(input, output, report, settings);
 }
-
-#ifdef __wasi__
-extern "C" int pack(int argc, char** argv)
-{
-	chdir("/gltfpack-$pwd");
-
-	int result = main(argc, argv);
-	fflush(NULL);
-	return result;
-}
-#endif

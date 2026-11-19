@@ -42,9 +42,6 @@
 #endif
 
 // When targeting Wasm SIMD we can't use runtime cpuid checks so we unconditionally enable SIMD
-#if defined(__wasm_simd128__)
-#define SIMD_WASM
-#endif
 
 #ifndef SIMD_TARGET
 #define SIMD_TARGET
@@ -82,21 +79,7 @@
 #endif
 #endif
 
-#ifdef SIMD_WASM
-#undef __DEPRECATED
-#pragma clang diagnostic ignored "-Wdeprecated-declarations"
-#include <wasm_simd128.h>
-#endif
 
-#ifdef SIMD_WASM
-#define wasmx_splat_v32x4(v, i) wasm_v32x4_shuffle(v, v, i, i, i, i)
-#define wasmx_unpacklo_v8x16(a, b) wasm_v8x16_shuffle(a, b, 0, 16, 1, 17, 2, 18, 3, 19, 4, 20, 5, 21, 6, 22, 7, 23)
-#define wasmx_unpackhi_v8x16(a, b) wasm_v8x16_shuffle(a, b, 8, 24, 9, 25, 10, 26, 11, 27, 12, 28, 13, 29, 14, 30, 15, 31)
-#define wasmx_unpacklo_v16x8(a, b) wasm_v16x8_shuffle(a, b, 0, 8, 1, 9, 2, 10, 3, 11)
-#define wasmx_unpackhi_v16x8(a, b) wasm_v16x8_shuffle(a, b, 4, 12, 5, 13, 6, 14, 7, 15)
-#define wasmx_unpacklo_v64x2(a, b) wasm_v64x2_shuffle(a, b, 0, 2)
-#define wasmx_unpackhi_v64x2(a, b) wasm_v64x2_shuffle(a, b, 1, 3)
-#endif
 
 namespace meshopt
 {
@@ -411,7 +394,7 @@ static const unsigned char* decodeVertexBlock(const unsigned char* data, const u
 }
 #endif
 
-#if defined(SIMD_SSE) || defined(SIMD_NEON) || defined(SIMD_WASM)
+#if defined(SIMD_SSE) || defined(SIMD_NEON)
 static unsigned char kDecodeBytesGroupShuffle[256][8];
 static unsigned char kDecodeBytesGroupCount[256];
 
@@ -746,108 +729,6 @@ static const unsigned char* decodeBytesGroupSimd(const unsigned char* data, unsi
 }
 #endif
 
-#ifdef SIMD_WASM
-SIMD_TARGET
-static v128_t decodeShuffleMask(unsigned char mask0, unsigned char mask1)
-{
-	v128_t sm0 = wasm_v128_load(&kDecodeBytesGroupShuffle[mask0]);
-	v128_t sm1 = wasm_v128_load(&kDecodeBytesGroupShuffle[mask1]);
-
-	v128_t sm1off = wasm_v128_load(&kDecodeBytesGroupCount[mask0]);
-	sm1off = wasm_v8x16_shuffle(sm1off, sm1off, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0);
-
-	v128_t sm1r = wasm_i8x16_add(sm1, sm1off);
-
-	return wasmx_unpacklo_v64x2(sm0, sm1r);
-}
-
-SIMD_TARGET
-static void wasmMoveMask(v128_t mask, unsigned char& mask0, unsigned char& mask1)
-{
-	// magic constant found using z3 SMT assuming mask has 8 groups of 0xff or 0x00
-	const uint64_t magic = 0x000103070f1f3f80ull;
-
-	mask0 = uint8_t((wasm_i64x2_extract_lane(mask, 0) * magic) >> 56);
-	mask1 = uint8_t((wasm_i64x2_extract_lane(mask, 1) * magic) >> 56);
-}
-
-SIMD_TARGET
-static const unsigned char* decodeBytesGroupSimd(const unsigned char* data, unsigned char* buffer, int bitslog2)
-{
-	unsigned char byte, enc, encv;
-	const unsigned char* data_var;
-
-	switch (bitslog2)
-	{
-	case 0:
-	{
-		v128_t result = wasm_i8x16_splat(0);
-
-		wasm_v128_store(buffer, result);
-
-		return data;
-	}
-
-	case 1:
-	{
-		v128_t sel2 = wasm_v128_load(data);
-		v128_t rest = wasm_v128_load(data + 4);
-
-		v128_t sel22 = wasmx_unpacklo_v8x16(wasm_i16x8_shr(sel2, 4), sel2);
-		v128_t sel2222 = wasmx_unpacklo_v8x16(wasm_i16x8_shr(sel22, 2), sel22);
-		v128_t sel = wasm_v128_and(sel2222, wasm_i8x16_splat(3));
-
-		v128_t mask = wasm_i8x16_eq(sel, wasm_i8x16_splat(3));
-
-		unsigned char mask0, mask1;
-		wasmMoveMask(mask, mask0, mask1);
-
-		v128_t shuf = decodeShuffleMask(mask0, mask1);
-
-		v128_t result = wasm_v128_bitselect(wasm_v8x16_swizzle(rest, shuf), sel, mask);
-
-		wasm_v128_store(buffer, result);
-
-		return data + 4 + kDecodeBytesGroupCount[mask0] + kDecodeBytesGroupCount[mask1];
-	}
-
-	case 2:
-	{
-		v128_t sel4 = wasm_v128_load(data);
-		v128_t rest = wasm_v128_load(data + 8);
-
-		v128_t sel44 = wasmx_unpacklo_v8x16(wasm_i16x8_shr(sel4, 4), sel4);
-		v128_t sel = wasm_v128_and(sel44, wasm_i8x16_splat(15));
-
-		v128_t mask = wasm_i8x16_eq(sel, wasm_i8x16_splat(15));
-
-		unsigned char mask0, mask1;
-		wasmMoveMask(mask, mask0, mask1);
-
-		v128_t shuf = decodeShuffleMask(mask0, mask1);
-
-		v128_t result = wasm_v128_bitselect(wasm_v8x16_swizzle(rest, shuf), sel, mask);
-
-		wasm_v128_store(buffer, result);
-
-		return data + 8 + kDecodeBytesGroupCount[mask0] + kDecodeBytesGroupCount[mask1];
-	}
-
-	case 3:
-	{
-		v128_t result = wasm_v128_load(data);
-
-		wasm_v128_store(buffer, result);
-
-		return data + 16;
-	}
-
-	default:
-		assert(!"Unexpected bit length"); // unreachable since bitslog2 is a 2-bit value
-		return data;
-	}
-}
-#endif
 
 #if defined(SIMD_SSE) || defined(SIMD_AVX)
 SIMD_TARGET
@@ -898,32 +779,8 @@ static uint8x16_t unzigzag8(uint8x16_t v)
 }
 #endif
 
-#ifdef SIMD_WASM
-SIMD_TARGET
-static void transpose8(v128_t& x0, v128_t& x1, v128_t& x2, v128_t& x3)
-{
-	v128_t t0 = wasmx_unpacklo_v8x16(x0, x1);
-	v128_t t1 = wasmx_unpackhi_v8x16(x0, x1);
-	v128_t t2 = wasmx_unpacklo_v8x16(x2, x3);
-	v128_t t3 = wasmx_unpackhi_v8x16(x2, x3);
 
-	x0 = wasmx_unpacklo_v16x8(t0, t2);
-	x1 = wasmx_unpackhi_v16x8(t0, t2);
-	x2 = wasmx_unpacklo_v16x8(t1, t3);
-	x3 = wasmx_unpackhi_v16x8(t1, t3);
-}
-
-SIMD_TARGET
-static v128_t unzigzag8(v128_t v)
-{
-	v128_t xl = wasm_i8x16_neg(wasm_v128_and(v, wasm_i8x16_splat(1)));
-	v128_t xr = wasm_u8x16_shr(v, 1);
-
-	return wasm_v128_xor(xl, xr);
-}
-#endif
-
-#if defined(SIMD_SSE) || defined(SIMD_AVX) || defined(SIMD_NEON) || defined(SIMD_WASM)
+#if defined(SIMD_SSE) || defined(SIMD_AVX) || defined(SIMD_NEON)
 SIMD_TARGET
 static const unsigned char* decodeBytesSimd(const unsigned char* data, const unsigned char* data_end, unsigned char* buffer, size_t buffer_size)
 {
@@ -1007,14 +864,6 @@ static const unsigned char* decodeVertexBlockSimd(const unsigned char* data, con
 #define SAVE(i) vst1_lane_u32(reinterpret_cast<uint32_t*>(savep), vreinterpret_u32_u8(t##i), 0), savep += vertex_size
 #endif
 
-#ifdef SIMD_WASM
-#define TEMP v128_t
-#define PREP() v128_t pi = wasm_v128_load(last_vertex + k)
-#define LOAD(i) v128_t r##i = wasm_v128_load(buffer + j + i * vertex_count_aligned)
-#define GRP4(i) t0 = wasmx_splat_v32x4(r##i, 0), t1 = wasmx_splat_v32x4(r##i, 1), t2 = wasmx_splat_v32x4(r##i, 2), t3 = wasmx_splat_v32x4(r##i, 3)
-#define FIXD(i) t##i = pi = wasm_i8x16_add(pi, t##i)
-#define SAVE(i) *reinterpret_cast<int*>(savep) = wasm_i32x4_extract_lane(t##i, 0), savep += vertex_size
-#endif
 
 		PREP();
 
@@ -1184,13 +1033,13 @@ int meshopt_decodeVertexBuffer(void* destination, size_t vertex_count, size_t ve
 
 #if defined(SIMD_SSE) && defined(SIMD_FALLBACK)
 	decode = (cpuid & (1 << 9)) ? decodeVertexBlockSimd : decodeVertexBlock;
-#elif defined(SIMD_SSE) || defined(SIMD_AVX) || defined(SIMD_NEON) || defined(SIMD_WASM)
+#elif defined(SIMD_SSE) || defined(SIMD_AVX) || defined(SIMD_NEON)
 	decode = decodeVertexBlockSimd;
 #else
 	decode = decodeVertexBlock;
 #endif
 
-#if defined(SIMD_SSE) || defined(SIMD_NEON) || defined(SIMD_WASM)
+#if defined(SIMD_SSE) || defined(SIMD_NEON)
 	assert(gDecodeBytesGroupInitialized);
 	(void)gDecodeBytesGroupInitialized;
 #endif
@@ -1241,6 +1090,5 @@ int meshopt_decodeVertexBuffer(void* destination, size_t vertex_count, size_t ve
 #undef SIMD_NEON
 #undef SIMD_SSE
 #undef SIMD_AVX
-#undef SIMD_WASM
 #undef SIMD_FALLBACK
 #undef SIMD_TARGET

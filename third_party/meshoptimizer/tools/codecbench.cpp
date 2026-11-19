@@ -7,14 +7,7 @@
 #include <string.h>
 #include <time.h>
 
-#ifdef __EMSCRIPTEN__
-#include <emscripten.h>
-
-double timestamp()
-{
-	return emscripten_get_now() * 1e-3;
-}
-#elif defined(_WIN32)
+#ifdef _WIN32
 struct LARGE_INTEGER
 {
 	__int64 QuadPart;

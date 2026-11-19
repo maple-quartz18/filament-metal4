@@ -43,14 +43,6 @@ void TempFile::create(const char* suffix)
 	path += "\\gltfpack-XXXXXX";
 	(void)_mktemp(&path[0]);
 	path += suffix;
-#elif defined(__wasi__)
-	static int id = 0;
-	char ids[16];
-	snprintf(ids, sizeof(ids), "%d", id++);
-
-	path = "gltfpack-temp-";
-	path += ids;
-	path += suffix;
 #else
 	path = "/tmp/gltfpack-XXXXXX";
 	path += suffix;

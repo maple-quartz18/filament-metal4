@@ -422,9 +422,6 @@ TEST(FormatTimeInMillisAsSecondsTest, FormatsNegativeNumber) {
   EXPECT_EQ("-1234567.89", FormatTimeInMillisAsSeconds(-1234567890));
 }
 
-// TODO: b/287046337 - In emscripten, local time zone modification is not
-// supported.
-#if !defined(__EMSCRIPTEN__)
 // Tests FormatEpochTimeInMillisAsIso8601().  The correctness of conversion
 // for particular dates below was verified in Python using
 // datetime.datetime.fromutctimestamp(<timestamp>/1000).
@@ -472,12 +469,6 @@ class FormatEpochTimeInMillisAsIso8601Test : public Test {
     tzset();
     GTEST_DISABLE_MSC_WARNINGS_POP_()
 #else
-#if defined(GTEST_OS_LINUX_ANDROID) && __ANDROID_API__ < 21
-    // Work around KitKat bug in tzset by setting "UTC" before setting "UTC+00".
-    // See https://github.com/android/ndk/issues/1604.
-    setenv("TZ", "UTC", 1);
-    tzset();
-#endif
     if (time_zone) {
       setenv(("TZ"), time_zone, 1);
     } else {
@@ -515,8 +506,6 @@ TEST_F(FormatEpochTimeInMillisAsIso8601Test, Prints24HourTime) {
 TEST_F(FormatEpochTimeInMillisAsIso8601Test, PrintsEpochStart) {
   EXPECT_EQ("1970-01-01T00:00:00.000", FormatEpochTimeInMillisAsIso8601(0));
 }
-
-#endif  // __EMSCRIPTEN__
 
 #ifdef __BORLANDC__
 // Silences warnings: "Condition is always true", "Unreachable code"
