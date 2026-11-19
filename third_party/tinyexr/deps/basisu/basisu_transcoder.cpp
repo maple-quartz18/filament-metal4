@@ -23581,7 +23581,7 @@ namespace basist
 
 		static BASISU_FORCE_INLINE int popcount32(uint32_t x) 
 		{
-#if defined(__EMSCRIPTEN__) || defined(__clang__) || defined(__GNUC__)
+#if defined(__clang__) || defined(__GNUC__)
 			return __builtin_popcount(x);
 #elif defined(_MSC_VER)
 			return __popcnt(x);
@@ -29764,7 +29764,7 @@ namespace bc7f
 
 	static int popcount32(uint32_t x)
 	{
-#if defined(__EMSCRIPTEN__) || defined(__clang__) || defined(__GNUC__)
+#if defined(__clang__) || defined(__GNUC__)
 		return __builtin_popcount(x);
 #elif defined(_MSC_VER)
 		return __popcnt(x);
@@ -41969,4 +41969,3 @@ bool basisu_lowlevel_xuastc_ldr_transcoder::transcode_image(
 }
 
 } // namespace basist
-

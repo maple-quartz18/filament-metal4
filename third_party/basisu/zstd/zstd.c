@@ -32,7 +32,7 @@
  * re-running without the "-x legacy/zstd_legacy.h" option (it excludes the
  * legacy support at the source level).
  *
- * Note: multithreading is enabled for all platforms apart from Emscripten.
+ * Note: multithreading is enabled for all supported platforms.
  */
 #define DEBUGLEVEL 0
 #define MEM_MODULE
@@ -43,9 +43,7 @@
 #undef  XXH_INLINE_ALL
 #define XXH_INLINE_ALL
 #define ZSTD_LEGACY_SUPPORT 0
-#ifndef __EMSCRIPTEN__
 #define ZSTD_MULTITHREAD
-#endif
 #define ZSTD_TRACE 0
 /* TODO: Can't amalgamate ASM function */
 #define ZSTD_DISABLE_ASM 1
@@ -87,7 +85,7 @@
  */
 #if defined(__linux) || defined(__linux__) || defined(linux) || defined(__gnu_linux__) || \
     defined(__CYGWIN__) || defined(__MSYS__)
-#if !defined(_GNU_SOURCE) && !defined(__ANDROID__) /* NDK doesn't ship qsort_r(). */
+#if !defined(_GNU_SOURCE)
 #define _GNU_SOURCE
 #endif
 #endif
@@ -7548,7 +7546,7 @@ static void* XXH_memcpy(void* dest, const void* src, size_t size)
 
 /* Specifically for NEON vectors which use the "w" constraint, on
  * Clang. */
-#if defined(__clang__) && defined(__ARM_ARCH) && !defined(__wasm__)
+#if defined(__clang__) && defined(__ARM_ARCH)
 #  define XXH_COMPILER_GUARD_CLANG_NEON(var) __asm__("" : "+w" (var))
 #else
 #  define XXH_COMPILER_GUARD_CLANG_NEON(var) ((void)0)
@@ -9454,7 +9452,7 @@ XXH_mult64to128(xxh_u64 lhs, xxh_u64 rhs)
      * In that case it is best to use the portable one.
      * https://github.com/Cyan4973/xxHash/issues/211#issuecomment-515575677
      */
-#if (defined(__GNUC__) || defined(__clang__)) && !defined(__wasm__) \
+#if (defined(__GNUC__) || defined(__clang__)) \
     && defined(__SIZEOF_INT128__) \
     || (defined(_INTEGRAL_MAX_BITS) && _INTEGRAL_MAX_BITS >= 128)
 
@@ -43269,7 +43267,7 @@ size_t ZSTD_decompressBlock(ZSTD_DCtx* dctx,
 /* qsort_r is an extension. */
 #if defined(__linux) || defined(__linux__) || defined(linux) || defined(__gnu_linux__) || \
     defined(__CYGWIN__) || defined(__MSYS__)
-#if !defined(_GNU_SOURCE) && !defined(__ANDROID__) /* NDK doesn't ship qsort_r(). */
+#if !defined(_GNU_SOURCE)
 #define _GNU_SOURCE
 #endif
 #endif

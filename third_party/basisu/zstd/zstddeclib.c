@@ -82,7 +82,7 @@
  */
 #if defined(__linux) || defined(__linux__) || defined(linux) || defined(__gnu_linux__) || \
     defined(__CYGWIN__) || defined(__MSYS__)
-#if !defined(_GNU_SOURCE) && !defined(__ANDROID__) /* NDK doesn't ship qsort_r(). */
+#if !defined(_GNU_SOURCE)
 #define _GNU_SOURCE
 #endif
 #endif
@@ -9903,7 +9903,7 @@ static void* XXH_memcpy(void* dest, const void* src, size_t size)
 
 /* Specifically for NEON vectors which use the "w" constraint, on
  * Clang. */
-#if defined(__clang__) && defined(__ARM_ARCH) && !defined(__wasm__)
+#if defined(__clang__) && defined(__ARM_ARCH)
 #  define XXH_COMPILER_GUARD_CLANG_NEON(var) __asm__("" : "+w" (var))
 #else
 #  define XXH_COMPILER_GUARD_CLANG_NEON(var) ((void)0)
@@ -11809,7 +11809,7 @@ XXH_mult64to128(xxh_u64 lhs, xxh_u64 rhs)
      * In that case it is best to use the portable one.
      * https://github.com/Cyan4973/xxHash/issues/211#issuecomment-515575677
      */
-#if (defined(__GNUC__) || defined(__clang__)) && !defined(__wasm__) \
+#if (defined(__GNUC__) || defined(__clang__)) \
     && defined(__SIZEOF_INT128__) \
     || (defined(_INTEGRAL_MAX_BITS) && _INTEGRAL_MAX_BITS >= 128)
 

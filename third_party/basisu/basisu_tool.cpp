@@ -6066,12 +6066,6 @@ static int main_internal(int argc, const char** argv)
 		" (x86)"
 #elif defined(_M_X64) || defined(_M_AMD64)
 		" (x64)"
-#elif defined(__wasi__)
-		" (WASI"
-	#if BASISU_WASI_THREADS
-		" Threaded"
-	#endif
-		")"
 #endif
 
 	"\nCopyright (C) 2019-2026 Binomial LLC, All rights reserved\n");
@@ -6140,10 +6134,6 @@ static int main_internal(int argc, const char** argv)
 	}
 		
 	command_line_params opts;
-
-#if defined(__wasi__) && !BASISU_WASI_THREADS
-	opts.m_comp_params.m_multithreading = false;
-#endif
 
 	if (!opts.parse(argc, argv))
 	{
@@ -6278,9 +6268,6 @@ void clear_console()
 // Start with ASAN disabled
 #undef USING_ASAN
 
-#if defined(__wasi__)
-    #define USING_ASAN 0
-#else
     // --- Clang / Apple Clang: use __has_feature ---
     #if defined(__has_feature)
     #  if __has_feature(address_sanitizer)
@@ -6292,7 +6279,6 @@ void clear_console()
     #if defined(__SANITIZE_ADDRESS__)
     #  define USING_ASAN 1
     #endif
-#endif // #if defined(__wasi__)
 
 // If still undefined, ensure USING_ASAN is cleanly defined to 0
 #ifndef USING_ASAN
@@ -6345,4 +6331,3 @@ int main(int argc, const char** argv)
 
 	return status;
 }
-

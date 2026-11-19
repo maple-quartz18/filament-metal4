@@ -2989,10 +2989,8 @@ namespace jpgd {
 
 	jpeg_decoder::jpeg_decoder(jpeg_decoder_stream* pStream, uint32_t flags)
 	{
-#ifndef __wasi__
 		if (setjmp(m_jmp_state))
 			return;
-#endif
 		decode_init(pStream, flags);
 	}
 
@@ -3004,10 +3002,8 @@ namespace jpgd {
 		if (m_error_code)
 			return JPGD_FAILED;
 
-#ifndef __wasi__
 		if (setjmp(m_jmp_state))
 			return JPGD_FAILED;
-#endif
 
 		decode_start();
 

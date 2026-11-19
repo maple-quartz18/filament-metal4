@@ -37,10 +37,7 @@
 #endif
 
 #ifndef BASISD_USE_UNALIGNED_WORD_READS
-	#ifdef __EMSCRIPTEN__
-		// Can't use unaligned loads/stores with WebAssembly.
-		#define BASISD_USE_UNALIGNED_WORD_READS (0)
-	#elif defined(_M_AMD64) || defined(_M_IX86) || defined(__i386__) || defined(__x86_64__)
+	#if defined(_M_AMD64) || defined(_M_IX86) || defined(__i386__) || defined(__x86_64__)
 		#define BASISD_USE_UNALIGNED_WORD_READS (1)
 	#else
 		#define BASISD_USE_UNALIGNED_WORD_READS (0)
@@ -124,13 +121,8 @@
 // If BASISD_SUPPORT_ASTC_HIGHER_OPAQUE_QUALITY is 1, opaque blocks will be transcoded to ASTC at slightly higher quality (higher than BC1), but the transcoder tables will be 2x as large.
 // This impacts grayscale and grayscale+alpha textures the most.
 #ifndef BASISD_SUPPORT_ASTC_HIGHER_OPAQUE_QUALITY
-	#ifdef __EMSCRIPTEN__
-		// Let's assume size matters more than quality when compiling with emscripten.
-		#define BASISD_SUPPORT_ASTC_HIGHER_OPAQUE_QUALITY 0
-	#else
 		// Compiling native, so an extra 64K lookup table is probably acceptable.
 		#define BASISD_SUPPORT_ASTC_HIGHER_OPAQUE_QUALITY 1
-	#endif
 #endif
 
 #ifndef BASISD_SUPPORT_FXT1
@@ -23466,7 +23458,7 @@ namespace basist
 
 		static BASISU_FORCE_INLINE int popcount32(uint32_t x) 
 		{
-#if defined(__EMSCRIPTEN__) || defined(__clang__) || defined(__GNUC__)
+#if defined(__clang__) || defined(__GNUC__)
 			return __builtin_popcount(x);
 #elif defined(_MSC_VER)
 			return __popcnt(x);
@@ -29649,7 +29641,7 @@ namespace bc7f
 
 	static int popcount32(uint32_t x)
 	{
-#if defined(__EMSCRIPTEN__) || defined(__clang__) || defined(__GNUC__)
+#if defined(__clang__) || defined(__GNUC__)
 		return __builtin_popcount(x);
 #elif defined(_MSC_VER)
 		return __popcnt(x);
@@ -41854,4 +41846,3 @@ bool basisu_lowlevel_xuastc_ldr_transcoder::transcode_image(
 }
 
 } // namespace basist
-
