@@ -142,7 +142,7 @@ Headers must be grouped and separated by **exactly one blank line** in the follo
 2.  **0.5. Windows Cleanup Header:** `#include <utils/unwindows.h>` (always second to undefine Windows macros, only if needed).
 3.  **1. Private / Local Headers:** `#include "PrivateStuff.h"` (using `" "` syntax **only** for truly private headers located under the local module's `src/` directory or its subdirectories).
 4.  **2. Internal Proprietary Libraries:** `#include <filament/Box.h>`, `#include <private/filament/EngineEnums.h>`, `#include <filaflat/MaterialChunk.h>`, `#include <backend/Handle.h>` (all public and private includes for other proprietary libraries **must** use `< >` brackets syntax. The layering priority order of these libraries is dynamically computed based on the `CMakeLists.txt` target linkage graph from most dependent to least dependent).
-5.  **3. Third-Party Libraries:** `#include <tsl/robin_map.h>`, `#include <jni.h>` (known third-party and system includes).
+5.  **3. Third-Party Libraries:** `#include <tsl/robin_map.h>` (known third-party and system includes).
 6.  **4. C++ Standard Library:** `#include <algorithm>` (standard C++ templates and `<c...>` wrappers like `<cstdint>`, `<cstddef>`).
 7.  **5. POSIX System Headers:** `#include <unistd.h>` (C POSIX system headers and `<sys/...>` headers, placed below C++ standard but above legacy C standard).
 8.  **6. C Standard Library:** `#include <stddef.h>` (legacy system headers ending in `.h`).
