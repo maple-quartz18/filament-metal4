@@ -25,10 +25,6 @@ set(SRCS
 
 add_definitions(-DUSE_WEBSOCKET)
 
-if (APPLETV)
-    add_definitions(-DNO_CGI)
-endif()
-
 add_library(${TARGET} STATIC ${PRIVATE_HDRS} ${PUBLIC_HDRS} ${SRCS})
 
 target_include_directories(${TARGET} PUBLIC ${PUBLIC_HDR_DIR})
@@ -36,6 +32,5 @@ set_target_properties(${TARGET} PROPERTIES FOLDER ThirdParty)
 
 target_link_libraries(${TARGET} ${CMAKE_DL_LIBS})
 
-target_compile_options(${TARGET} PRIVATE $<$<PLATFORM_ID:Linux>:-fPIC>)
 
 install(TARGETS ${TARGET} ARCHIVE DESTINATION lib/${DIST_DIR})
