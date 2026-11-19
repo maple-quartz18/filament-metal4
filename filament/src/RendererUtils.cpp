@@ -241,12 +241,10 @@ RendererUtils::ColorPassOutput RendererUtils::colorPass(
                 // TODO: this should be a parameter of FrameGraphRenderPass::Descriptor
                 out.params.clearStencil = config.clearStencil;
                 if (view.getBlendMode() == BlendMode::TRANSLUCENT) {
-                    if (any(out.params.flags.discardStart & TargetBufferFlags::COLOR0)) {
-                        // if the buffer is discarded (e.g. it's new) and we're blending,
-                        // then clear it to transparent
-                        out.params.flags.clear |= TargetBufferFlags::COLOR;
-                        out.params.clearColor = {};
-                    }
+                    // A translucent view is an overlay. Its first pass must initialize the
+                    // color attachment to transparent even when the frame graph preserves it.
+                    out.params.flags.clear |= TargetBufferFlags::COLOR;
+                    out.params.clearColor = {};
                 }
 
                 if (colorGradingConfig.asSubpass || colorGradingConfig.customResolve) {

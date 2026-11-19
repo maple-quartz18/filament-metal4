@@ -22,7 +22,7 @@ material {
         },
         {
             type : float[16],
-            name : kernel
+            name : kernelWeights
         }
     ],
     variables : [
@@ -73,12 +73,12 @@ fragment {
         // we handle the center pixel separately because it doesn't participate in
         // bilateral filtering
         float depth = unpack(data.gb);
-        float totalWeight = materialParams.kernel[0];
+        float totalWeight = materialParams.kernelWeights[0];
         float sum = data.r * totalWeight;
 
         vec2 offset = materialParams.axis;
         for (int i = 1; i < materialParams.sampleCount; i++) {
-            float weight = materialParams.kernel[i];
+            float weight = materialParams.kernelWeights[i];
             tap(materialParams_ssao, sum, totalWeight, weight, depth, uv + offset);
             tap(materialParams_ssao, sum, totalWeight, weight, depth, uv - offset);
             offset += materialParams.axis;

@@ -26,7 +26,7 @@ void postProcess(inout PostProcessInputs postProcess) {
 
     // 2. Fetch the center pixel and pre-scale it (Safe FP16 FMA)
     highp ivec2 clampedCenter = clamp(centerCoord, atlasMin, atlasMax);
-    highp vec4 result = texelFetch(materialParams_input, ivec3(clampedCenter, layer), 0) * materialParams.kernel[0];
+    highp vec4 result = texelFetch(materialParams_input, ivec3(clampedCenter, layer), 0) * materialParams.kernelWeights[0];
 
     // 3. Accumulate the positive and negative offsets
     for (int i = 1; i <= radius; ++i) {
@@ -37,7 +37,7 @@ void postProcess(inout PostProcessInputs postProcess) {
         highp ivec2 negCoord = clamp(centerCoord - offset, atlasMin, atlasMax);
 
         // Pre-scaled accumulation to strictly prevent FP16 +Inf overflow
-        highp float w = materialParams.kernel[i];
+        highp float w = materialParams.kernelWeights[i];
         result += texelFetch(materialParams_input, ivec3(posCoord, layer), 0) * w;
         result += texelFetch(materialParams_input, ivec3(negCoord, layer), 0) * w;
     }

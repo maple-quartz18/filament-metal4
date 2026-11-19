@@ -22,7 +22,7 @@ material {
         },
         {
             type : float[16],
-            name : kernel
+            name : kernelWeights
         }
     ],
     outputs : [
@@ -97,13 +97,13 @@ fragment {
 
         // we handle the center pixel separately because it doesn't participate in
         // bilateral filtering
-        float totalWeight = materialParams.kernel[0];
+        float totalWeight = materialParams.kernelWeights[0];
         float sumAO = ao * totalWeight;
         vec3 sumBN = bn * totalWeight;
 
         vec2 offset = materialParams.axis;
         for (int i = 1; i < materialParams.sampleCount; i++) {
-            float weight = materialParams.kernel[i];
+            float weight = materialParams.kernelWeights[i];
             float bilateral;
 
             tapAO(materialParams_ssao, uv + offset, ao, sampleDepth);
