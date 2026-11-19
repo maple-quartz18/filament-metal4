@@ -274,14 +274,7 @@ endif()
 # Metal4 is the only supported graphics backend.
 set(FILAMENT_SUPPORTS_OPENGL OFF CACHE BOOL "Legacy backend removed" FORCE)
 
-if (CMAKE_BUILD_TYPE STREQUAL "Release" OR CMAKE_BUILD_TYPE STREQUAL "MinSizeRel")
-    option(FILAMENT_ENABLE_PERFETTO "Enable perfetto SDK" OFF)
-else()
-    option(FILAMENT_ENABLE_PERFETTO "Enable perfetto SDK" ON)
-endif()
-if (FILAMENT_ENABLE_PERFETTO)
-    add_definitions(-DFILAMENT_ENABLE_PERFETTO)
-endif()
+set(FILAMENT_ENABLE_PERFETTO OFF CACHE BOOL "Perfetto removed from macOS-only build" FORCE)
 
 # Vulkan is off by default on all platforms; enable it explicitly with -DFILAMENT_SUPPORTS_VULKAN=ON.
 set(FILAMENT_SUPPORTS_VULKAN OFF CACHE BOOL "Vulkan backend removed" FORCE)
@@ -562,7 +555,6 @@ add_subdirectory(${EXTERNAL}/cgltf/tnt)
 add_subdirectory(${EXTERNAL}/draco/tnt)
 add_subdirectory(${EXTERNAL}/jsmn/tnt)
 add_subdirectory(${EXTERNAL}/stb/tnt)
-add_subdirectory(${EXTERNAL}/perfetto/tnt)
 add_subdirectory(${EXTERNAL}/basisu/tnt)
 
 # imageio-lite is needed for viewer
