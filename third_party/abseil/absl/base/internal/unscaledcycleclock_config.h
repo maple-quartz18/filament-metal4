@@ -28,14 +28,7 @@
 #define ABSL_HAVE_UNSCALED_CYCLECLOCK_IMPLEMENTATION 0
 #endif
 
-// The following platforms often disable access to the hardware
-// counter (through a sandbox) even if the underlying hardware has a
-// usable counter. The CycleTimer interface also requires a *scaled*
-// CycleClock that runs at atleast 1 MHz. We've found some Android
-// ARM64 devices where this is not the case, so we disable it by
-// default on Android ARM64.
-#if defined(__native_client__) || (defined(__APPLE__)) || \
-    (defined(__ANDROID__) && defined(__aarch64__))
+#if defined(__native_client__) || (defined(__APPLE__))
 #define ABSL_USE_UNSCALED_CYCLECLOCK_DEFAULT 0
 #else
 #define ABSL_USE_UNSCALED_CYCLECLOCK_DEFAULT 1
