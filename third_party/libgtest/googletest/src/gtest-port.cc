@@ -1056,12 +1056,6 @@ GTEST_DISABLE_MSC_DEPRECATED_PUSH_()
 
 namespace {
 
-#if defined(GTEST_OS_LINUX_ANDROID) || defined(GTEST_OS_IOS)
-bool EndsWithPathSeparator(const std::string& path) {
-  return !path.empty() && path.back() == GTEST_PATH_SEP_[0];
-}
-#endif
-
 }  // namespace
 
 // Object that captures an output stream (stdout/stderr).

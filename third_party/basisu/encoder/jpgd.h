@@ -191,10 +191,7 @@ namespace jpgd
 			char m_data[1];
 		};
 
-		// TODO: we can get rid of longjmp entirely
-#ifndef __wasi__
 		jmp_buf m_jmp_state;
-#endif
 		uint32_t m_flags;
 		mem_block* m_pMem_blocks;
 		int m_image_x_size;

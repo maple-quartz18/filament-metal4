@@ -2270,18 +2270,6 @@ namespace basisu
 		
 		m_has_work.notify_all();
 
-#ifdef __EMSCRIPTEN__
-		for ( ; ; )
-		{
-			if (m_num_active_workers.load() <= 0)
-				break;
-			std::this_thread::sleep_for(std::chrono::milliseconds(50));
-		}
-		
-		// At this point all worker threads should be exiting or exited.
-		// We could call detach(), but this seems to just call join() anyway.
-#endif
-
 		// Wait for all worker threads to exit.
 		for (uint32_t i = 0; i < m_threads.size(); i++)
 			m_threads[i].join();
@@ -2335,18 +2323,7 @@ namespace basisu
 		}
 
 		// The queue is empty, now wait for all active jobs to finish up.
-#ifndef __EMSCRIPTEN__
 		m_no_more_jobs.wait(lock, [this]{ return !m_num_active_jobs; } );
-#else
-		// Avoid infinite blocking
-		for (; ; )
-		{
-			if (m_no_more_jobs.wait_for(lock, std::chrono::milliseconds(50), [this] { return !m_num_active_jobs; }))
-			{
-				break;
-			}
-		}
-#endif
 	}
 
 	void job_pool::job_thread(uint32_t index)
@@ -4711,11 +4688,7 @@ namespace basisu
 
 	int get_num_hardware_threads()
 	{
-#ifdef __wasi__
-		int num_threads = g_num_wasi_threads;
-#else
 		int num_threads = std::thread::hardware_concurrency();
-#endif
 				
 		return num_threads;
 	}

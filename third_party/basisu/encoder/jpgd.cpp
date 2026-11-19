@@ -610,13 +610,7 @@ namespace jpgd {
 		m_error_code = status;
 		free_all_blocks();
 
-#ifdef __wasi__
-		// HACK HACK for wasi's lack of longjmp support
-		fprintf(stderr, "jpeg_decoder::stop_decoding: JPEG decode failed with status: %i\n", (int)status);
-		exit(EXIT_FAILURE);
-#else
 		longjmp(m_jmp_state, status);
-#endif
 	}
 
 	void* jpeg_decoder::alloc(size_t nSize, bool zero)
@@ -2079,10 +2073,8 @@ namespace jpgd {
 
 	int jpeg_decoder::decode_next_mcu_row()
 	{
-#ifndef __wasi__
 		if (setjmp(m_jmp_state))
 			return JPGD_FAILED;
-#endif
 
 		const bool chroma_y_filtering = (m_flags & cFlagLinearChromaFiltering) && ((m_scan_type == JPGD_YH2V2) || (m_scan_type == JPGD_YH1V2)) && (m_image_x_size >= 2) && (m_image_y_size >= 2);
 		if (chroma_y_filtering)

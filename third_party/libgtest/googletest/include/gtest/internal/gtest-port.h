@@ -531,16 +531,7 @@ typedef struct _RTL_CRITICAL_SECTION GTEST_CRITICAL_SECTION;
 #elif defined(__GNUC__)
 
 #ifdef __GXX_RTTI
-// When building against STLport with the Android NDK and with
-// -frtti -fno-exceptions, the build fails at link time with undefined
-// references to __cxa_bad_typeid. Note sure if STL or toolchain bug,
-// so disable RTTI when detected.
-#if defined(GTEST_OS_LINUX_ANDROID) && defined(_STLPORT_MAJOR) && \
-    !defined(__EXCEPTIONS)
-#define GTEST_HAS_RTTI 0
-#else
 #define GTEST_HAS_RTTI 1
-#endif  // GTEST_OS_LINUX_ANDROID && __STLPORT_MAJOR && !__EXCEPTIONS
 #else
 #define GTEST_HAS_RTTI 0
 #endif  // __GXX_RTTI
