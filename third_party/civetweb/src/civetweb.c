@@ -162,9 +162,6 @@ mg_static_assert(sizeof(void *) >= sizeof(int), "data type size check");
 #define PATH_MAX FILENAME_MAX
 #endif /* __SYMBIAN32__ */
 
-#ifdef __ANDROID__
-#include <android/log.h>
-#endif
 
 #if defined(__ZEPHYR__)
 #include <time.h>
@@ -804,9 +801,6 @@ struct mg_pollfd {
 
 typedef const void *SOCK_OPT_TYPE;
 
-#if defined(__ANDROID__)
-typedef unsigned short int in_port_t;
-#endif
 
 #if !defined(__ZEPHYR__)
 #include <arpa/inet.h>
@@ -3691,15 +3685,7 @@ mg_difftimespec(const struct timespec *ts_now, const struct timespec *ts_before)
 }
 
 
-#ifdef __ANDROID__
-static void mg_cry_internal_impl(const struct mg_connection *conn,
-                                 const char *func,
-                                 unsigned line,
-                                 const char *fmt,
-                                 va_list ap) {
-    __android_log_vprint(ANDROID_LOG_ERROR, "civetweb", fmt, ap);
-}
-#elif defined(MG_EXTERNAL_FUNCTION_mg_cry_internal_impl)
+#if defined(MG_EXTERNAL_FUNCTION_mg_cry_internal_impl)
 static void mg_cry_internal_impl(const struct mg_connection *conn,
                                  const char *func,
                                  unsigned line,
