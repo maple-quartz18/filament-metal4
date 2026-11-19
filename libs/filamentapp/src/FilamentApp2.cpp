@@ -193,6 +193,7 @@ void FilamentApp2::init() {
         mViews.emplace_back(mOrthoView = new CView(*mRenderer, "Shadow View"));
     }
     mViews.emplace_back(mUiView = new CView(*mRenderer, "UI View"));
+    mUiView->getView()->setBlendMode(View::BlendMode::TRANSLUCENT);
 
     // set-up the camera manipulators
     auto buildManipulator = [this]() {

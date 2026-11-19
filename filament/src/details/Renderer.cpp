@@ -1143,7 +1143,11 @@ void FRenderer::renderJob(DriverApi& driver, LinearAllocatorArena& arena, FView&
     const uint8_t clearStencil = mClearOptions.clearStencil;
     const TargetBufferFlags clearFlags = mClearFlags;
     const TargetBufferFlags discardStartFlags = mDiscardStartFlags;
-    const TargetBufferFlags keepOverrideStartFlags = TargetBufferFlags::ALL & ~discardStartFlags;
+    TargetBufferFlags keepOverrideStartFlags = TargetBufferFlags::ALL & ~discardStartFlags;
+    if (view.getBlendMode() == BlendMode::TRANSLUCENT) {
+        // Transparent overlay views must load the main view's swapchain contents.
+        keepOverrideStartFlags |= TargetBufferFlags::COLOR;
+    }
     TargetBufferFlags keepOverrideEndFlags = TargetBufferFlags::NONE;
 
     if (customRenderTarget) {
