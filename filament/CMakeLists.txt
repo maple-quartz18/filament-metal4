@@ -329,18 +329,9 @@ set(MATERIAL_VULKAN_METAL_SRCS
 # Configuration
 # ==================================================================================================
 
-# whether we're building for mobile -- this can affect some default quality settings
-if (IS_MOBILE_TARGET)
-    add_definitions(-DFILAMENT_TARGET_MOBILE=1)
-endif()
-
 # Size of the DFG lookup table
 if (NOT DFG_LUT_SIZE)
-    if (IS_MOBILE_TARGET)
-        set(DFG_LUT_SIZE 64)
-    else()
-        set(DFG_LUT_SIZE 128)
-    endif()
+    set(DFG_LUT_SIZE 128)
 endif()
 message(STATUS "DFG LUT size set to ${DFG_LUT_SIZE}x${DFG_LUT_SIZE}")
 
@@ -442,9 +433,6 @@ foreach(mat_dir ${MATERIAL_DIRS})
 
         check_in_list(MATERIAL_VULKAN_METAL_SRCS ${mat_src} is_vk_metal)
         if (is_vk_metal)
-            # Remove webgpu
-            string(REPLACE "-a;webgpu" "" MATC_CUSTOM_FLAGS "${MATC_CUSTOM_FLAGS}")
-
             # Remove gl
             string(REPLACE "-a;opengl" "" MATC_CUSTOM_FLAGS "${MATC_CUSTOM_FLAGS}")
 

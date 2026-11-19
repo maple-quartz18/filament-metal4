@@ -264,7 +264,7 @@ struct MetalContext {
     MetalBlitter* blitter = nullptr;
 
     // Fences are supported on the macOS deployment target.
-    API_AVAILABLE(macos(10.14), ios(12.0))
+    API_AVAILABLE(macos(10.14))
     MTLSharedEventListener* eventListener = nil;
     std::shared_ptr<DriverLifetimeTracker> driverLifetimeTracker;
     // signalId is incremented in the MetalFence constructor, which is called on

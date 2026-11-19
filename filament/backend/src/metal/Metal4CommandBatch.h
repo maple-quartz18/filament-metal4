@@ -31,7 +31,7 @@ struct MetalContext;
 
 // Shared by the main and worker timelines. A reported error is terminal for the driver; timeout
 // alone is not GPU completion and does not permit resource retirement.
-class API_AVAILABLE(macos(26.0), ios(26.0)) Metal4TerminalState {
+class API_AVAILABLE(macos(26.0)) Metal4TerminalState {
 public:
     // WORKLOAD_STALLED is a host-side deadline state. It does not assert that the GPU stopped
     // touching resources.
@@ -61,15 +61,15 @@ using Metal4AdmissionTestHook = void (*)(id, Metal4AdmissionTestStage);
 void setMetal4AdmissionTestHook(Metal4AdmissionTestHook hook) noexcept;
 #endif
 
-API_AVAILABLE(macos(26.0), ios(26.0))
+API_AVAILABLE(macos(26.0))
 NSError* makeMetal4TerminalError(Metal4TerminalState::Reason reason) noexcept;
 
-API_AVAILABLE(macos(26.0), ios(26.0))
+API_AVAILABLE(macos(26.0))
 bool isMetal4TerminalError(NSError* error) noexcept;
 
 // Single-threaded encoding. Each batch owns its allocator and residency set until GPU completion.
 // Callers must also keep non-allocation objects (such as pipeline states) alive until completion.
-class API_AVAILABLE(macos(26.0), ios(26.0)) Metal4CommandBatch {
+class API_AVAILABLE(macos(26.0)) Metal4CommandBatch {
 public:
     Metal4CommandBatch(id<MTLDevice> device, id<MTL4CommandQueue> queue);
     ~Metal4CommandBatch();
@@ -101,7 +101,7 @@ private:
 // A single submission-thread timeline backed entirely by a Metal 4 queue and a shared event.
 // Each submission waits on its predecessor; this conservatively serializes GPU batches.
 // Feedback handlers can run independently of the GPU event signal and in an unspecified order.
-class API_AVAILABLE(macos(26.0), ios(26.0)) Metal4SubmissionTimeline {
+class API_AVAILABLE(macos(26.0)) Metal4SubmissionTimeline {
 public:
     Metal4SubmissionTimeline(id<MTLDevice> device, id<MTL4CommandQueue> queue,
             std::shared_ptr<Metal4TerminalState> terminal = {});
@@ -156,20 +156,20 @@ private:
 
 // Driver thread only. Copies the source bytes immediately and batches consecutive uploads.
 // A pending batch must be flushed before subsequent GPU operations or a driver flush.
-API_AVAILABLE(macos(26.0), ios(26.0))
+API_AVAILABLE(macos(26.0))
 bool enqueueMetal4BufferUpload(MetalContext& context, id<MTLBuffer> destination,
         const void* source, size_t size, size_t destinationOffset) noexcept;
 
-API_AVAILABLE(macos(26.0), ios(26.0))
+API_AVAILABLE(macos(26.0))
 void flushMetal4BufferUploads(MetalContext& context) noexcept;
 
 // Worker-thread helpers. The async queue has a separate single-worker timeline; an optional
 // event/value orders it after work submitted on the driver thread before the job was queued.
-API_AVAILABLE(macos(26.0), ios(26.0))
+API_AVAILABLE(macos(26.0))
 bool encodeMetal4BufferCopy(Metal4CommandBatch& batch, id<MTLDevice> device,
         id<MTLBuffer> destination, const void* source, size_t size, size_t offset) noexcept;
 
-API_AVAILABLE(macos(26.0), ios(26.0))
+API_AVAILABLE(macos(26.0))
 Metal4SubmissionTimeline::SubmitStatus submitMetal4AsyncBatch(
         MetalContext& context, Metal4CommandBatch& batch,
         id<MTLSharedEvent> dependency, uint64_t value, NSString* operation,
@@ -177,7 +177,7 @@ Metal4SubmissionTimeline::SubmitStatus submitMetal4AsyncBatch(
 
 // Driver thread only. Flushes queued buffer uploads and submits to the main Metal 4 timeline.
 // Returns false if submission is unavailable.
-API_AVAILABLE(macos(26.0), ios(26.0))
+API_AVAILABLE(macos(26.0))
 bool submitMetal4Batch(MetalContext& context, Metal4CommandBatch& batch,
         NSString* operation, void (^completion)(NSError*) = nil) noexcept;
 

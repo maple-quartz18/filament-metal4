@@ -61,30 +61,5 @@ function replace {
 # The following are the canonical locations where the Filament version number is referenced.
 
 replace \
-    "implementation 'com.google.android.filament:filament-android:{{VERSION}}'" \
-    README.md
-
-replace \
     "pod 'Filament', '~> {{VERSION}}'" \
     README.md
-
-replace \
-    "VERSION_NAME={{VERSION}}" \
-    android/gradle.properties
-
-replace \
-    "spec.version = \"{{VERSION}}\"" \
-    ios/CocoaPods/Filament.podspec
-
-replace \
-    ":http => \"https:\/\/github.com\/google\/filament\/releases\/download\/v{{VERSION}}\/filament-v{{VERSION}}-ios.tgz\" }" \
-    ios/CocoaPods/Filament.podspec
-
-replace \
-    "\"version\": \"{{VERSION}}\"" \
-    web/filament-js/package.json
-
-replace \
-    "\"version\": \"{{VERSION}}\"" \
-    web/filament-js/package-lock.json \
-    "1,14"

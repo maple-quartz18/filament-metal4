@@ -27,7 +27,7 @@
 namespace filament {
 namespace backend {
 
-API_AVAILABLE(macos(26.0), ios(26.0))
+API_AVAILABLE(macos(26.0))
 static id<MTLRenderPipelineState> createMetal4RenderPipeline(const MetalPipelineState& state) {
     MTL4RenderPipelineDescriptor* descriptor = [MTL4RenderPipelineDescriptor new];
     descriptor.vertexFunctionDescriptor = state.metal4VertexFunction;

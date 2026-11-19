@@ -36,7 +36,7 @@ dispatch_semaphore_t injectedRelease;
 dispatch_semaphore_t heldFirstEntered;
 void (^heldFirstFeedback)(NSError*);
 
-API_AVAILABLE(macos(26.0), ios(26.0))
+API_AVAILABLE(macos(26.0))
 void injectedFeedback(id, void (^completion)(NSError*), NSError* error) {
     const int mode = injectedMode.load(std::memory_order_acquire);
     if (mode == 1 || mode == 3) {

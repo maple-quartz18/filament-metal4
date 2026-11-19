@@ -158,11 +158,11 @@ public:
     bool isNativeSurface() const { return type == SwapChainType::CAMETALLAYER; }
 
 #if defined(__MAC_26_0)
-    API_AVAILABLE(macos(26.0), ios(26.0))
+    API_AVAILABLE(macos(26.0))
     id<CAMetalDrawable> getMetal4Drawable() const noexcept { return drawable; }
-    API_AVAILABLE(macos(26.0), ios(26.0))
+    API_AVAILABLE(macos(26.0))
     id<MTLResidencySet> getMetal4DrawableResidency() const noexcept;
-    API_AVAILABLE(macos(26.0), ios(26.0))
+    API_AVAILABLE(macos(26.0))
     void markMetal4DrawableUsed() noexcept;
 #endif
 
@@ -181,7 +181,7 @@ private:
     void scheduleFrameScheduledCallback(int64_t presentationTimeNs);
     void scheduleFrameCompletedCallback();
 #if defined(__MAC_26_0)
-    API_AVAILABLE(macos(26.0), ios(26.0))
+    API_AVAILABLE(macos(26.0))
     void finishMetal4Drawable() noexcept;
     bool metal4DrawableUsed = false;
 #endif
@@ -335,7 +335,7 @@ struct PixelBufferShape {
 };
 
 #if defined(__MAC_26_0)
-class API_AVAILABLE(macos(26.0), ios(26.0)) Metal4CommandBatch;
+class API_AVAILABLE(macos(26.0)) Metal4CommandBatch;
 #endif
 
 class MetalTexture : public HwTexture {
@@ -374,7 +374,7 @@ public:
     void loadImage(uint32_t level, MTLRegion region,
             PixelBufferDescriptor& p) noexcept;
 #if defined(__MAC_26_0)
-    API_AVAILABLE(macos(26.0), ios(26.0))
+    API_AVAILABLE(macos(26.0))
     bool encodeMetal4Upload(Metal4CommandBatch& batch, uint32_t level, MTLRegion region,
             PixelBufferDescriptor& data) noexcept;
 #endif

@@ -248,7 +248,7 @@ Dispatcher MetalDriver::getDispatcher() const noexcept {
     return ConcreteDispatcher<MetalDriver>::make();
 }
 
-API_AVAILABLE(macos(26.0), ios(26.0))
+API_AVAILABLE(macos(26.0))
 static simd_float4x4 toSimdMatrix(math::mat4f const& value) noexcept {
     return simd_matrix(
             simd_make_float4(value[0][0], value[0][1], value[0][2], value[0][3]),
@@ -257,7 +257,7 @@ static simd_float4x4 toSimdMatrix(math::mat4f const& value) noexcept {
             simd_make_float4(value[3][0], value[3][1], value[3][2], value[3][3]));
 }
 
-API_AVAILABLE(macos(26.0), ios(26.0))
+API_AVAILABLE(macos(26.0))
 bool MetalDriver::isMetal4TemporalSupported() const noexcept {
     if (mContext->metal4TemporalFailed) {
         return false;
@@ -269,7 +269,7 @@ bool MetalDriver::isMetal4TemporalSupported() const noexcept {
     return false;
 }
 
-API_AVAILABLE(macos(26.0), ios(26.0))
+API_AVAILABLE(macos(26.0))
 void MetalDriver::metal4Temporal(Metal4TemporalConfig config) noexcept {
     if (!isMetal4TemporalSupported()) {
         return;
@@ -389,7 +389,7 @@ bool MetalDriver::isMetal4TemporalDenoisedSupported() const noexcept {
     return false;
 }
 
-API_AVAILABLE(macos(26.0), ios(26.0))
+API_AVAILABLE(macos(26.0))
 void MetalDriver::metal4TemporalDenoised(Metal4TemporalDenoisedConfig config) noexcept {
     if (!isMetal4TemporalDenoisedSupported()) {
         return;
@@ -955,7 +955,7 @@ void MetalDriver::flush(int) {
     submitPendingCommands(mContext);
 }
 
-API_AVAILABLE(macos(26.0), ios(26.0))
+API_AVAILABLE(macos(26.0))
 void MetalDriver::quarantineMetal4Timelines() noexcept {
     if (mContext->metal4Timeline) {
         std::static_pointer_cast<Metal4SubmissionTimeline>(
@@ -968,7 +968,7 @@ void MetalDriver::quarantineMetal4Timelines() noexcept {
     mContext->metal4Quarantined = true;
 }
 
-API_AVAILABLE(macos(26.0), ios(26.0))
+API_AVAILABLE(macos(26.0))
 bool MetalDriver::waitForMetal4Idle(uint64_t timeoutMs) noexcept {
     auto terminal = std::static_pointer_cast<Metal4TerminalState>(
             mContext->metal4TerminalState);

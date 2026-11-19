@@ -517,7 +517,7 @@ public:
 #if defined(__MAC_26_0)
     // The caller owns the table and retains all referenced resources until GPU completion.
     void bindArgumentTable(id<MTL4ArgumentTable> table, NSUInteger startIndex)
-            API_AVAILABLE(macos(26.0), ios(26.0));
+            API_AVAILABLE(macos(26.0));
 #endif
 
 private:

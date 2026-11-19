@@ -30,7 +30,7 @@
 namespace filament::backend {
 
 struct MetalContext;
-class API_AVAILABLE(macos(26.0), ios(26.0)) Metal4CommandBatch;
+class API_AVAILABLE(macos(26.0)) Metal4CommandBatch;
 
 /**
  * MetalBlitter provides GPU blitting operations for texture copying and format conversions.
@@ -74,7 +74,7 @@ public:
     void blit(const BlitArgs& args, const char* label);
 
     // Encode a format-converting render blit into a worker-owned Metal 4 batch.
-    API_AVAILABLE(macos(26.0), ios(26.0))
+    API_AVAILABLE(macos(26.0))
     bool encodeMetal4Blit(Metal4CommandBatch& batch, const BlitArgs& args, const char* label);
 
     /**

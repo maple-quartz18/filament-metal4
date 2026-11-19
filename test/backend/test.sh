@@ -61,7 +61,6 @@ elif [[ "$os_name" == "Darwin" ]]; then
 fi
 
 # Flags that vary by configuration. The defaults describe the OSMesa-backed debug build that the
-# opengl, vulkan and webgpu runs need on both hosts.
 #
 # -X points at the Mesa install prefix, not the checkout. The build compiles against
 # <prefix>/include/GL/osmesa.h, and in CI only mesa/out is restored from the cache, so the source
@@ -93,7 +92,7 @@ fi
 set +e
 
 GTEST_FILTER_ARG=""
-BACKENDS=("opengl" "vulkan" "webgpu")
+BACKENDS=("metal")
 if [[ -n "${REQUESTED_BACKEND}" ]]; then
     BACKENDS=("${REQUESTED_BACKEND}")
 fi

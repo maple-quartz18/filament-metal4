@@ -87,7 +87,7 @@ struct Metal4CVPlaneLifetime {
     }
 };
 
-API_AVAILABLE(macos(26.0), ios(26.0))
+API_AVAILABLE(macos(26.0))
 static id<MTLComputePipelineState> getMetal4ExternalImagePipeline(MetalContext& context) {
     if (context.externalImageMetal4ComputePipelineState) {
         return context.externalImageMetal4ComputePipelineState;
@@ -127,7 +127,7 @@ static id<MTLComputePipelineState> getMetal4ExternalImagePipeline(MetalContext& 
     return pipeline;
 }
 
-API_AVAILABLE(macos(26.0), ios(26.0))
+API_AVAILABLE(macos(26.0))
 static bool encodeMetal4ColorConversion(MetalContext& context,
         const std::shared_ptr<Metal4CVPlaneLifetime>& lifetime, id<MTLTexture> output) {
     id<MTLTexture> y = CVMetalTextureGetTexture(lifetime->y);

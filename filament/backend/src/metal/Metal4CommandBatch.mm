@@ -38,7 +38,7 @@ namespace {
 
 NSString* const kMetal4TerminalErrorDomain = @"com.google.filament.metal4.terminal";
 
-API_AVAILABLE(macos(26.0), ios(26.0))
+API_AVAILABLE(macos(26.0))
 int terminalPriority(Metal4TerminalState::Reason reason) noexcept {
     switch (reason) {
         case Metal4TerminalState::Reason::GPU_ERROR:
@@ -686,7 +686,7 @@ namespace {
 constexpr size_t MAX_PENDING_BUFFER_UPLOADS = 128;
 constexpr size_t MAX_PENDING_BUFFER_UPLOAD_BYTES = 16 * 1024 * 1024;
 
-struct API_AVAILABLE(macos(26.0), ios(26.0)) Metal4PendingBufferUploads {
+struct API_AVAILABLE(macos(26.0)) Metal4PendingBufferUploads {
     Metal4PendingBufferUploads(id<MTLDevice> device, id<MTL4CommandQueue> queue)
             : batch(device, queue) {
         if (batch) {
