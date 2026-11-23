@@ -8,7 +8,7 @@ material {
         },
         {
             type : float[32],
-            name : kernel,
+            name : kernelWeights,
             precision: high
         },
         {

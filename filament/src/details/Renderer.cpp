@@ -1142,8 +1142,14 @@ void FRenderer::renderJob(DriverApi& driver, LinearAllocatorArena& arena, FView&
 
     const uint8_t clearStencil = mClearOptions.clearStencil;
     const TargetBufferFlags clearFlags = mClearFlags;
+    const ClearColorValue colorPassClearColor = blendModeTranslucent ?
+            ClearColorValue{} : clearColor;
     const TargetBufferFlags discardStartFlags = mDiscardStartFlags;
-    const TargetBufferFlags keepOverrideStartFlags = TargetBufferFlags::ALL & ~discardStartFlags;
+    TargetBufferFlags keepOverrideStartFlags = TargetBufferFlags::ALL & ~discardStartFlags;
+    if (view.getBlendMode() == BlendMode::TRANSLUCENT) {
+        // Transparent overlay views must load the main view's swapchain contents.
+        keepOverrideStartFlags |= TargetBufferFlags::COLOR;
+    }
     TargetBufferFlags keepOverrideEndFlags = TargetBufferFlags::NONE;
 
     if (customRenderTarget) {
@@ -1185,8 +1191,9 @@ void FRenderer::renderJob(DriverApi& driver, LinearAllocatorArena& arena, FView&
             .scale = scale,
             .hdrFormat = hdrFormat,
             .msaa = msaaSampleCount,
-            .clearFlags = getClearFlags(),
-            .clearColor = clearColor,
+            .clearFlags = blendModeTranslucent ?
+                    (getClearFlags() | TargetBufferFlags::COLOR) : getClearFlags(),
+            .clearColor = colorPassClearColor,
             .clearStencil = clearStencil,
             .hasContactShadows = view.hasContactShadows(),
             // at this point we don't know if we have refraction, but that's handled later

@@ -36,7 +36,6 @@
 @implementation MacApplicationDelegate
 - (NSApplicationTerminateReply)applicationShouldTerminate:(NSApplication*)sender {
     if (_terminateRequested) *_terminateRequested = true;
-    [NSApp stop:nil];
     return NSTerminateCancel;
 }
 @end

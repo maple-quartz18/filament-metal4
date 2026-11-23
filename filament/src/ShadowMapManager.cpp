@@ -786,7 +786,7 @@ FrameGraphId<FrameGraphTexture> ShadowMapManager::gaussianBlurSeparatedPass(
                     .filterMag = SamplerMagFilter::NEAREST,
                     .filterMin = SamplerMinFilter::NEAREST_MIPMAP_NEAREST
                 });
-                mi->setParameter("kernel", kernel.data(), radius + 1);
+                mi->setParameter("kernelWeights", kernel.data(), radius + 1);
                 mi->setParameter("bounds",
                     dir.x * int2{ scissor.left,   scissor.left   + scissor.width  - 1 } +
                     dir.y * int2{ scissor.bottom, scissor.bottom + scissor.height - 1 });

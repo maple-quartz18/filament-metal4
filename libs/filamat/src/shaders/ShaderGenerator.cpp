@@ -699,6 +699,16 @@ std::string ShaderGenerator::createSurfaceFragmentMslProgram(
                 mMaterialFragmentCode, material, mVariables, mPositionVaryingMask);
         if (!materialColor.empty()) {
             fs << "    color = " << materialColor << ";\n";
+        } else if (material.sib.hasSampler("albedo") &&
+                std::string_view(mMaterialFragmentCode.c_str_safe()).find("getColor()") !=
+                        std::string_view::npos &&
+                std::string_view(mMaterialFragmentCode.c_str_safe()).find(
+                        "texture(materialParams_albedo") != std::string_view::npos) {
+            fs << "    float2 uiBlitUv = in.vertex_uv01;\n"
+                  "    uiBlitUv.y = 1.0f - uiBlitUv.y;\n"
+                  "    color = in.vertex_color * spvDescriptorSet2.albedo.sample(\n"
+                  "            spvDescriptorSet2.albedoSmplr, uiBlitUv);\n"
+                  "    color.rgb *= color.a;\n";
         } else if (material.uib.hasField("color")) {
             fs << "    color = materialParams->color;\n";
         } else if (material.uib.hasField("baseColor")) {
